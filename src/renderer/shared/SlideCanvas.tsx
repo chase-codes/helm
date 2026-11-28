@@ -213,6 +213,39 @@ const audienceLabelStyle: CSSProperties = {
   textTransform: 'uppercase',
   color: 'rgba(255,255,255,.34)'
 };
+// The song key, for the band reading the audience screen: its own mark in the bottom-right
+// corner, out of the congregation's reading path (lyrics are centered, the section label is
+// bottom-center). Quiet — no chip, no border, no fill, translucent — but sized off the
+// canvas so it carries to the stage instead of capping at the section label's 14px. Sits
+// inside the lyrics' 7cqmin padding band so it never overlaps a line, and is absolutely
+// placed so a key appearing or changing moves nothing (ux-grammar rule 5).
+const audienceKeyStyle: CSSProperties = {
+  position: 'absolute',
+  right: '4.5cqmin',
+  bottom: '2.6cqmin',
+  zIndex: 5,
+  display: 'flex',
+  alignItems: 'baseline',
+  gap: '0.9cqmin',
+  maxWidth: '24%',
+  overflow: 'hidden',
+  whiteSpace: 'nowrap',
+  fontFamily: MONO,
+  textShadow: '0 1px 10px rgba(0,0,0,.6)'
+};
+const audienceKeyWordStyle: CSSProperties = {
+  fontSize: 'max(7px, 1.9cqmin)',
+  letterSpacing: '0.16em',
+  textTransform: 'uppercase',
+  color: 'rgba(255,255,255,.34)'
+};
+const audienceKeyValueStyle: CSSProperties = {
+  fontSize: 'max(10px, 3.3cqmin)',
+  fontWeight: 600,
+  color: 'rgba(255,255,255,.56)',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis'
+};
 const ltBarStyle: CSSProperties = {
   position: 'absolute',
   left: '5%',
@@ -409,10 +442,8 @@ export function SlideCanvas({
     (isStage || isMain) && !!s.label && kind !== 'blank' && kind !== 'logo' && kind !== 'black';
 
   const isAudience = variant === 'audience';
-  const audienceLabelText = [s.sectionLabel, s.songKey ? `Key ${s.songKey}` : '']
-    .filter(Boolean)
-    .join(' · ');
-  const showAudienceLabel = isAudience && kind === 'lyrics' && !!audienceLabelText;
+  const showAudienceLabel = isAudience && kind === 'lyrics' && !!s.sectionLabel;
+  const showAudienceKey = isAudience && kind === 'lyrics' && !!s.songKey;
 
   let ltPrimary = '';
   let ltSecondary = '';
@@ -561,7 +592,14 @@ export function SlideCanvas({
 
       {showAudienceLabel && (
         <div style={audienceLabelStyle} data-testid="audience-label">
-          {audienceLabelText}
+          {s.sectionLabel}
+        </div>
+      )}
+
+      {showAudienceKey && (
+        <div style={audienceKeyStyle} data-testid="audience-key" aria-label={`Key ${s.songKey}`}>
+          <span style={audienceKeyWordStyle}>Key</span>
+          <span style={audienceKeyValueStyle}>{s.songKey}</span>
         </div>
       )}
 
