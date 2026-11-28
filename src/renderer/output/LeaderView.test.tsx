@@ -485,21 +485,23 @@ describe('LeaderView', () => {
       expect(badge.style.background).not.toBe(tone(DARK.live))
     })
 
-    it('holds one footprint: head height with or without a key, glyph box width whatever the key', async () => {
+    it('holds one head height with or without a key, whatever the key', async () => {
       const heads: string[] = []
-      const widths: string[] = []
       for (const key of ['C', 'F#m', undefined]) {
         const r = await renderSong(songWith(key))
         heads.push(r.getByTestId('leader-head').dataset.footprint ?? '')
-        const v = r.queryByTestId('leader-key')?.querySelector('[data-leader-key-value]') as HTMLElement | null
-        if (v) widths.push(v.dataset.footprint ?? '')
         cleanup()
       }
       expect(heads[0]).toBeTruthy()
       expect(new Set(heads).size).toBe(1)
-      expect(widths).toHaveLength(2)
-      expect(widths[0]).toBeTruthy()
-      expect(widths[0]).toBe(widths[1])
+    })
+
+    it('sits the badge right after the title instead of out at the far edge', async () => {
+      const r = await renderSong(songWith('G'))
+      const row = r.getByTestId('leader-title-row')
+      // The title row hugs its text (no flex-grow), so the badge follows it directly.
+      expect(row.style.flexGrow).toBe('0')
+      expect(row.nextElementSibling).toBe(r.getByTestId('leader-key'))
     })
   })
 

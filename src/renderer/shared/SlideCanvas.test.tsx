@@ -201,20 +201,40 @@ test('lyric auto-fit does not re-measure when a re-render changes only an unrela
   expect(clientHeightReads).toBe(readsAfterMount);
 });
 
-test('audience variant shows the section label and key on lyrics slides', () => {
+test('audience variant shows the section label bottom-center and the key in its own corner mark', () => {
   const r = render(
     <SlideCanvas variant="audience" slide={{ kind: 'lyrics', lines: ['x'], label: 'Song · Verse 1', sectionLabel: 'Verse 1', songKey: 'G' }} />
   );
-  expect(r.getByTestId('audience-label').textContent).toBe('Verse 1 · Key G');
+  expect(r.getByTestId('audience-label').textContent).toBe('Verse 1');
+  const key = r.getByTestId('audience-key');
+  expect(key.textContent).toBe('KeyG');
+  expect(key.getAttribute('aria-label')).toBe('Key G');
+  // Out of the reading path and out of layout: a corner, absolutely placed.
+  expect(key.style.position).toBe('absolute');
+  expect(key.style.right).toBeTruthy();
+  expect(key.style.left).toBe('');
 });
-test('audience label omits the key when unset and hides entirely with no fields', () => {
+test('audience key and label each hide when unset', () => {
   const withLabel = render(
     <SlideCanvas variant="audience" slide={{ kind: 'lyrics', lines: ['x'], sectionLabel: 'Chorus' }} />
   );
   expect(withLabel.getByTestId('audience-label').textContent).toBe('Chorus');
+  expect(withLabel.queryByTestId('audience-key')).toBeNull();
+  cleanup();
+  const keyOnly = render(<SlideCanvas variant="audience" slide={{ kind: 'lyrics', lines: ['x'], songKey: 'D' }} />);
+  expect(keyOnly.queryByTestId('audience-label')).toBeNull();
+  expect(keyOnly.getByTestId('audience-key')).toBeTruthy();
   cleanup();
   const bare = render(<SlideCanvas variant="audience" slide={{ kind: 'lyrics', lines: ['x'] }} />);
   expect(bare.queryByTestId('audience-label')).toBeNull();
+  expect(bare.queryByTestId('audience-key')).toBeNull();
+});
+test('the key mark is audience-only: stage and livestream keep their own chrome', () => {
+  for (const variant of ['stage', 'livestream', 'main'] as const) {
+    const r = render(<SlideCanvas variant={variant} slide={{ kind: 'lyrics', lines: ['x'], label: 'S · V', songKey: 'G' }} />);
+    expect(r.queryByTestId('audience-key')).toBeNull();
+    cleanup();
+  }
 });
 
 test('lyric lines are nowrap so the fitter, not the box, controls line breaks', () => {

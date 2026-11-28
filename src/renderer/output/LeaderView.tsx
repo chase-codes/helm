@@ -20,9 +20,11 @@ const KEY_GLYPH = 'max(22px, 6cqmin)'
 // key, and whatever the key's length — so the lyrics below never move as songs change
 // (ux-grammar rule 5). Tall enough for the badge, which fills it.
 const HEAD_H = 'max(32px, 8.4cqmin)'
-// The key glyph box is a fixed width sized for the widest canonical key (`Bbm`, `F#m`), so
-// `C` and `F#m` wear the same footprint; a legacy free-text key ellipsizes inside it.
-const KEY_BOX_W = `calc(${KEY_GLYPH} * 2.3)`
+// The key glyph box hugs the key (a one-letter key keeps a square-ish minimum) and caps at
+// the widest canonical key (`Bbm`, `F#m`); a legacy free-text key ellipsizes inside the cap.
+// The badge is the last thing in the head band, so its width moves nothing else.
+const KEY_BOX_MIN_W = `calc(${KEY_GLYPH} * 1.1)`
+const KEY_BOX_MAX_W = `calc(${KEY_GLYPH} * 2.3)`
 
 
 export function LeaderView({ payload }: { payload: OutputPayload }): JSX.Element {
@@ -241,7 +243,9 @@ export function LeaderView({ payload }: { payload: OutputPayload }): JSX.Element
     display: 'flex',
     alignItems: 'center',
     gap: '12px',
-    flex: 1,
+    // Hugs its text instead of stretching, so the key badge sits right after the title
+    // rather than out at the far edge; still shrinks (title ellipsizes) when space is tight.
+    flex: '0 1 auto',
     minWidth: 0,
     overflow: 'hidden',
     whiteSpace: 'nowrap',
@@ -277,7 +281,8 @@ export function LeaderView({ payload }: { payload: OutputPayload }): JSX.Element
     color: T.dim
   }
   const keyValueStyle = (canonical: boolean): CSSProperties => ({
-    width: KEY_BOX_W,
+    minWidth: KEY_BOX_MIN_W,
+    maxWidth: KEY_BOX_MAX_W,
     textAlign: 'center',
     // A legacy free-text value ("capo 2 G") is not one key: smaller, so more of it fits the
     // same box, and it truncates rather than widening the badge.
@@ -447,7 +452,7 @@ export function LeaderView({ payload }: { payload: OutputPayload }): JSX.Element
   const keyBadge = current.key ? (
     <div style={keyBadgeStyle} data-testid="leader-key" aria-label={`Key ${current.key}`} title={`Key ${current.key}`}>
       <span style={keyLabelStyle}>Key</span>
-      <span style={keyValueStyle(isMusicKey(current.key))} data-leader-key-value data-footprint={KEY_BOX_W}>
+      <span style={keyValueStyle(isMusicKey(current.key))} data-leader-key-value>
         {current.key}
       </span>
     </div>
