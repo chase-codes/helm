@@ -60,7 +60,10 @@ mac:
   target:
     - dmg
 dmg:
-  artifactName: Helm-${version}-arm64.${ext}
+  # Version-free, like nsis above: the landing page links to it through
+  # releases/latest/download/, so renaming it breaks that link until the next
+  # release (src/shared/siteDownloads.test.ts keeps the two in step).
+  artifactName: Helm-arm64.${ext}
 linux:
   target:
     - AppImage
