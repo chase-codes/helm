@@ -1,14 +1,14 @@
 import { dialog } from 'electron';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, rmSync } from 'fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync, rmSync } from 'fs';
 import { copyFile } from 'fs/promises';
 import { spawn } from 'child_process';
 import { randomUUID } from 'crypto';
 import { tmpdir } from 'os';
-import { basename, dirname, extname, join } from 'path';
+import { basename, dirname, extname, isAbsolute, join, normalize, sep } from 'path';
 import { pathToFileURL } from 'url';
 import type { MediaRepo, MediaItem } from './mediaRepo';
 import { sanitizePptx } from './pptxSanitize';
-import type { MediaImportProgress, MediaImportResult } from '../shared/types';
+import type { CreateSlideRequest, CreateSlideResult, CreatedSlide, MediaImportProgress, MediaImportResult } from '../shared/types';
 
 const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp'];
 const VIDEO_EXTENSIONS = ['mp4', 'mov', 'm4v', 'webm', 'avi', 'mkv'];
@@ -124,6 +124,8 @@ export interface MediaImport {
   importVideo(): Promise<MediaImportResult>;
   importDeck(): Promise<MediaImportResult>;
   removeMedia(id: string): MediaItem[];
+  /** Add a slide made in Helm (Slides → + Add a slide) to a new or existing `created` item. */
+  createSlide(req: CreateSlideRequest): CreateSlideResult;
 }
 
 /**
@@ -137,6 +139,8 @@ export interface MediaImportOptions {
   convertToPdf?: (soffice: string, src: string, outDir: string) => Promise<string>;
   rasterize?: (pdfPath: string, outDir: string, onPage?: (page: number, pageCount: number) => void) => Promise<string[]>;
   deleteFiles?: (absPaths: string[]) => void;
+  /** Copies a library file into a created item's own folder (createSlide's backgrounds). */
+  copyLibraryFile?: (absFrom: string, absTo: string) => void;
   onProgress?: (p: MediaImportProgress) => void;
   getParentWindow?: () => Electron.BrowserWindow | null;
 }
@@ -151,6 +155,7 @@ export function createMediaImport(
   const rasterize = options.rasterize ?? rasterizeProd;            // Task 3
   const deleteFiles = options.deleteFiles ?? deleteFilesProd;      // Task 8
   const emit = options.onProgress ?? (() => {});
+  const copyLibraryFile = options.copyLibraryFile ?? copyLibraryFileProd;
 
   async function pickFiles(extensions: string[], filterName: string, multi = true): Promise<{ paths: string[]; canceled: boolean }> {
     const parent = options.getParentWindow?.() ?? null;
@@ -163,6 +168,22 @@ export function createMediaImport(
       : await dialog.showOpenDialog(dialogOpts);
     if (result.canceled) return { paths: [], canceled: true };
     return { paths: result.filePaths, canceled: false };
+  }
+
+  /** A picture background borrowed from another library item is copied under
+   * `created/<itemId>/`, so deleting that deck or image later never blanks this slide.
+   * One already under the item's folder (a style copied from a sibling slide) is kept. */
+  function ownBackground(itemId: string, slide: CreatedSlide): CreatedSlide {
+    const bg = slide.style.background;
+    if (bg.kind !== 'image') return slide;
+    const ownDir = `created/${itemId}`;
+    if (bg.path.startsWith(ownDir + '/')) return slide;
+    const from = normalize(join(libRoot, bg.path));
+    if (isAbsolute(bg.path) || !from.startsWith(normalize(libRoot) + sep)) return { ...slide, style: { ...slide.style, background: { kind: 'preset', id: 'helm' } } };
+    const rel = `${ownDir}/${randomUUID()}${extname(bg.path).toLowerCase() || '.png'}`;
+    mkdirSync(join(libRoot, ownDir), { recursive: true });
+    copyLibraryFile(from, join(libRoot, rel));
+    return { ...slide, style: { ...slide.style, background: { ...bg, path: rel } } };
   }
 
   return {
@@ -226,6 +247,19 @@ export function createMediaImport(
 
       repo.add({ type: 'deck', title: basename(srcPath), filePath: null, slides });
       return { items: repo.list() };
+    },
+
+    createSlide(req) {
+      let item = req.itemId ? repo.get(req.itemId) : null;
+      if (item && item.type !== 'created') item = null;
+      if (!item) {
+        const title = req.title.trim() || req.slide.title.trim() || 'New slide';
+        item = repo.add({ type: 'created', title, filePath: null, slides: [], created: [] });
+      }
+      const slide = ownBackground(item.id, req.slide);
+      const next = [...(item.created ?? []), slide];
+      repo.setCreated(item.id, next);
+      return { items: repo.list(), itemId: item.id, index: next.length - 1 };
     },
 
     removeMedia(id) {
@@ -371,11 +405,16 @@ async function rasterizeProd(
 }
 /** Absolute on-disk paths owned by a media item: the deck's directory, or the single file. */
 function absPathsForItem(libRoot: string, item: MediaItem): string[] {
+  if (item.type === 'created') return [join(libRoot, 'created', item.id)];
   if (item.type === 'deck') {
     if (item.slides.length === 0) return [];
     return [dirname(join(libRoot, item.slides[0]))];
   }
   return item.filePath ? [join(libRoot, item.filePath)] : [];
+}
+
+function copyLibraryFileProd(absFrom: string, absTo: string): void {
+  copyFileSync(absFrom, absTo);
 }
 
 function deleteFilesProd(absPaths: string[]): void {

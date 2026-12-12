@@ -107,6 +107,7 @@ const api: HelmApi = {
     importVideo: () => ipcRenderer.invoke(CH.mediaImportVideo),
     importDeck: () => ipcRenderer.invoke(CH.mediaImportDeck),
     remove: (id) => ipcRenderer.invoke(CH.mediaRemove, id),
+    createSlide: (req) => ipcRenderer.invoke(CH.mediaCreateSlide, req),
     onImportProgress: sub(CH.mediaImportProgress),
   },
   video: {
