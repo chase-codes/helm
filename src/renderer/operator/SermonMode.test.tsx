@@ -2958,7 +2958,8 @@ describe('SermonMode — verse text search from the entry', () => {
     fireEvent.focus(entry())
     typeInEntry('qqqq')
     await waitFor(() => expect(screen.getByText(/No verses match/)).toBeTruthy())
-    expect(screen.queryByText(/^\+ Add/)).toBeNull()
+    // By role: the Slides track's + Add a slide stays mounted (hidden) beside this one.
+    expect(screen.queryByRole('button', { name: /^\+ Add/ })).toBeNull()
   })
 
   it('a failed search shows the empty state and keeps the query in the entry', async () => {

@@ -12,7 +12,10 @@ import { ModalShell } from './ModalShell';
 import { usePresentationState, useVideoState } from '../shared/useHelm';
 import { keyForMedia, slidesOf } from '../../shared/media/slides';
 import { isQueuedBehind, logoSlide, sameFlow } from '../../shared/presentation/core';
-import type { MediaItem, MediaImportResult, Slide } from '../../shared/types';
+import type { CreateSlideResult, MediaItem, MediaImportResult, Slide } from '../../shared/types';
+import { SlideCreator } from './SlideCreator';
+import { UndoToast } from './UndoToast';
+import { useTimedUndo } from './useTimedUndo';
 import { PanelDivider } from './PanelDivider';
 import { type SermonTrack } from './SchedulePanel';
 import { SermonCenter } from './SermonCenter';
@@ -65,6 +68,7 @@ export interface SlidesTrackProps {
 
 function iconFor(item: MediaItem): string {
   if (item.type === 'deck') return '▤';
+  if (item.type === 'created') return '✎';
   if (item.type === 'video') return '▶';
   return '▣';
 }
@@ -78,7 +82,20 @@ function deckKind(title: string): string {
   return 'Presentation';
 }
 
+/** Decks and made presentations step slide by slide and carry the numbered rail. */
+function isMultiSlide(item: MediaItem): boolean {
+  return item.type === 'deck' || item.type === 'created';
+}
+
+function slideCount(item: MediaItem): number {
+  return item.type === 'created' ? (item.created ?? []).length : item.slides.length;
+}
+
 function metaFor(item: MediaItem): string {
+  if (item.type === 'created') {
+    const n = slideCount(item);
+    return `Made in Helm · ${n} ${n === 1 ? 'slide' : 'slides'}`;
+  }
   if (item.type === 'deck') return `${deckKind(item.title)} · ${item.slides.length} ${item.slides.length === 1 ? 'slide' : 'slides'}`;
   if (item.type === 'video') return 'Video clip';
   return 'Image';
@@ -110,6 +127,17 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
   const [slideIdx, setSlideIdx] = useState(0);
   const [importOpen, setImportOpen] = useState(false);
   const [justImported, setJustImported] = useState(false);
+  const [justAdded, setJustAdded] = useState(false);
+  // + Add a slide. A cancelled creator with something typed in it is hidden, not unmounted,
+  // behind a five-second "Closed without saving" Undo (rule 4), exactly as Pre-service's
+  // card editor; the bumped session key makes the next open start clean.
+  const [creatorOpen, setCreatorOpen] = useState(false);
+  const [creatorHidden, setCreatorHidden] = useState(false);
+  const [creatorDirty, setCreatorDirty] = useState(false);
+  const [creatorSession, setCreatorSession] = useState(0);
+  const draftUndo = useTimedUndo<true>();
+  const creatorShown = creatorOpen && !creatorHidden;
+  const creatorMounted = creatorOpen && (!creatorHidden || draftUndo.pending !== null);
   // Deck-import calm-fallback surface (spec §9: never let an import failure throw
   // uncaught). 'no-libreoffice' is the structural `{ error }` result D1's importDeck
   // resolves with when soffice isn't found; 'failed' covers the promise REJECTING
@@ -197,6 +225,12 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
     });
     return off;
   }, []);
+
+  useEffect(() => {
+    if (!justAdded) return;
+    const t = setTimeout(() => setJustAdded(false), 2200);
+    return () => clearTimeout(t);
+  }, [justAdded]);
 
   // Brief post-import confirmation; clears itself after 2.2s.
   useEffect(() => {
@@ -318,6 +352,41 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
       .catch((err: unknown) => { setImporting(null); console.error(err); onError?.(err); });
   };
 
+  const openCreator = (): void => {
+    setImportOpen(false);
+    draftUndo.cancel();
+    setCreatorHidden(false);
+    setCreatorDirty(false);
+    setCreatorSession((n) => n + 1);
+    setCreatorOpen(true);
+  };
+  const cancelCreator = (): void => {
+    if (!creatorDirty) {
+      setCreatorOpen(false);
+      return;
+    }
+    setCreatorHidden(true);
+    draftUndo.arm(true);
+  };
+  const reopenDraft = (): void => {
+    draftUndo.cancel();
+    setCreatorHidden(false);
+  };
+  // The new slide becomes the cue, scrolled into view, with a brief "Added ✓".
+  const applyCreated = (res: CreateSlideResult): void => {
+    draftUndo.cancel();
+    setCreatorOpen(false);
+    setCreatorHidden(false);
+    setItems(res.items);
+    setSelId(res.itemId);
+    setSlideIdx(res.index);
+    setJustImported(false);
+    setJustAdded(true);
+    requestAnimationFrame(() => {
+      document.querySelector(`[data-media-id="${res.itemId}"]`)?.scrollIntoView?.({ block: 'nearest' });
+    });
+  };
+
   const importImages = (): void => runImport(() => window.helm.media.importImages());
   const importVideo = (): void => runImport(() => window.helm.media.importVideo());
   const importDeck = (): void => {
@@ -331,6 +400,10 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
   // Escape backs out this track's own overlays, modal before popover (only one can be
   // open from the UI today, but the blocking modal wins if both somehow are).
   const escapeOverlays = (): boolean => {
+    if (creatorShown) {
+      cancelCreator();
+      return true;
+    }
     if (deckFallback) {
       setDeckFallback(null);
       return true;
@@ -353,13 +426,13 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
       onArrow: stepSlide,
       onGoLive: goLive,
       onEscape: escapeOverlays,
-      isModalOpen: () => deckFallback !== null,
+      isModalOpen: () => deckFallback !== null || creatorShown,
       // A digit taps row N of the deck's own numbered slide rail: the cue moves, and while
       // this deck is live the screen follows, exactly as the rail's tap does. Single-slide
       // items have no rail, so there is nothing to jump to.
       onAction: (a) => {
         if (a.id !== 'item.jump' || !a.digit) return;
-        if (selected?.type !== 'deck' || a.digit > slides.length) return;
+        if (!selected || !isMultiSlide(selected) || a.digit > slides.length) return;
         setSlideIdx(a.digit - 1);
       }
     };
@@ -381,10 +454,10 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
     if (hasNext) {
       ondeckTag = 'SLIDE';
       ondeckTagColor = T.sermon;
-      ondeckTitle = selected.type === 'deck' ? `${selected.title} — Slide ${curIdx + 2}` : selected.title;
-      ondeckPreview = selected.type === 'deck' ? `Slide ${curIdx + 2} of ${slides.length}` : 'Single item';
+      ondeckTitle = isMultiSlide(selected) ? `${selected.title} — Slide ${curIdx + 2}` : selected.title;
+      ondeckPreview = isMultiSlide(selected) ? `Slide ${curIdx + 2} of ${slides.length}` : 'Single item';
     } else {
-      ondeckTitle = selected.type === 'deck' ? `End of ${selected.title}` : 'Single item';
+      ondeckTitle = isMultiSlide(selected) ? `End of ${selected.title}` : 'Single item';
       ondeckPreview = 'Pick another from the left';
     }
   }
@@ -479,7 +552,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
   // The right-hand panel (deck slide rail / video transport) only renders for those two
   // media types — gate its divider the same way so there's nothing to divide otherwise
   // (e.g. a plain image, which has no right panel at all).
-  const hasRightPanel = selected != null && (selected.type === 'deck' || selected.type === 'video');
+  const hasRightPanel = selected != null && (isMultiSlide(selected) || selected.type === 'video');
 
   const heroMedia =
     selected && selected.type === 'video' ? (
@@ -499,8 +572,11 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
         <div style={{ padding: '12px 12px 10px', flexShrink: 0 }}>
           <TrackTabs theme={T} track={track} setTrack={setTrack} />
         </div>
-        <div style={{ padding: '0 12px 10px', flexShrink: 0 }}>
-          <div style={{ position: 'relative' }}>
+        <div style={{ padding: '0 12px 10px', flexShrink: 0, display: 'flex', gap: '6px' }}>
+          <button style={{ ...importChipStyle, flex: 1, minWidth: 0 }} onClick={openCreator} title="Make a title or list slide">
+            + Add a slide
+          </button>
+          <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
             <button style={importChipStyle} onClick={() => setImportOpen((o) => !o)}>
               + Import
             </button>
@@ -524,6 +600,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
             title="Presentations & media"
           >
             PRESENTATIONS &amp; MEDIA {justImported && <span style={{ color: T.sermon, letterSpacing: 0 }}>· Imported ✓</span>}
+            {justAdded && <span style={{ color: T.sermon, letterSpacing: 0 }}>· Added ✓</span>}
           </div>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -534,7 +611,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
           )}
           {items.length === 0 && (
             <ListEmpty>
-              No media yet — import slides, images, or video with <b>+ Import</b> to get started.
+              No media yet. Make a slide with <b>+ Add a slide</b>, or bring in slides, images, or video with <b>+ Import</b>.
             </ListEmpty>
           )}
           {items.map((item) => (
@@ -580,6 +657,9 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
             </button>
           ))}
         </div>
+        {creatorHidden && draftUndo.pending && (
+          <UndoToast label="" message="Closed without saving" accent={T.sermon} onUndo={reopenDraft} />
+        )}
       </div>
 
       <PanelDivider active={leftPanel.dragging} onMouseDown={leftPanel.startDrag} />
@@ -611,7 +691,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
 
       {hasRightPanel && <PanelDivider active={rightPanel.dragging} onMouseDown={rightPanel.startDrag} />}
 
-      {selected && selected.type === 'deck' && (
+      {selected && isMultiSlide(selected) && (
         <div style={comingPanelStyle}>
           <div style={{ padding: '14px 15px 10px', flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -702,6 +782,18 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
             </button>
           </div>
         </ModalShell>
+      )}
+
+      {creatorMounted && (
+        <SlideCreator
+          key={creatorSession}
+          items={items}
+          selectedId={selId}
+          hidden={creatorHidden}
+          onDirtyChange={setCreatorDirty}
+          onCancel={cancelCreator}
+          onAdded={applyCreated}
+        />
       )}
 
       {contextMenu.menu}

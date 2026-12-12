@@ -102,6 +102,9 @@ export interface Slide {
   ref?: string; columns?: SlideColumn[]; text?: string; source?: string;
   title?: string; subtitle?: string; points?: string[];
   bg?: string; src?: string;
+  /** Title slides made in Helm (Slides → + Add a slide): a picture behind the text, a scrim
+   *  over it so the text reads, the title's face and the block's alignment. */
+  bgSrc?: string; bgDim?: boolean; font?: 'sans' | 'serif'; align?: 'center' | 'left';
   paras?: { label: string; text: string }[]; activeOrd?: number;
   /** Lyrics only: bare section label ("Verse 1") and song key ("G") for view-side chrome.
    *  `label` above stays the pre-baked "Title · Section" string stage/livestream render. */
@@ -117,14 +120,48 @@ export interface PreCard {
   src?: string;                              // image (helm-media:// url)
 }
 
-export type MediaItemType = 'image' | 'deck' | 'video';
+export type MediaItemType = 'image' | 'deck' | 'video' | 'created';
 export interface MediaItem {
   id: string;
   type: MediaItemType;
   title: string;
-  filePath: string | null; // relative to library/, for image|video; null for deck
+  filePath: string | null; // relative to library/, for image|video; null for deck|created
   slides: string[]; // relative image paths, for deck (empty otherwise)
   createdAt: number;
+  /** Slides made in Helm, for `created` items only (stored in slides_json). */
+  created?: CreatedSlide[];
+}
+
+/** A background for a slide made in Helm: one of the canvas presets, or a picture from
+ *  the library (a deck page or an image), copied under the item's own folder on save so
+ *  deleting the presentation it came from never blanks this slide. */
+export type CreatedBackground =
+  | { kind: 'preset'; id: string }
+  | { kind: 'image'; path: string; dim: boolean }; // path relative to library/
+export interface CreatedSlideStyle {
+  background: CreatedBackground;
+  accent: string;
+  font: 'sans' | 'serif';
+  align: 'center' | 'left';
+}
+export interface CreatedSlide {
+  layout: 'title' | 'list';
+  title: string;
+  subtitle: string;
+  points: string[];
+  style: CreatedSlideStyle;
+}
+export interface CreateSlideRequest {
+  /** Add to this created presentation; omitted, a new one is made, named `title`. */
+  itemId?: string;
+  title: string;
+  slide: CreatedSlide;
+}
+export interface CreateSlideResult {
+  items: MediaItem[];
+  /** The item the slide went into, and the slide's place in it. */
+  itemId: string;
+  index: number;
 }
 export interface MediaImportProgress {
   phase: 'converting' | 'rasterizing';
@@ -326,6 +363,7 @@ export const CH = {
   mediaList: 'media:list', mediaImportImages: 'media:importImages',
   mediaImportVideo: 'media:importVideo', mediaImportDeck: 'media:importDeck',
   mediaRemove: 'media:remove', mediaImportProgress: 'media:importProgress',
+  mediaCreateSlide: 'media:createSlide',
   videoGetState: 'video:getState', videoState: 'video:state',   // main → all windows
   videoLoad: 'video:load', videoPlay: 'video:play', videoPause: 'video:pause',
   videoSeek: 'video:seek', videoSetVolume: 'video:setVolume',
@@ -528,6 +566,7 @@ export interface HelmApi {
     importVideo(): Promise<MediaImportResult>;
     importDeck(): Promise<MediaImportResult>;
     remove(id: string): Promise<MediaItem[]>;
+    createSlide(req: CreateSlideRequest): Promise<CreateSlideResult>;
     onImportProgress(cb: (p: MediaImportProgress) => void): () => void;
   };
   video: {

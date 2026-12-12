@@ -64,6 +64,12 @@ const contentStyle: CSSProperties = {
   boxSizing: 'border-box',
   textAlign: 'center'
 };
+// A made slide's left-aligned block (Slides → + Add a slide): same box, text to the left.
+const contentLeftStyle: CSSProperties = { ...contentStyle, alignItems: 'flex-start', textAlign: 'left' };
+// A made slide's picture background: fills the frame under the text; the scrim keeps
+// white text readable over a busy deck page.
+const bgImageStyle: CSSProperties = { position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', zIndex: 0 };
+const bgDimStyle: CSSProperties = { position: 'absolute', inset: 0, background: 'rgba(0,0,0,.55)', zIndex: 1 };
 const lineStyle: CSSProperties = {
   fontWeight: 700,
   fontSize: `max(11px, ${fitSizeValue('7.4cqmin')})`,
@@ -398,7 +404,9 @@ export function SlideCanvas({
         // block moves as one unit (and the fit walk stays monotonic). No px ceiling (#49).
         fontSize: `max(14px, ${fitSizeValue('9.2cqmin')})`,
         lineHeight: 1.04,
-        letterSpacing: '-0.02em'
+        letterSpacing: '-0.02em',
+        // Made slides may ask for the serif face (Slides → + Add a slide).
+        ...(s.font === 'serif' ? { fontFamily: "'Newsreader', Georgia, serif", fontWeight: 600, letterSpacing: '-0.01em' } : null)
       };
   const subtitleStyle: CSSProperties = {
     fontWeight: 500,
@@ -552,8 +560,15 @@ export function SlideCanvas({
         </div>
       )}
 
+      {isTitle && !!s.bgSrc && (
+        <>
+          <img src={s.bgSrc} alt="" style={bgImageStyle} />
+          {s.bgDim && <div style={bgDimStyle} />}
+        </>
+      )}
+
       {isTitle && (
-        <div ref={fitRef} style={contentStyle}>
+        <div ref={fitRef} style={s.align === 'left' ? contentLeftStyle : contentStyle}>
           <div style={titleStyle}>{s.title || ''}</div>
           {!!s.subtitle && <div style={subtitleStyle}>{s.subtitle}</div>}
           {hasPoints && (

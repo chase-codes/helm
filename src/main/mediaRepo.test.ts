@@ -65,4 +65,17 @@ describe('mediaRepo', () => {
     expect(remaining.some((i) => i.id === a.id)).toBe(false);
     expect(repo.get(a.id)).toBeNull();
   });
+
+  it('keeps a made presentation\'s slides as objects, and setCreated replaces them', () => {
+    const repo = freshRepo(() => 3000);
+    const slide = {
+      layout: 'title' as const, title: 'Grace', subtitle: '', points: [],
+      style: { background: { kind: 'preset' as const, id: 'helm' }, accent: '#e0a341', font: 'sans' as const, align: 'center' as const }
+    };
+    const item = repo.add({ type: 'created', title: 'Grace', filePath: null, slides: [], created: [slide] });
+    expect(repo.get(item.id)).toMatchObject({ type: 'created', slides: [], created: [slide] });
+    const next = repo.setCreated(item.id, [slide, { ...slide, title: 'Two' }]);
+    expect(next?.created?.map((c) => c.title)).toEqual(['Grace', 'Two']);
+    expect(repo.list()[0].created).toHaveLength(2);
+  });
 });

@@ -190,6 +190,8 @@ export function registerIpc(deps: IpcDeps): void {
   handleApi<HelmApi['media']['importVideo']>(CH.mediaImportVideo, () => mediaImport.importVideo());
   handleApi<HelmApi['media']['importDeck']>(CH.mediaImportDeck, () => mediaImport.importDeck());
   // Runs when the rail's undo window closes — the moment the slides actually cease to exist (#40).
+  // Appends only, never rewrites a slide, so nothing on screen goes stale: no invalidate.
+  handleApi<HelmApi['media']['createSlide']>(CH.mediaCreateSlide, (req) => mediaImport.createSlide(req));
   handleApi<HelmApi['media']['remove']>(CH.mediaRemove, (id) => { const r = mediaImport.removeMedia(id); presentation.invalidate(`pres:${id}`); return r; });
 
   handleApi<HelmApi['songImport']['sources']>(CH.songImportSources, () => songImport.sources());

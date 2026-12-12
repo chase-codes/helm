@@ -6,7 +6,7 @@ import { strToU8, strFromU8, unzipSync, zipSync } from 'fflate';
 import { dialog } from 'electron';
 import { findSoffice, bundledSofficeCandidates, parsePngOutput, createMediaImport, assertConverted, removeDirQuietly } from './mediaImport';
 import type { MediaRepo, MediaItem } from './mediaRepo';
-import type { MediaImportProgress } from '../shared/types';
+import type { CreatedSlide, MediaImportProgress } from '../shared/types';
 
 vi.mock('electron', () => ({
   dialog: { showOpenDialog: vi.fn() }
@@ -26,7 +26,13 @@ function makeFakeRepo(): MediaRepo {
       if (idx >= 0) items.splice(idx, 1);
       return [...items];
     },
-    get: (id) => items.find((i) => i.id === id) ?? null
+    get: (id) => items.find((i) => i.id === id) ?? null,
+    setCreated: (id, slides) => {
+      const it = items.find((i) => i.id === id);
+      if (!it) return null;
+      it.created = slides;
+      return it;
+    }
   };
 }
 
@@ -404,6 +410,75 @@ describe('createMediaImport / removeMedia', () => {
     const repo = makeFakeRepo();
     const mediaImport = createMediaImport(repo, '/lib', { deleteFiles: () => { throw new Error('should not delete'); } });
     expect(() => mediaImport.removeMedia('nope')).not.toThrow();
+  });
+});
+
+describe('createMediaImport / createSlide', () => {
+  const slide = (bg: CreatedSlide['style']['background']): CreatedSlide => ({
+    layout: 'title',
+    title: 'Grace',
+    subtitle: '',
+    points: [],
+    style: { background: bg, accent: '#e0a341', font: 'sans', align: 'center' }
+  });
+
+  it('makes a new presentation named after the title when no item is given', () => {
+    const repo = makeFakeRepo();
+    const mediaImport = createMediaImport(repo, '/lib', {});
+    const res = mediaImport.createSlide({ title: '', slide: slide({ kind: 'preset', id: 'helm' }) });
+    const made = res.items.find((i) => i.id === res.itemId);
+    expect(made?.type).toBe('created');
+    expect(made?.title).toBe('Grace');
+    expect(made?.created).toHaveLength(1);
+    expect(res.index).toBe(0);
+  });
+
+  it('appends to an existing made presentation', () => {
+    const repo = makeFakeRepo();
+    const mediaImport = createMediaImport(repo, '/lib', {});
+    const first = mediaImport.createSlide({ title: 'Points', slide: slide({ kind: 'preset', id: 'helm' }) });
+    const second = mediaImport.createSlide({ itemId: first.itemId, title: '', slide: slide({ kind: 'preset', id: 'dusk' }) });
+    expect(second.itemId).toBe(first.itemId);
+    expect(second.index).toBe(1);
+    expect(repo.get(first.itemId)?.created).toHaveLength(2);
+  });
+
+  it('never appends to an imported deck; makes a new presentation instead', () => {
+    const repo = makeFakeRepo();
+    const deck = repo.add({ type: 'deck', title: 'D', filePath: null, slides: ['decks/a/1.png'] });
+    const mediaImport = createMediaImport(repo, '/lib', { copyLibraryFile: () => {} });
+    const res = mediaImport.createSlide({ itemId: deck.id, title: 'New', slide: slide({ kind: 'preset', id: 'helm' }) });
+    expect(res.itemId).not.toBe(deck.id);
+    expect(repo.get(deck.id)?.slides).toEqual(['decks/a/1.png']);
+  });
+
+  it('copies a borrowed picture background under the made item, so deleting the deck keeps it', () => {
+    const libRoot = mkdtempSync(join(tmpdir(), 'helm-media-made-'));
+    mkdirSync(join(libRoot, 'decks', 'a'), { recursive: true });
+    writeFileSync(join(libRoot, 'decks/a/slide-0001.png'), 'png');
+    const repo = makeFakeRepo();
+    const mediaImport = createMediaImport(repo, libRoot, {});
+    const res = mediaImport.createSlide({
+      title: 'T',
+      slide: slide({ kind: 'image', path: 'decks/a/slide-0001.png', dim: true })
+    });
+    const bg = repo.get(res.itemId)?.created?.[0].style.background;
+    expect(bg?.kind).toBe('image');
+    const path = bg && bg.kind === 'image' ? bg.path : '';
+    expect(path.startsWith(`created/${res.itemId}/`)).toBe(true);
+    expect(readFileSync(join(libRoot, path), 'utf8')).toBe('png');
+    mediaImport.removeMedia(res.itemId);
+    expect(existsSync(join(libRoot, 'created', res.itemId))).toBe(false);
+    expect(existsSync(join(libRoot, 'decks/a/slide-0001.png'))).toBe(true);
+  });
+
+  it('falls back to the standard background for a path outside the library', () => {
+    const repo = makeFakeRepo();
+    const copies: string[] = [];
+    const mediaImport = createMediaImport(repo, '/lib', { copyLibraryFile: (f) => copies.push(f) });
+    const res = mediaImport.createSlide({ title: 'T', slide: slide({ kind: 'image', path: '../etc/x.png', dim: true }) });
+    expect(repo.get(res.itemId)?.created?.[0].style.background).toEqual({ kind: 'preset', id: 'helm' });
+    expect(copies).toEqual([]);
   });
 });
 

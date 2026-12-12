@@ -633,4 +633,59 @@ describe('SlidesTrack: digits jump within the cued deck (rule 9)', () => {
     await act(async () => {})
     expect(cue).not.toHaveBeenCalled()
   })
+
+  it('+ Add a slide opens the creator, which reports as a modal and Escape closes', async () => {
+    installHelmStub()
+    const ref: SlidesKeyRef = { current: null }
+    render(
+      <ThemeCtx.Provider value={T}>
+        <SlidesTrack slidesKeyRef={ref} active track="slides" setTrack={() => {}} leftPanel={stubPanel(270)} rightPanel={stubPanel(330)} />
+      </ThemeCtx.Provider>
+    )
+    await screen.findByText('▤ Sermon.pptx')
+    fireEvent.click(screen.getByText('+ Add a slide'))
+    expect(screen.getByText('Add a slide')).toBeTruthy()
+    expect(ref.current?.isModalOpen()).toBe(true)
+    act(() => { ref.current?.onEscape() })
+    expect(screen.queryByText('Match a presentation')).toBeNull()
+  })
+
+  it('closing the creator with a title typed offers Undo, which brings the draft back', async () => {
+    installHelmStub()
+    const ref: SlidesKeyRef = { current: null }
+    render(
+      <ThemeCtx.Provider value={T}>
+        <SlidesTrack slidesKeyRef={ref} active track="slides" setTrack={() => {}} leftPanel={stubPanel(270)} rightPanel={stubPanel(330)} />
+      </ThemeCtx.Provider>
+    )
+    await screen.findByText('▤ Sermon.pptx')
+    fireEvent.click(screen.getByText('+ Add a slide'))
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Grace' } })
+    fireEvent.click(screen.getByText('Cancel'))
+    expect(screen.getByText('Closed without saving')).toBeTruthy()
+    fireEvent.click(screen.getByText('Undo'))
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('Grace')
+  })
+
+  it('a made presentation lists with its slide count and cues the added slide', async () => {
+    const made: MediaItem = {
+      id: 'made1', type: 'created', title: 'Series', filePath: null, slides: [], createdAt: 9,
+      created: [
+        { layout: 'title', title: 'One', subtitle: '', points: [], style: { background: { kind: 'preset', id: 'helm' }, accent: '#e0a341', font: 'sans', align: 'center' } },
+        { layout: 'title', title: 'Two', subtitle: '', points: [], style: { background: { kind: 'preset', id: 'helm' }, accent: '#e0a341', font: 'sans', align: 'center' } }
+      ]
+    }
+    const helm = makeHelm()
+    const all = [...items, made]
+    helm.media.list = () => Promise.resolve(all)
+    helm.media.createSlide = vi.fn(() => Promise.resolve({ items: all, itemId: 'made1', index: 1 }))
+    ;(window as unknown as { helm: unknown }).helm = helm
+    renderTrack()
+    expect(await screen.findByText('Made in Helm · 2 slides')).toBeTruthy()
+    fireEvent.click(screen.getByText('+ Add a slide'))
+    fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Two' } })
+    fireEvent.click(document.querySelector('[data-save]') as HTMLElement)
+    await waitFor(() => expect(helm.presentation.cue).toHaveBeenLastCalledWith('pres:made1:1', expect.objectContaining({ kind: 'title', title: 'Two' })))
+    expect(screen.getByText('2 slides')).toBeTruthy()
+  })
 })
