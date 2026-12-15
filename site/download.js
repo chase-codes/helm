@@ -6,12 +6,12 @@
 
    1. The tally flips from CUED to LIVE once, a beat after load.
    2. The visitor's own platform is promoted to the filled download button, and
-      the version and file sizes are refreshed from the release API.
+      the version and file sizes are filled in from the release API.
 
    Only the second half of job 2 needs the network. Promotion runs immediately
    from navigator alone, so a rate-limited or blocked api.github.com still leaves
-   a page with one clear button — the markup carries the version and sizes that
-   were current when it was built, and the fetch only refines them.
+   a page with one clear button. The markup's links always resolve to the latest
+   release and it names no version or size, so nothing in it can go stale.
    ========================================================================== */
 
 const REPO = 'chase-codes/helm'
@@ -77,14 +77,13 @@ function detectPlatform() {
 
 const detected = detectPlatform()
 
-// The build-time facts live in the markup (data-detail / data-size / data-version)
-// so this file has no copy of them to drift out of step.
+// What never changes between releases lives in the markup (data-detail) so this
+// file has no copy to drift out of step. Version and sizes come only from the API.
 function readBuiltIn() {
-  const block = el('[data-download-block]')
-  const info = { version: block?.dataset.version || '' }
+  const info = {}
   for (const [key, platform] of Object.entries(PLATFORMS)) {
     const button = el(platform.hero)
-    if (button) info[key] = { detail: button.dataset.detail, size: button.dataset.size }
+    if (button) info[key] = { detail: button.dataset.detail }
   }
   return info
 }
@@ -107,11 +106,12 @@ function renderHero(info) {
     return
   }
 
-  // Nothing to promote — show both sizes rather than picking on their behalf.
+  // Nothing to promote — describe both rather than picking on their behalf. Until
+  // the release API answers there is no size, so the platform detail stands in.
   if (meta) {
     const both = Object.entries(PLATFORMS)
       .filter(([key]) => info[key])
-      .map(([key, platform]) => `${platform.short} ${info[key].size}`)
+      .map(([key, platform]) => `${platform.short} ${info[key].size || info[key].detail}`)
     meta.textContent = [version, ...both].filter(Boolean).join(' · ')
   }
 }
@@ -148,10 +148,7 @@ async function loadRelease() {
     info[key] = { detail: info[key]?.detail, size }
 
     const hero = el(platform.hero)
-    if (hero) {
-      hero.href = url
-      hero.dataset.size = size
-    }
+    if (hero) hero.href = url
     const cardLink = el(platform.cardLink)
     if (cardLink) cardLink.href = url
     const cardMeta = el(platform.cardMeta)
@@ -165,7 +162,7 @@ async function loadRelease() {
 }
 
 loadRelease().catch((error) => {
-  // The markup is already correct for the release the page shipped with, and the
-  // platform has already been promoted — log for anyone looking, change nothing.
+  // The markup's links already resolve to the latest release, and the platform has
+  // already been promoted — log for anyone looking, change nothing.
   console.warn('Helm: keeping the built-in download links —', error.message)
 })
