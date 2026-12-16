@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type JSX, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { SearchField } from '../../shared/types';
 import { SearchIcon } from '../shared/icons';
@@ -53,6 +53,13 @@ export interface SongScheduleRailProps {
 /** The schedule's one hint line: the shared rail sentence, plus the two things only this
  * list does. */
 export const SONG_SCHEDULE_HINT = `${railHint('song', { follows: false, range: 'select a range' })} Drag a song to move it.`;
+
+type SongRailTab = 'schedule' | 'library';
+const RAIL_TAB_KEY = 'helmSongRailTab';
+const RAIL_TABS: Array<{ id: SongRailTab; label: string }> = [
+  { id: 'schedule', label: 'Schedule' },
+  { id: 'library', label: 'Library' }
+];
 
 const FIELD_TABS: Array<{ id: SearchField; label: string }> = [
   { id: 'all', label: 'All' },
@@ -112,6 +119,8 @@ interface RowProps {
   /** Schedule rows only: the schedule row id, for the drag and the tests. */
   scheduleRowId?: string;
   selected?: boolean;
+  /** Schedule rows only: one line (number, title, state, key), so a long set fits the rail. */
+  compact?: boolean;
   onDragStart?: () => void;
   onDragEnd?: () => void;
 }
@@ -139,9 +148,12 @@ function Row({
   lead,
   scheduleRowId,
   selected,
+  compact,
   onDragStart,
   onDragEnd
 }: RowProps): JSX.Element {
+  // One-line rows centre their marks; two-line rows hang them beside the title.
+  const mt = (px: string): string => (compact ? '0' : px);
   // While a song is live, a click on the live row returns to base, a click on the armed row
   // clears it, and a click anywhere else arms. Only the third has anything to forecast — the
   // other two get a tooltip and no chip, since a badge that appears on hover and then does
@@ -195,30 +207,33 @@ function Row({
         >
           {r.title}
         </div>
-        <div style={{ fontSize: '11px', color: T.faint, marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {r.author}
-        </div>
+        {!compact && (
+          <div style={{ fontSize: '11px', color: T.faint, marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {r.author}
+          </div>
+        )}
         {r.hasSnippet && <div style={snippetStyle}>&ldquo;{r.snippet}&rdquo;</div>}
       </div>
       {/* The QUEUED badge dims under the cursor rather than swapping copy: the row it sits on
           is the one whose click REMOVES it, and a badge that reads the same but looks spent
           says that without a second word to read. */}
-      {r.isArmed && <QueuedBadge accent={T.accent} ghost={hovered} style={{ marginTop: '4px' }} />}
-      {canArm && hovered && <QueuedBadge accent={T.accent} ghost label="QUEUE?" style={{ marginTop: '4px' }} />}
+      {r.isArmed && <QueuedBadge accent={T.accent} ghost={hovered} style={{ marginTop: mt('4px') }} />}
+      {canArm && hovered && <QueuedBadge accent={T.accent} ghost label="QUEUE?" style={{ marginTop: mt('4px') }} />}
       {r.isLive ? (
-        <LiveBadge theme={T} style={{ marginTop: '3px' }} />
+        <LiveBadge theme={T} style={{ marginTop: mt('3px') }} />
       ) : (
-        r.isActive && <div style={activeBadgeStyle}>●</div>
+        r.isActive && <div style={{ ...activeBadgeStyle, marginTop: mt('3px') }}>●</div>
       )}
       {/* The key slot (rule 5): a fixed width that fits C#m, the same when empty, at the very
           right so keys line up down the rail. A missing key is not a warning: no colour, no nag. */}
       <span
         data-key-slot
         title={r.musicKey ? `Key ${r.musicKey}` : undefined}
+        data-compact={compact || undefined}
         style={{
           width: '30px',
           flexShrink: 0,
-          marginTop: '2px',
+          marginTop: mt('2px'),
           fontFamily: MONO,
           fontSize: '11px',
           lineHeight: '14px',
@@ -259,6 +274,23 @@ export function SongSearchRail({
   schedule
 }: SongSearchRailProps): JSX.Element {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  // Which list the rail shows while the schedule is on and nothing is typed. Schedule
+  // first: it is the list a service is run from. Remembered, like the panel widths.
+  const [tab, setTabState] = useState<SongRailTab>(() => {
+    try {
+      return localStorage.getItem(RAIL_TAB_KEY) === 'library' ? 'library' : 'schedule';
+    } catch {
+      return 'schedule';
+    }
+  });
+  const setTab = (t: SongRailTab): void => {
+    setTabState(t);
+    try {
+      localStorage.setItem(RAIL_TAB_KEY, t);
+    } catch {
+      // localStorage unavailable: the choice just won't persist.
+    }
+  };
   // Dragging a schedule row to a new place. `gap` is the slot the pointer is over: gap N
   // sits before row N, and gap `rows.length` is after the last row (PreServiceMode's shape).
   const [drag, setDrag] = useState<{ rowId: string; gap: number | null } | null>(null);
@@ -452,7 +484,14 @@ export function SongSearchRail({
         theme={T}
         locked={!!locked}
         hovered={hoveredId === `schedule:${r.rowId}`}
-        style={{ ...rowStyle(r, r.isSelected), opacity: drag?.rowId === r.rowId ? 0.4 : 1 }}
+        style={{
+          ...rowStyle(r, r.isSelected),
+          alignItems: 'center',
+          height: '32px',
+          padding: '0 10px',
+          opacity: drag?.rowId === r.rowId ? 0.4 : 1
+        }}
+        compact
         snippetStyle={snippetStyle}
         activeBadgeStyle={activeBadgeStyle}
         onHover={(id) => setHoveredId(id === null ? null : `schedule:${r.rowId}`)}
@@ -469,19 +508,70 @@ export function SongSearchRail({
   );
 
   // While a query is typed the list is the search alone, as on the Scripture track:
-  // clearing the field (Escape) brings the schedule back.
-  const showSchedule = !!schedule && !q.trim();
+  // clearing the field (Escape) brings back the tab the operator was on. An empty library
+  // has nothing to schedule, so its invitation shows on either tab.
+  const showSchedule = !!schedule && !q.trim() && tab === 'schedule' && !libraryEmpty;
+
+  // A set longer than the rail scrolls itself so the song that is queued (or, with nothing
+  // queued, live or cued) is in view: `nearest`, so a row already visible never moves.
+  const scheduleListRef = useRef<HTMLDivElement | null>(null);
+  const followRow = schedRows.find((r) => r.isArmed) ?? schedRows.find((r) => r.isLive) ?? schedRows.find((r) => r.isActive);
+  const followRowId = followRow?.rowId ?? null;
+  useEffect(() => {
+    if (!showSchedule || !followRowId) return;
+    const el = scheduleListRef.current?.querySelector<HTMLElement>(`[data-song-schedule-row="${followRowId}"]`);
+    el?.scrollIntoView?.({ block: 'nearest' });
+  }, [showSchedule, followRowId]);
+
+  const railTabStyle = (active: boolean): CSSProperties => ({
+    flex: 1,
+    minWidth: 0,
+    height: '30px',
+    borderRadius: '7px',
+    fontSize: '12.5px',
+    fontWeight: active ? 700 : 600,
+    color: active ? T.accentInk : T.dim,
+    background: active ? T.accent : 'transparent',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    whiteSpace: 'nowrap'
+  });
 
   return (
     <div style={opRailStyle}>
       <div style={{ padding: '13px 13px 9px', flexShrink: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '9px' }}>
-          <span
-            data-rail-eyebrow-dot
-            style={{ width: '5px', height: '5px', borderRadius: '50%', background: T.accent, display: 'inline-block' }}
-          />
-          <span style={{ fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600 }}>SONG LIBRARY</span>
-        </div>
+        {schedule ? (
+          // The two lists of the page, one at a time, so a long set has the rail to itself.
+          <div role="tablist" aria-label="Songs" style={{ display: 'flex', gap: '3px', background: T.panel2, padding: '3px', borderRadius: '9px', marginBottom: '9px' }}>
+            {RAIL_TABS.map((t) => (
+              <button
+                key={t.id}
+                role="tab"
+                aria-selected={tab === t.id}
+                data-rail-tab={t.id}
+                style={railTabStyle(tab === t.id)}
+                onClick={() => setTab(t.id)}
+              >
+                {t.label}
+                {t.id === 'schedule' && schedRows.length > 0 && (
+                  <span style={{ fontFamily: MONO, fontSize: '11px', fontVariantNumeric: 'tabular-nums', opacity: 0.75 }}>
+                    {schedRows.length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        ) : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '9px' }}>
+            <span
+              data-rail-eyebrow-dot
+              style={{ width: '5px', height: '5px', borderRadius: '50%', background: T.accent, display: 'inline-block' }}
+            />
+            <span style={{ fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600 }}>SONG LIBRARY</span>
+          </div>
+        )}
         <div data-field style={opSearchBoxStyle}>
           <span style={{ display: 'inline-flex', opacity: 0.5 }}>
             <SearchIcon size={15} />
@@ -536,6 +626,7 @@ export function SongSearchRail({
                 <div style={{ fontSize: '11.5px', color: T.faint, lineHeight: 1.45, padding: '0 2px 8px' }}>{SONG_SCHEDULE_HINT}</div>
                 <div
                   data-song-schedule
+                  ref={scheduleListRef}
                   // One handler for the whole list, reading the pointer against every row
                   // (see PreServiceMode's rail for why it is not decided per row).
                   onDragOver={(e) => {
@@ -562,13 +653,11 @@ export function SongSearchRail({
                 </div>
               </>
             ) : (
-              !libraryEmpty && (
-                <ListEmpty>
-                  No songs in the schedule yet. Find a song below and add it with <b>+</b>.
-                </ListEmpty>
-              )
+              <ListEmpty>
+                  No songs in the schedule yet. Search for a song, or open <b>Library</b>, and add
+                  it with <b>+</b>.
+              </ListEmpty>
             )}
-            {!libraryEmpty && <div style={{ ...listLabelStyle, margin: '14px 2px 6px' }}>ALL SONGS</div>}
           </>
         )}
         {showInvite && (
@@ -583,7 +672,7 @@ export function SongSearchRail({
             </button>
           </ListEmpty>
         )}
-        {rows.map(row)}
+        {!showSchedule && rows.map(row)}
         {!!secondaryRows?.length && (
           <>
             <div style={{ fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600, margin: '10px 2px 6px' }}>

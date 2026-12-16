@@ -13,6 +13,7 @@ import type { PresentationState, Song, SongScheduleItem, SongSearchResult } from
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -99,6 +100,9 @@ const scheduleRow = (songId: string): HTMLElement =>
   document.querySelector(`[data-song-schedule-row="row-${songId}"]`) as HTMLElement;
 const addSlot = (songId: string): HTMLButtonElement =>
   document.querySelector(`[data-add-to-schedule="${songId}"]`) as HTMLButtonElement;
+const openTab = (id: 'schedule' | 'library'): void => {
+  fireEvent.click(document.querySelector(`[data-rail-tab="${id}"]`) as HTMLElement);
+};
 const press = (ref: ModeKeyHandlerRef, key: string): void => {
   act(() => {
     dispatchModeKey(new KeyboardEvent('keydown', { key }), {
@@ -131,12 +135,19 @@ describe('song schedule: a mode the operator turns on', () => {
     expect(stub.list).not.toHaveBeenCalled();
   });
 
-  it('lists the schedule above the library, numbered, with its hint and Clear all', async () => {
+  it('opens on the Schedule tab: the set alone, numbered, one line a song, with its hint and Clear all', async () => {
     installStub(['s3', 's1']);
     renderMode();
     await waitFor(() => expect(scheduleTitles()).toEqual(['Come Thou Fount', 'Amazing Grace']));
     expect(screen.getByText('SONG SCHEDULE')).toBeTruthy();
-    expect(screen.getByText('ALL SONGS')).toBeTruthy();
+    // The library is the other tab, so a long set has the rail to itself.
+    expect(document.querySelector('[data-add-to-schedule]')).toBeNull();
+    expect(screen.getByRole('tab', { name: /Schedule/ }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: /Schedule/ }).textContent).toBe('Schedule2');
+    for (const r of scheduleRows()) {
+      expect(r.style.height).toBe('32px');
+      expect(within(r).queryByText(/stanzas/)).toBeNull();
+    }
     expect(screen.getByText(SONG_SCHEDULE_HINT)).toBeTruthy();
     expect(screen.getByText('Clear all')).toBeTruthy();
     expect(scheduleRows().map((r) => r.querySelector('[data-row-number]')?.textContent)).toEqual(['1', '2']);
@@ -147,7 +158,40 @@ describe('song schedule: a mode the operator turns on', () => {
     renderMode();
     const empty = await screen.findByText(/No songs in the schedule yet/);
     expect(within(empty).getByText('+').tagName).toBe('B');
+    expect(within(empty).getByText('Library').tagName).toBe('B');
     expect(screen.queryByText('Clear all')).toBeNull();
+  });
+
+  it('the Library tab lists every song with its + slot, and the choice is remembered', async () => {
+    installStub(['s1']);
+    renderMode();
+    await waitFor(() => expect(scheduleRows()).toHaveLength(1));
+    openTab('library');
+    expect(scheduleRows()).toHaveLength(0);
+    expect(screen.queryByText('SONG SCHEDULE')).toBeNull();
+    expect(document.querySelectorAll('[data-add-to-schedule]')).toHaveLength(SONGS.length);
+    cleanup();
+    renderMode();
+    await waitFor(() => expect(document.querySelectorAll('[data-add-to-schedule]')).toHaveLength(SONGS.length));
+    expect(screen.getByRole('tab', { name: 'Library' }).getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('keeps the queued song in view in a set longer than the rail', async () => {
+    const scrolled: string[] = [];
+    const proto = HTMLElement.prototype as unknown as { scrollIntoView?: () => void };
+    const had = proto.scrollIntoView;
+    proto.scrollIntoView = function (this: HTMLElement): void {
+      scrolled.push(this.getAttribute('data-song-schedule-row') ?? '');
+    };
+    try {
+      installStub(['s1', 's2', 's3'], live('s1'));
+      renderMode();
+      await waitFor(() => expect(scrolled).toContain('row-s1'));
+      fireEvent.click(scheduleRow('s3'));
+      await waitFor(() => expect(scrolled.at(-1)).toBe('row-s3'));
+    } finally {
+      proto.scrollIntoView = had;
+    }
   });
 });
 
@@ -156,6 +200,7 @@ describe('song schedule: adding', () => {
     const stub = installStub(['s1']);
     renderMode();
     await waitFor(() => expect(scheduleTitles()).toEqual(['Amazing Grace']));
+    openTab('library');
     expect(addSlot('s1').disabled).toBe(true);
     expect(addSlot('s1').textContent).toBe('✓');
     // A fixed slot: same width whether it adds or ticks (rule 5).
@@ -163,8 +208,11 @@ describe('song schedule: adding', () => {
 
     fireEvent.click(addSlot('s3'));
     expect(stub.add).toHaveBeenCalledWith('s3');
-    await waitFor(() => expect(scheduleTitles()).toEqual(['Amazing Grace', 'Come Thou Fount']));
-    expect(addSlot('s3').disabled).toBe(true);
+    await waitFor(() => expect(addSlot('s3').disabled).toBe(true));
+    // Adding leaves the operator in the library, ready for the next song.
+    expect(scheduleRows()).toHaveLength(0);
+    openTab('schedule');
+    expect(scheduleTitles()).toEqual(['Amazing Grace', 'Come Thou Fount']);
     // Adding is filing, not cueing: nothing was cued by it.
     expect(stub.cue).not.toHaveBeenCalledWith(keyForSong('s3', 0), expect.anything());
   });
@@ -266,7 +314,9 @@ describe('song schedule: delete with undo (rule 4)', () => {
     expect(scheduleTitles()).toEqual(['Amazing Grace', 'Come Thou Fount']);
     expect(screen.getByText('Deleted Blessed Assurance')).toBeTruthy();
     // Only the schedule row went: the song is still in the library, and addable again.
+    openTab('library');
     expect(addSlot('s2').disabled).toBe(false);
+    openTab('schedule');
     expect(stub.removeMany).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByText('Undo'));

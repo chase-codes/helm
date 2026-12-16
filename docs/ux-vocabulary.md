@@ -95,14 +95,15 @@ spelling small under an ambiguous key (Db over C#).
 
 A mode the operator turns on in Settings → Songs (`Song schedule`, `Off` / `On`; off unless
 turned on, setting key `songSchedule`). Off, the Songs page is the library alone. On, the
-rail lists this Sunday's songs above the library (`SongSearchRail.tsx`, `schedule` prop;
-`SongsMode.tsx`; stored by `songScheduleRepo.ts`).
+rail has two tabs, **Schedule** and **Library**, one list at a time so a long set has the
+rail to itself (`SongSearchRail.tsx`, `schedule` prop; `SongsMode.tsx`; stored by
+`songScheduleRepo.ts`). It opens on Schedule and remembers the tab.
 
 | Word | Means | Where it appears |
 |---|---|---|
-| **SONG SCHEDULE** | This Sunday's songs, in order. A song appears once. | The list label on the Songs rail, with `Clear all` |
-| **ALL SONGS** | The library, listed under the schedule. | The list label under the schedule |
-| **+** | Add this song to the end of the schedule. A song already in it shows a tick in the same slot ("In the schedule"). Mod+Enter in the search adds the top match and clears the field. | Beside every library and search row; tooltip "Add to the schedule" |
+| **Schedule / Library** | The rail's two tabs. Schedule shows its count (`Schedule 12`). | Top of the Songs rail, in place of `SONG LIBRARY` |
+| **SONG SCHEDULE** | This Sunday's songs, in order, one line each (number, title, state, key). A song appears once. | The list label on the Schedule tab, with `Clear all` |
+| **+** | Add this song to the end of the schedule; the operator stays where they are. A song already in it shows a tick in the same slot ("In the schedule"). Mod+Enter in the search adds the top match and clears the field. | Beside every Library and search row; tooltip "Add to the schedule" |
 | **Add to the schedule** | The same, from the menu. | Right-click a library row |
 | **Move up / Move down** | Shift a scheduled song one place. Order only. Dragging a song moves it any distance. | Right-click a schedule row |
 | **Delete** | Take the song out of the schedule, at once, with `Deleted <title>` and Undo. The song stays in the library. | Right-click a schedule row (`Delete 3 songs` in a range), the Delete key on a Shift-click range |
@@ -110,8 +111,10 @@ rail lists this Sunday's songs above the library (`SongSearchRail.tsx`, `schedul
 
 The schedule's hint: "Click a song to cue it. Double-click to go live. Shift-click to select
 a range. Drag a song to move it." (`SONG_SCHEDULE_HINT`). Its empty line: "No songs in the
-schedule yet. Find a song below and add it with **+**." While a search is typed the rail
-shows the results alone; clearing the field brings the schedule back.
+schedule yet. Search for a song, or open **Library**, and add it with **+**." While a
+search is typed the rail shows the results alone, from either tab; clearing the field
+brings the tab back. A set longer than the rail scrolls itself to keep the queued song (or
+the live or cued one) in view.
 
 ## The rail hint sentence
 
