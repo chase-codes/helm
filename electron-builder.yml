@@ -60,7 +60,9 @@ mac:
   target:
     - dmg
 dmg:
-  artifactName: Helm-${version}-arm64.${ext}
+  # Version-free, like Helm-Setup.exe, so releases/latest/download/Helm-arm64.dmg
+  # always serves the newest Mac build and the site's links never need editing.
+  artifactName: Helm-arm64.${ext}
 linux:
   target:
     - AppImage
