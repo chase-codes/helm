@@ -59,7 +59,7 @@ export const HOTKEY_ACTIONS: HotkeyAction[] = [
     label: 'Delete selected',
     scope: 'global',
     defaults: ['Delete', 'Backspace'],
-    note: 'Scripture readings and Message quotes. Pre-service cards, songs and media ask for a confirming click instead, so the key does nothing there.'
+    note: 'Scripture readings, Message quotes, and a Shift-click range in the song schedule. Pre-service cards, library songs and media ask for a confirming click instead, so the key does nothing there.'
   },
   // One digit block for every page (grammar rule 9). Songs shadows it by scope with Verse
   // 1-9; Slides reads it as slide N of the cued deck (see SlidesTrack's onAction).
@@ -76,7 +76,18 @@ export const HOTKEY_ACTIONS: HotkeyAction[] = [
   { id: 'song.chorus', label: 'Jump to chorus', scope: 'songs', defaults: ['Home', 'C'] },
   { id: 'song.bridge', label: 'Jump to bridge', scope: 'songs', defaults: ['B'] },
   { id: 'song.tag', label: 'Jump to tag / ending', scope: 'songs', defaults: ['T'] },
-  { id: 'song.verse', label: 'Jump to Verse 1–9', scope: 'songs', defaults: DIGITS, fixed: true, digitBlock: true }
+  { id: 'song.verse', label: 'Jump to Verse 1–9', scope: 'songs', defaults: DIGITS, fixed: true, digitBlock: true },
+  // The song schedule's step keys. They act as a click on the next (or previous) scheduled
+  // song, so they cue or queue and never move the screen. Nothing happens while the
+  // schedule is off (Settings → Songs).
+  {
+    id: 'song.scheduleNext',
+    label: 'Next song in the schedule',
+    scope: 'songs',
+    defaults: ['N'],
+    note: 'Cues the next scheduled song, or queues it while a song is live. Needs the song schedule turned on in Settings → Songs.'
+  },
+  { id: 'song.schedulePrev', label: 'Previous song in the schedule', scope: 'songs', defaults: ['P'] }
 ]
 
 const NON_FIXED_ACTION_IDS = new Set(HOTKEY_ACTIONS.filter((a) => !a.fixed).map((a) => a.id))

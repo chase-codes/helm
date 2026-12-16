@@ -144,6 +144,14 @@ things the operator wrote or imported, and re-adding a reference does not bring 
 so they confirm first. (Decided 2026-11-12, after a prayer list was deleted by a Backspace
 meant for a typo.)
 
+**The song schedule is a schedule.** When it is turned on (Settings → Songs), a scheduled
+song is a pointer at a library song, so it deletes at once with Undo, has Clear all, and
+answers the Delete key, like the Scripture and Message schedules. One narrowing: the Delete
+key takes only a Shift-click range, because a plain click on a scheduled song is how the
+operator cues it all service long, and a stray Backspace after one must do nothing. The
+library rows under it still confirm (`SongsMode.tsx` `removeScheduled`, `scheduleUndo`;
+`SongSchedule.test.tsx` "delete with undo (rule 4)").
+
 **Carve-out: libraries confirm.** The song library and the media library confirm instead
 of undoing. A schedule is this Sunday's plan; a library is every Sunday's store, so
 deleting from it is library management that happens to live on an in-service page, and
@@ -230,6 +238,14 @@ distance, with a track-colour line showing where it will land; a drag never fire
 so it cannot cue or switch a card), and Add an item on a list card, which
 opens a one-line field on the rail (Enter adds and keeps the field open, Escape closes it
 and is consumed there).
+
+The song schedule (opt-in) is built from the same kit: `useListSelection`,
+`deleteMenuItems` with the noun `songs`, Move up / Move down and drag to reorder as on
+Pre-service, and the first nine rows numbered. Digits stay Verse N on Songs, so the
+schedule steps with N and P instead (`song.scheduleNext`, `song.schedulePrev`). Its add
+control is the one departure from the full-width chip: a fixed `+` slot beside every
+library row, because the chip on this rail already means "write a new song" and the thing
+being filed is the row itself.
 
 The powers survive a page switch: all three pages stay mounted (`App.tsx` keep-alive) and
 register their keyboard delegate only while `active`, so a selection or a pending undo is

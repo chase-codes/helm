@@ -78,6 +78,12 @@ const api: HelmApi = {
     onInstallProgress: sub(CH.messageInstallProgress),
     onAudioProgress: sub(CH.messageAudioProgress),
   },
+  songSchedule: {
+    list: () => ipcRenderer.invoke(CH.songScheduleList),
+    add: (songId) => ipcRenderer.invoke(CH.songScheduleAdd, songId),
+    removeMany: (ids) => ipcRenderer.invoke(CH.songScheduleRemoveMany, ids),
+    move: (id, index) => ipcRenderer.invoke(CH.songScheduleMove, id, index),
+  },
   quoteSchedule: {
     list: () => ipcRenderer.invoke(CH.quoteScheduleList),
     add: (msgId, ord) => ipcRenderer.invoke(CH.quoteScheduleAdd, msgId, ord),

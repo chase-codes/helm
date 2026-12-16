@@ -91,6 +91,28 @@ Keys are spelled as stored: flats for the majors (Db, Eb, Ab, Bb), the fewer-acc
 spelling for the minors (C#m, G#m), F# and Ebm on the ties. The picker shows the other
 spelling small under an ambiguous key (Db over C#).
 
+## Song schedule
+
+A mode the operator turns on in Settings → Songs (`Song schedule`, `Off` / `On`; off unless
+turned on, setting key `songSchedule`). Off, the Songs page is the library alone. On, the
+rail lists this Sunday's songs above the library (`SongSearchRail.tsx`, `schedule` prop;
+`SongsMode.tsx`; stored by `songScheduleRepo.ts`).
+
+| Word | Means | Where it appears |
+|---|---|---|
+| **SONG SCHEDULE** | This Sunday's songs, in order. A song appears once. | The list label on the Songs rail, with `Clear all` |
+| **ALL SONGS** | The library, listed under the schedule. | The list label under the schedule |
+| **+** | Add this song to the end of the schedule. A song already in it shows a tick in the same slot ("In the schedule"). Mod+Enter in the search adds the top match and clears the field. | Beside every library and search row; tooltip "Add to the schedule" |
+| **Add to the schedule** | The same, from the menu. | Right-click a library row |
+| **Move up / Move down** | Shift a scheduled song one place. Order only. Dragging a song moves it any distance. | Right-click a schedule row |
+| **Delete** | Take the song out of the schedule, at once, with `Deleted <title>` and Undo. The song stays in the library. | Right-click a schedule row (`Delete 3 songs` in a range), the Delete key on a Shift-click range |
+| **Next / Previous song in the schedule** | A click on the next or previous scheduled song from the keyboard (N, P): cues it, or queues it while a song is live. | Shortcuts |
+
+The schedule's hint: "Click a song to cue it. Double-click to go live. Shift-click to select
+a range. Drag a song to move it." (`SONG_SCHEDULE_HINT`). Its empty line: "No songs in the
+schedule yet. Find a song below and add it with **+**." While a search is typed the rail
+shows the results alone; clearing the field brings the schedule back.
+
 ## The rail hint sentence
 
 Every rail that explains its gestures uses one sentence, built by `railHint()` in

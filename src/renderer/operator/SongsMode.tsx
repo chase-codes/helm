@@ -21,8 +21,10 @@ import { CANVAS_AMBER } from '../../shared/slideAccents';
 import { secondaryLyricRows } from '../../shared/songs/secondaryLyric';
 import { chorusJump, labelJump, verseJump } from '../../shared/songs/sectionJump';
 import type { ResolvedHotkey } from '../../shared/hotkeys/match';
-import type { SearchField, Slide, Song, SongSearchResult, UpdateSongInput } from '../../shared/types';
-import { SongSearchRail, type SongRow } from './SongSearchRail';
+import type { SearchField, Slide, Song, SongScheduleItem, SongSearchResult, UpdateSongInput } from '../../shared/types';
+import { SongSearchRail, type ScheduledSongRow, type SongRow, type SongScheduleRailProps } from './SongSearchRail';
+import { deleteMenuItems, useListSelection } from './useListSelection';
+import { filterPending, useDeferredRemove } from './useDeferredRemove';
 import { pickNeighborId } from './pickNeighbor';
 import { SectionRail } from './SectionRail';
 import { QuickAdd } from './QuickAdd';
@@ -46,7 +48,7 @@ import { screenStatus } from '../../shared/presentation/screenOwner';
 import { MONO } from '../shared/fonts';
 import { liveRing } from './railTint';
 import { LiveBadge } from './StateBadge';
-import { runEscapeLadder, takeDownWhenLive } from './escapeLadder';
+import { clearSelectionRung, runEscapeLadder, takeDownWhenLive } from './escapeLadder';
 import { KeyPickerPopover } from './KeyPicker';
 import { SongKeysWindow } from './SongKeysWindow';
 import type { MusicKey } from '../../shared/songs/musicKey';
@@ -60,6 +62,9 @@ export interface SongsModeProps {
   /** Bumped by App when songs were imported from Settings → Songs; each bump refreshes the
    * library (and re-runs the active search) exactly as this page's own import does. */
   libraryRevision?: number;
+  /** The song schedule (Settings → Songs, off unless turned on). On, the rail lists this
+   * Sunday's songs above the library; off, the page is exactly the library it always was. */
+  scheduleEnabled?: boolean;
 }
 
 // The hero doubles as the confidence monitor for rooms that mirror the operator screen
@@ -120,7 +125,13 @@ function toRow(
   };
 }
 
-export function SongsMode({ keyHandlerRef, active, searchNonce = 0, libraryRevision = 0 }: SongsModeProps): JSX.Element {
+export function SongsMode({
+  keyHandlerRef,
+  active,
+  searchNonce = 0,
+  libraryRevision = 0,
+  scheduleEnabled = false
+}: SongsModeProps): JSX.Element {
   const T = useContext(ThemeCtx);
   const { output, liveKey } = usePresentationState();
   // Staleness guard for the double-click take that resolves a song first (#58).
@@ -255,6 +266,64 @@ export function SongsMode({ keyHandlerRef, active, searchNonce = 0, libraryRevis
   // search per keystroke (~12x the title cost) and threw the result away
   // (secondaryLyricRows returns [] when titles are not thin).
   useDebouncedSearch(q.trim() ? q : null, field, refreshSearch);
+
+  // ---- The song schedule (opt-in). Rows only point at library songs, so this is an
+  // in-service schedule in the grammar's sense: delete at once with Undo, Clear all, the
+  // Delete key and Shift-click ranges, the same kit as the Scripture schedule (rules 4, 6).
+  const [scheduleItems, setScheduleItems] = useState<SongScheduleItem[]>([]);
+  const scheduleUndo = useDeferredRemove<SongScheduleItem>({
+    commit: (items) => {
+      window.helm.songSchedule
+        .removeMany(items.map((r) => r.id))
+        .then(applySchedule)
+        .catch((err: unknown) => {
+          console.error(err);
+          window.helm.songSchedule.list().then(applySchedule).catch(console.error);
+        });
+    },
+    restore: () => {
+      window.helm.songSchedule.list().then(setScheduleItems).catch(console.error);
+    }
+  });
+  // Every list main hands back goes through here (see `filterPending`); `restore` does not.
+  function applySchedule(rows: SongScheduleItem[]): void {
+    if (mountedRef.current) setScheduleItems(filterPending(scheduleUndo, rows));
+  }
+  // Loaded when the schedule is turned on, not at every mount: with it off the page makes
+  // no schedule call at all.
+  useEffect(() => {
+    if (!scheduleEnabled) return;
+    window.helm.songSchedule.list().then(applySchedule).catch(console.error);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduleEnabled]);
+  // A song deleted from the library is gone from main's list too; this keeps the rail
+  // honest in the moment between the delete and the next schedule read.
+  const schedule = scheduleEnabled ? scheduleItems.filter((r) => library.some((s) => s.id === r.songId)) : [];
+  const scheduleSel = useListSelection(schedule.map((r) => r.id));
+
+  const addToSchedule = (songId: string): void => {
+    window.helm.songSchedule.add(songId).then(applySchedule).catch(console.error);
+  };
+  const removeScheduled = (ids: string[]): void => {
+    const gone = schedule.filter((r) => ids.includes(r.id));
+    if (gone.length === 0) return;
+    setScheduleItems((rows) => rows.filter((r) => !ids.includes(r.id)));
+    if (ids.some((id) => scheduleSel.isSelected(id))) scheduleSel.clear();
+    scheduleUndo.remove(gone);
+  };
+  // Order only: never touches what is cued, queued or on screen. Optimistic, then main's
+  // list is the truth.
+  const moveScheduled = (rowId: string, index: number): void => {
+    const from = schedule.findIndex((r) => r.id === rowId);
+    const to = Math.max(0, Math.min(schedule.length - 1, index));
+    if (from < 0 || from === to) return;
+    setScheduleItems(() => {
+      const next = [...schedule];
+      next.splice(to, 0, ...next.splice(from, 1));
+      return next;
+    });
+    window.helm.songSchedule.move(rowId, to).then(applySchedule).catch(console.error);
+  };
 
   const activeSong = library.find((s) => s.id === activeSongId) ?? null;
   const clampedSection = activeSong ? Math.max(0, Math.min(section, activeSong.sections.length - 1)) : 0;
@@ -530,6 +599,13 @@ export function SongsMode({ keyHandlerRef, active, searchNonce = 0, libraryRevis
     const row = e.currentTarget as HTMLElement;
     libraryDelete.open(e, {
       before: [
+        ...(scheduleEnabled
+          ? [
+              schedule.some((r) => r.songId === id)
+                ? { label: 'In the schedule', disabled: true, onSelect: () => {} }
+                : { label: 'Add to the schedule', onSelect: () => addToSchedule(id) }
+            ]
+          : []),
         { label: 'Edit', onSelect: () => onEditSong(id) },
         { label: 'Set key', onSelect: () => setKeyPicker({ songId: id, anchor: row, toggles: false }) }
       ],
@@ -556,8 +632,96 @@ export function SongsMode({ keyHandlerRef, active, searchNonce = 0, libraryRevis
     field === 'title' && hasQuery ? secondaryLyricRows(results, lyricHint, SECONDARY_TITLE_MAX, SECONDARY_LIMIT) : [];
   const secondaryRows: SongRow[] = secondaryResults.map((r) => toRow(r.song, r.snippet, activeSongId, null, liveSongId));
 
+  const scheduleRows: ScheduledSongRow[] = schedule.flatMap((item) => {
+    const song = library.find((s) => s.id === item.songId);
+    if (!song) return [];
+    return [
+      {
+        ...toRow(song, '', activeSongId, armed?.id ?? null, liveSongId),
+        rowId: item.id,
+        isSelected: scheduleSel.selectedIds.length > 1 && scheduleSel.isSelected(item.id)
+      }
+    ];
+  });
+  const songIdOfRow = (rowId: string): string | null => schedule.find((r) => r.id === rowId)?.songId ?? null;
+  const onScheduleRowContextMenu = (rowId: string, e: ReactMouseEvent): void => {
+    libraryDelete.disarm();
+    const i = schedule.findIndex((r) => r.id === rowId);
+    const songId = songIdOfRow(rowId);
+    if (i < 0 || !songId) return;
+    const row = e.currentTarget as HTMLElement;
+    const inRange = scheduleSel.isSelected(rowId) && scheduleSel.selectedIds.length > 1;
+    contextMenu.open(e, [
+      // Single-row entries, like Edit and Set key on a library row (rule 6).
+      ...(inRange
+        ? []
+        : [
+            { label: 'Move up', disabled: i === 0, onSelect: () => moveScheduled(rowId, i - 1) },
+            { label: 'Move down', disabled: i === schedule.length - 1, onSelect: () => moveScheduled(rowId, i + 1) },
+            { label: 'Set key', onSelect: () => setKeyPicker({ songId, anchor: row, toggles: false }) }
+          ]),
+      ...deleteMenuItems(scheduleSel, rowId, 'songs', removeScheduled)
+    ]);
+  };
+  const scheduleRail: SongScheduleRailProps | undefined = scheduleEnabled
+    ? {
+        rows: scheduleRows,
+        scheduledIds: new Set(schedule.map((r) => r.songId)),
+        onAdd: addToSchedule,
+        onRowClick: (rowId, e) => {
+          if (e.shiftKey) {
+            scheduleSel.selectTo(rowId);
+            return;
+          }
+          scheduleSel.select(rowId);
+          const songId = songIdOfRow(rowId);
+          if (songId) selectSong(songId);
+        },
+        onRowDoubleClick: (rowId, e) => {
+          const songId = songIdOfRow(rowId);
+          if (songId && !e.shiftKey) activateSong(songId);
+        },
+        onRowContextMenu: onScheduleRowContextMenu,
+        onMove: moveScheduled,
+        onClearAll: () => removeScheduled(schedule.map((r) => r.id)),
+        undo: scheduleUndo.pending
+          ? {
+              label:
+                scheduleUndo.pending.length === 1
+                  ? (library.find((s) => s.id === scheduleUndo.pending?.[0]?.songId)?.title ?? 'song')
+                  : `${scheduleUndo.pending.length} songs`,
+              onUndo: scheduleUndo.undo
+            }
+          : null
+      }
+    : undefined;
+
+  // The schedule's step keys (N / P): the same as a click on the row after (or before) the
+  // song that is queued, live or cued, whichever comes first. So it cues, or queues while a
+  // song is live, and never moves the screen; Enter takes it.
+  const stepSchedule = (dir: 1 | -1): void => {
+    if (!schedule.length) return;
+    const at = [armed?.id, liveSongId, activeSongId]
+      .map((id) => schedule.findIndex((r) => r.songId === id))
+      .find((i) => i >= 0);
+    const next = at === undefined ? (dir === 1 ? 0 : schedule.length - 1) : at + dir;
+    const target = schedule[next];
+    if (!target) return;
+    scheduleSel.select(target.id);
+    selectSong(target.songId);
+  };
+
   const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && scheduleEnabled && (e.metaKey || e.ctrlKey)) {
+      // Building the schedule from the keyboard: Mod+Enter files the top match and clears
+      // the field for the next title. Stopped here so no page-level binding sees it.
+      e.preventDefault();
+      e.stopPropagation();
+      if (hasQuery && displayedRows.length) {
+        addToSchedule(displayedRows[0].id);
+        setQ('');
+      }
+    } else if (e.key === 'Enter') {
       e.preventDefault();
       if (displayedRows.length) selectSong(displayedRows[0].id);
     } else if (e.key === 'Escape') {
@@ -708,6 +872,10 @@ export function SongsMode({ keyHandlerRef, active, searchNonce = 0, libraryRevis
       setQ('');
       return;
     }
+    if (a.id === 'song.scheduleNext' || a.id === 'song.schedulePrev') {
+      if (scheduleEnabled) stepSchedule(a.id === 'song.scheduleNext' ? 1 : -1);
+      return;
+    }
     if (!activeSong) return;
     if (a.id === 'song.chorus') jumpSection(chorusJump(activeSong.sections, clampedSection));
     else if (a.id === 'song.bridge') jumpSection(labelJump(activeSong.sections, 'bridge'));
@@ -773,9 +941,12 @@ export function SongsMode({ keyHandlerRef, active, searchNonce = 0, libraryRevis
           },
           // The queued (armed) song is this page's selection: drop it before the screen.
           clearSelection: () => {
-            if (!armedNextId) return false;
-            setArmedNextId(null);
-            return true;
+            if (armedNextId) {
+              setArmedNextId(null);
+              return true;
+            }
+            // A picked range in the schedule goes before the screen does.
+            return scheduleSel.selectedIds.length > 1 ? clearSelectionRung(scheduleSel)() : false;
           },
           takeDown: takeDownWhenLive(output, takeDown)
         }),
@@ -785,6 +956,12 @@ export function SongsMode({ keyHandlerRef, active, searchNonce = 0, libraryRevis
       // The key picker and the Song keys window count: Enter must save a key there, never
       // reach Go live.
       isModalOpen: () => quickAddOpen || importOpen || editModalSongId !== null || keyPicker !== null || keysOpen,
+      // Delete / Backspace reaches the schedule only, and only a picked range: a plain
+      // click also cues the song, so a bare key after one click deletes nothing. The
+      // library never answers the key (rule 4 carve-out).
+      ...(scheduleEnabled && scheduleSel.selectedIds.length > 1
+        ? { onDelete: () => removeScheduled(scheduleSel.selectedIds) }
+        : {}),
       onAction
     };
     return () => {
@@ -952,6 +1129,7 @@ export function SongsMode({ keyHandlerRef, active, searchNonce = 0, libraryRevis
         locked={locked}
         onRowContextMenu={onSongContextMenu}
         inputRef={searchInputRef}
+        schedule={scheduleRail}
       />
 
       <PanelDivider active={listPanel.dragging} onMouseDown={listPanel.startDrag} background={T.appBg} />

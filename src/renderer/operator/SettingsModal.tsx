@@ -45,6 +45,9 @@ export interface SettingsModalProps {
   // Same App-mediated shape for songs: an import run from Settings → Songs lands in a library
   // SongsMode already holds in memory, so App bumps a revision SongsMode refreshes on.
   onSongsImported: () => void
+  // The song schedule switch (Settings → Songs). App owns the value; off by default.
+  songSchedule: boolean
+  onSongScheduleChange: (on: boolean) => void
   hotkeyOverrides: HotkeyOverrides
   onHotkeyOverridesChange: (next: HotkeyOverrides) => void
   family: ThemeFamily
@@ -70,6 +73,8 @@ export function SettingsModal({
   onClose,
   onBiblesChanged,
   onSongsImported,
+  songSchedule,
+  onSongScheduleChange,
   hotkeyOverrides,
   onHotkeyOverridesChange,
   family,
@@ -508,6 +513,31 @@ export function SettingsModal({
                   <button style={ghostBtnStyle(false)} onClick={() => setSongImportOpen(true)}>
                     + Import a song library
                   </button>
+                </div>
+                <div style={{ ...sectionTitleStyle, marginTop: '26px' }}>Song schedule</div>
+                <div style={sectionHintStyle}>
+                  Line up this Sunday&rsquo;s songs ahead of time and run the song service from
+                  that list. The Songs page shows the schedule above the library, and every
+                  song gets a <b>+</b> to add it. Turn it off and the page goes back to the
+                  library alone; the schedule is kept.
+                </div>
+                <div role="group" aria-label="Song schedule" style={{ display: 'flex', gap: '8px' }}>
+                  {[false, true].map((on) => (
+                    <button
+                      key={String(on)}
+                      style={{
+                        ...ghostBtnStyle(false),
+                        minWidth: '64px',
+                        ...(songSchedule === on
+                          ? { background: T.accent, color: T.accentInk, boxShadow: 'none', fontWeight: 700 }
+                          : {})
+                      }}
+                      aria-pressed={songSchedule === on}
+                      onClick={() => onSongScheduleChange(on)}
+                    >
+                      {on ? 'On' : 'Off'}
+                    </button>
+                  ))}
                 </div>
               </>
             )}

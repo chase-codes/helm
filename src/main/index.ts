@@ -14,6 +14,7 @@ import { createSettingsRepo } from './settingsRepo'
 import { createBibleInstaller } from './bibleInstaller'
 import { createMessagesRepo } from './messagesRepo'
 import { createMessagesScheduleRepo } from './messagesScheduleRepo'
+import { createSongScheduleRepo } from './songScheduleRepo'
 import { createMessageInstaller } from './messageInstaller'
 import { createMessageSource } from './messageSource'
 import { createPreCardsRepo } from './preCardsRepo'
@@ -159,6 +160,7 @@ app.whenReady().then(() => {
 
   const messagesRepo = createMessagesRepo(db)
   const messagesScheduleRepo = createMessagesScheduleRepo(db)
+  const songScheduleRepo = createSongScheduleRepo(db)
   const broadcastMessageInstallProgress = broadcastAll(CH.messageInstallProgress)
   const broadcastAudioProgress = broadcastAll(CH.messageAudioProgress)
   const messageInstaller = createMessageInstaller(
@@ -216,6 +218,7 @@ app.whenReady().then(() => {
     installer,
     messagesRepo,
     messagesScheduleRepo,
+    songScheduleRepo,
     messageInstaller,
     preserviceEngine,
     mediaRepo,

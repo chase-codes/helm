@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type JSX, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
+import { useState, type CSSProperties, type JSX, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { SearchField } from '../../shared/types';
 import { SearchIcon } from '../shared/icons';
@@ -6,6 +6,10 @@ import { ListEmpty } from './ListEmpty';
 import { liveRing } from './railTint';
 import { LiveBadge, QueuedBadge } from './StateBadge';
 import { MONO } from '../shared/fonts';
+import { RowNumber } from './RowNumber';
+import { DangerGhostButton } from './DangerGhostButton';
+import { UndoToast } from './UndoToast';
+import { railHint } from './railHints';
 
 export interface SongRow {
   id: string;
@@ -21,6 +25,34 @@ export interface SongRow {
   /** The song's key ('' for none), shown in the row's key slot. */
   musicKey: string;
 }
+
+/** A row of this Sunday's schedule: the song's own row, plus the schedule row it sits on
+ * (`rowId`) and whether that row is in the picked range. */
+export interface ScheduledSongRow extends SongRow {
+  rowId: string;
+  isSelected: boolean;
+}
+
+/** The song schedule, shown only when it is turned on in Settings → Songs. With it, the
+ * rail lists this Sunday's songs above the library and every library row gets a `+`. */
+export interface SongScheduleRailProps {
+  rows: ScheduledSongRow[];
+  /** Song ids already in the schedule: their `+` reads as a tick and does nothing. */
+  scheduledIds: ReadonlySet<string>;
+  onAdd: (songId: string) => void;
+  /** Plain click cues (or queues) the song; Shift-click picks a range to delete. */
+  onRowClick: (rowId: string, e: ReactMouseEvent) => void;
+  onRowDoubleClick: (rowId: string, e: ReactMouseEvent) => void;
+  onRowContextMenu: (rowId: string, e: ReactMouseEvent) => void;
+  /** Drag and drop: put the row at `index` in the schedule. */
+  onMove: (rowId: string, index: number) => void;
+  onClearAll: () => void;
+  undo?: { label: string; onUndo: () => void } | null;
+}
+
+/** The schedule's one hint line: the shared rail sentence, plus the two things only this
+ * list does. */
+export const SONG_SCHEDULE_HINT = `${railHint('song', { follows: false, range: 'select a range' })} Drag a song to move it.`;
 
 const FIELD_TABS: Array<{ id: SearchField; label: string }> = [
   { id: 'all', label: 'All' },
@@ -59,6 +91,8 @@ export interface SongSearchRailProps {
   onFillKeys?: () => void;
   onRowContextMenu?: (id: string, e: ReactMouseEvent) => void;
   inputRef?: RefObject<HTMLInputElement | null>;
+  /** The song schedule, when it is turned on. Left out, the rail is the library alone. */
+  schedule?: SongScheduleRailProps;
 }
 
 interface RowProps {
@@ -70,9 +104,16 @@ interface RowProps {
   snippetStyle: CSSProperties;
   activeBadgeStyle: CSSProperties;
   onHover: (id: string | null) => void;
-  onSelect: (id: string) => void;
-  onActivate: (id: string) => void;
+  onSelect: (id: string, e: ReactMouseEvent) => void;
+  onActivate: (id: string, e: ReactMouseEvent) => void;
   onRowContextMenu?: (id: string, e: ReactMouseEvent) => void;
+  /** Schedule rows only: the row's digit slot, ahead of the title. */
+  lead?: ReactNode;
+  /** Schedule rows only: the schedule row id, for the drag and the tests. */
+  scheduleRowId?: string;
+  selected?: boolean;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
 }
 
 /** One renderer for both the primary rows and the "also in lyrics" rows: a click means the
@@ -94,7 +135,12 @@ function Row({
   onHover,
   onSelect,
   onActivate,
-  onRowContextMenu
+  onRowContextMenu,
+  lead,
+  scheduleRowId,
+  selected,
+  onDragStart,
+  onDragEnd
 }: RowProps): JSX.Element {
   // While a song is live, a click on the live row returns to base, a click on the armed row
   // clears it, and a click anywhere else arms. Only the third has anything to forecast — the
@@ -105,8 +151,23 @@ function Row({
   return (
     <button
       style={style}
-      onClick={() => onSelect(r.id)}
-      onDoubleClick={() => onActivate(r.id)}
+      data-song-schedule-row={scheduleRowId}
+      data-selected={selected || undefined}
+      // Drag to reorder (schedule rows only). A drag never fires a click, so it cannot cue
+      // or queue a song; Move up / Move down in the menu do the same job without a mouse.
+      draggable={onDragStart ? true : undefined}
+      onDragStart={
+        onDragStart
+          ? (e) => {
+              e.dataTransfer?.setData('text/plain', r.id);
+              if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move';
+              onDragStart();
+            }
+          : undefined
+      }
+      onDragEnd={onDragEnd}
+      onClick={(e) => onSelect(r.id, e)}
+      onDoubleClick={(e) => onActivate(r.id, e)}
       onContextMenu={(e) => onRowContextMenu?.(r.id, e)}
       onMouseEnter={() => onHover(r.id)}
       onMouseLeave={() => onHover(null)}
@@ -120,6 +181,7 @@ function Row({
               : undefined
       }
     >
+      {lead}
       <div style={{ flex: 1, minWidth: 0 }}>
         <div
           style={{
@@ -193,9 +255,24 @@ export function SongSearchRail({
   onFillKeys,
   locked,
   onRowContextMenu,
-  inputRef
+  inputRef,
+  schedule
 }: SongSearchRailProps): JSX.Element {
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  // Dragging a schedule row to a new place. `gap` is the slot the pointer is over: gap N
+  // sits before row N, and gap `rows.length` is after the last row (PreServiceMode's shape).
+  const [drag, setDrag] = useState<{ rowId: string; gap: number | null } | null>(null);
+  const schedRows = schedule?.rows ?? [];
+  const dragFrom = drag ? schedRows.findIndex((r) => r.rowId === drag.rowId) : -1;
+  // The two gaps either side of the dragged row put it back where it is: no line there.
+  const dropGap = drag && drag.gap !== null && drag.gap !== dragFrom && drag.gap !== dragFrom + 1 ? drag.gap : null;
+  const finishDrag = (): void => {
+    if (drag && dropGap !== null && dragFrom >= 0) {
+      // The row leaves its slot before it lands, so every gap after it is one lower.
+      schedule?.onMove(drag.rowId, dropGap > dragFrom ? dropGap - 1 : dropGap);
+    }
+    setDrag(null);
+  };
   const opRailStyle: CSSProperties = {
     width: `${width}px`,
     flexShrink: 0,
@@ -234,7 +311,7 @@ export function SongSearchRail({
     alignItems: 'center',
     justifyContent: 'center'
   });
-  const rowStyle = (r: SongRow): CSSProperties => ({
+  const rowStyle = (r: SongRow, selected = false): CSSProperties => ({
     display: 'flex',
     alignItems: 'flex-start',
     gap: '8px',
@@ -243,12 +320,14 @@ export function SongSearchRail({
     borderRadius: '10px',
     cursor: 'pointer',
     marginBottom: '2px',
-    background: r.isActive || r.isLive ? T.selBg : 'transparent',
+    background: r.isActive || r.isLive ? T.selBg : selected ? T.panel2 : 'transparent',
     boxShadow: r.isLive
       ? liveRing(T)
       : r.isArmed
         ? `inset 0 0 0 2px ${T.accent}`
-        : r.isActive
+        : selected
+          ? `inset 0 0 0 1.5px ${T.accent}`
+          : r.isActive
           ? `inset 0 0 0 1px ${T.accent}66`
           : 'none',
     userSelect: 'none'
@@ -300,22 +379,98 @@ export function SongSearchRail({
 
   const placeholder = field === 'title' ? 'Search titles…' : field === 'lyric' ? 'Search a lyric line…' : 'Title or a lyric line…';
 
-  const row = (r: SongRow): JSX.Element => (
-    <Row
-      key={r.id}
-      r={r}
-      theme={T}
-      locked={!!locked}
-      hovered={hoveredId === r.id}
-      style={rowStyle(r)}
-      snippetStyle={snippetStyle}
-      activeBadgeStyle={activeBadgeStyle}
-      onHover={setHoveredId}
-      onSelect={onSelect}
-      onActivate={onActivate}
-      onRowContextMenu={onRowContextMenu}
-    />
+  // The `+` beside a library row while the schedule is on. A fixed slot (rule 5): a song
+  // already scheduled keeps the slot and shows a tick, so titles never shift as songs go in.
+  const addSlotStyle = (inSchedule: boolean): CSSProperties => ({
+    width: '26px',
+    height: '34px',
+    flexShrink: 0,
+    borderRadius: '8px',
+    fontSize: inSchedule ? '12px' : '16px',
+    fontWeight: 600,
+    color: inSchedule ? T.faint : T.accent,
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center'
+  });
+  const listLabelStyle: CSSProperties = { fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600 };
+  const dropLineStyle = (edge: 'top' | 'bottom'): CSSProperties => ({
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    [edge]: '-3px',
+    height: '4px',
+    borderRadius: '2px',
+    background: T.accent,
+    boxShadow: `0 0 0 3px ${T.accent}33`,
+    zIndex: 1,
+    pointerEvents: 'none'
+  });
+
+  const row = (r: SongRow): JSX.Element => {
+    const el = (
+      <Row
+        key={r.id}
+        r={r}
+        theme={T}
+        locked={!!locked}
+        hovered={hoveredId === r.id}
+        style={schedule ? { ...rowStyle(r), width: undefined, flex: 1, minWidth: 0 } : rowStyle(r)}
+        snippetStyle={snippetStyle}
+        activeBadgeStyle={activeBadgeStyle}
+        onHover={setHoveredId}
+        onSelect={(id) => onSelect(id)}
+        onActivate={(id) => onActivate(id)}
+        onRowContextMenu={onRowContextMenu}
+      />
+    );
+    if (!schedule) return el;
+    const inSchedule = schedule.scheduledIds.has(r.id);
+    return (
+      <div key={r.id} style={{ display: 'flex', alignItems: 'flex-start', gap: '2px' }}>
+        {el}
+        <button
+          style={addSlotStyle(inSchedule)}
+          data-add-to-schedule={r.id}
+          aria-label={inSchedule ? `${r.title} is in the schedule` : `Add ${r.title} to the schedule`}
+          title={inSchedule ? 'In the schedule' : 'Add to the schedule'}
+          disabled={inSchedule}
+          onClick={() => schedule.onAdd(r.id)}
+        >
+          {inSchedule ? '✓' : '+'}
+        </button>
+      </div>
+    );
+  };
+
+  const scheduleRow = (r: ScheduledSongRow, i: number): JSX.Element => (
+    <div key={r.rowId} style={{ position: 'relative' }}>
+      {dropGap === i && <div data-drop-line style={dropLineStyle('top')} />}
+      {dropGap === schedRows.length && i === schedRows.length - 1 && <div data-drop-line style={dropLineStyle('bottom')} />}
+      <Row
+        r={r}
+        theme={T}
+        locked={!!locked}
+        hovered={hoveredId === `schedule:${r.rowId}`}
+        style={{ ...rowStyle(r, r.isSelected), opacity: drag?.rowId === r.rowId ? 0.4 : 1 }}
+        snippetStyle={snippetStyle}
+        activeBadgeStyle={activeBadgeStyle}
+        onHover={(id) => setHoveredId(id === null ? null : `schedule:${r.rowId}`)}
+        onSelect={(_id, e) => schedule?.onRowClick(r.rowId, e)}
+        onActivate={(_id, e) => schedule?.onRowDoubleClick(r.rowId, e)}
+        onRowContextMenu={(_id, e) => schedule?.onRowContextMenu(r.rowId, e)}
+        lead={<RowNumber n={i + 1} color={T.faint} />}
+        scheduleRowId={r.rowId}
+        selected={r.isSelected}
+        onDragStart={() => setDrag({ rowId: r.rowId, gap: null })}
+        onDragEnd={() => setDrag(null)}
+      />
+    </div>
   );
+
+  // While a query is typed the list is the search alone, as on the Scripture track:
+  // clearing the field (Escape) brings the schedule back.
+  const showSchedule = !!schedule && !q.trim();
 
   return (
     <div style={opRailStyle}>
@@ -364,6 +519,58 @@ export function SongSearchRail({
         )}
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 8px 10px' }}>
+        {showSchedule && schedule && (
+          <>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: '26px', padding: '0 2px', marginBottom: '6px' }}>
+              <span style={listLabelStyle}>SONG SCHEDULE</span>
+              {schedRows.length > 0 && (
+                <DangerGhostButton
+                  label="Clear all"
+                  onClick={schedule.onClearAll}
+                  title="Delete every song from the schedule (undo for five seconds)"
+                />
+              )}
+            </div>
+            {schedRows.length > 0 ? (
+              <>
+                <div style={{ fontSize: '11.5px', color: T.faint, lineHeight: 1.45, padding: '0 2px 8px' }}>{SONG_SCHEDULE_HINT}</div>
+                <div
+                  data-song-schedule
+                  // One handler for the whole list, reading the pointer against every row
+                  // (see PreServiceMode's rail for why it is not decided per row).
+                  onDragOver={(e) => {
+                    if (!drag) return;
+                    e.preventDefault();
+                    const els = e.currentTarget.querySelectorAll<HTMLElement>('[data-song-schedule-row]');
+                    let gap = els.length;
+                    for (let k = 0; k < els.length; k++) {
+                      const box = els[k].getBoundingClientRect();
+                      if (e.clientY < box.top + box.height / 2) {
+                        gap = k;
+                        break;
+                      }
+                    }
+                    setDrag((d) => (d && d.gap !== gap ? { ...d, gap } : d));
+                  }}
+                  onDrop={(e) => {
+                    if (!drag) return;
+                    e.preventDefault();
+                    finishDrag();
+                  }}
+                >
+                  {schedRows.map(scheduleRow)}
+                </div>
+              </>
+            ) : (
+              !libraryEmpty && (
+                <ListEmpty>
+                  No songs in the schedule yet. Find a song below and add it with <b>+</b>.
+                </ListEmpty>
+              )
+            )}
+            {!libraryEmpty && <div style={{ ...listLabelStyle, margin: '14px 2px 6px' }}>ALL SONGS</div>}
+          </>
+        )}
         {showInvite && (
           // An empty library is the one time import belongs on the rail: it is the first
           // thing a church moving from another program does, so the list's own empty state
@@ -387,6 +594,7 @@ export function SongSearchRail({
         )}
         {noResults && <div style={{ padding: '14px 8px', color: T.faint, fontSize: '12.5px', lineHeight: 1.5 }}>{emptyText}</div>}
       </div>
+      {schedule?.undo && <UndoToast label={schedule.undo.label} onUndo={schedule.undo.onUndo} />}
     </div>
   );
 }

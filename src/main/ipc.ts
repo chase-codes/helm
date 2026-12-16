@@ -9,6 +9,7 @@ import type { SettingsRepo } from './settingsRepo';
 import type { BibleInstaller } from './bibleInstaller';
 import type { MessagesRepo } from './messagesRepo';
 import type { MessagesScheduleRepo } from './messagesScheduleRepo';
+import type { SongScheduleRepo } from './songScheduleRepo';
 import type { MessageInstaller } from './messageInstaller';
 import type { PreserviceEngine } from './preserviceEngine';
 import type { MediaRepo } from './mediaRepo';
@@ -64,6 +65,7 @@ export interface IpcDeps {
   installer: BibleInstaller;
   messagesRepo: MessagesRepo;
   messagesScheduleRepo: MessagesScheduleRepo;
+  songScheduleRepo: SongScheduleRepo;
   messageInstaller: MessageInstaller;
   preserviceEngine: PreserviceEngine;
   mediaRepo: MediaRepo;
@@ -83,6 +85,7 @@ export function registerIpc(deps: IpcDeps): void {
     installer,
     messagesRepo,
     messagesScheduleRepo,
+    songScheduleRepo,
     messageInstaller,
     preserviceEngine,
     mediaRepo,
@@ -159,6 +162,12 @@ export function registerIpc(deps: IpcDeps): void {
   handleApi<HelmApi['message']['importSave']>(CH.messageImportSave, (r) => messagesRepo.addImported(r));
   onApi<HelmApi['message']['downloadAudio']>(CH.messageDownloadAudio, (id) => messageInstaller.downloadAudio(id));
   handleApi<HelmApi['message']['timing']>(CH.messageTiming, (id) => messagesRepo.timings(id));
+  handleApi<HelmApi['songSchedule']['list']>(CH.songScheduleList, () => songScheduleRepo.list());
+  handleApi<HelmApi['songSchedule']['add']>(CH.songScheduleAdd, (songId) => songScheduleRepo.add(songId));
+  handleApi<HelmApi['songSchedule']['removeMany']>(CH.songScheduleRemoveMany, (ids) =>
+    songScheduleRepo.removeMany(ids),
+  );
+  handleApi<HelmApi['songSchedule']['move']>(CH.songScheduleMove, (id, index) => songScheduleRepo.move(id, index));
   handleApi<HelmApi['quoteSchedule']['list']>(CH.quoteScheduleList, () => messagesScheduleRepo.list());
   handleApi<HelmApi['quoteSchedule']['add']>(CH.quoteScheduleAdd, (msgId, ord) =>
     messagesScheduleRepo.add(msgId, ord),

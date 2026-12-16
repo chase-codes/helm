@@ -350,6 +350,8 @@ export const CH = {
   messageAudioProgress: 'message:audioProgress',        // main → all
   quoteScheduleList: 'quoteSchedule:list', quoteScheduleAdd: 'quoteSchedule:add',
   quoteScheduleRemove: 'quoteSchedule:remove', quoteScheduleRemoveMany: 'quoteSchedule:removeMany',
+  songScheduleList: 'songSchedule:list', songScheduleAdd: 'songSchedule:add',
+  songScheduleRemoveMany: 'songSchedule:removeMany', songScheduleMove: 'songSchedule:move',
   preserviceGetState: 'preservice:getState', preserviceState: 'preservice:state',   // main → all windows
   preserviceEngage: 'preservice:engage', preserviceDisengage: 'preservice:disengage',
   preserviceShow: 'preservice:show', preserviceStep: 'preservice:step',
@@ -435,6 +437,8 @@ export interface AudioDownloadProgress {
   msgId: string; phase: 'downloading' | 'done' | 'error'; received?: number; total?: number; error?: string;
 }
 
+/** One row of this Sunday's song schedule: a pointer at a library song. */
+export interface SongScheduleItem { id: string; songId: string }
 export interface QuoteScheduleItem { id: string; msgId: string; ord: number; label: string; tapeNo: string; title: string }
 
 export interface PreState {
@@ -535,6 +539,12 @@ export interface HelmApi {
     timing(id: string): Promise<TimingMap>;
     onInstallProgress(cb: (p: MessageInstallProgress) => void): () => void;
     onAudioProgress(cb: (p: AudioDownloadProgress) => void): () => void;
+  };
+  songSchedule: {
+    list(): Promise<SongScheduleItem[]>;
+    add(songId: string): Promise<SongScheduleItem[]>;
+    removeMany(ids: string[]): Promise<SongScheduleItem[]>;
+    move(id: string, index: number): Promise<SongScheduleItem[]>;
   };
   quoteSchedule: {
     list(): Promise<QuoteScheduleItem[]>;

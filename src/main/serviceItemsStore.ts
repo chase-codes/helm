@@ -25,6 +25,12 @@ export interface ServiceItemsStore {
   remove(id: string): void;
   /** One transaction for a whole batch — a shift-click range delete is one round trip. */
   removeMany(ids: string[]): void;
+  /**
+   * Moves one row to `index` among this kind's rows (clamped). The kind's rows keep the
+   * position values they already hold, handed out in the new order, so rows of other
+   * kinds in the same service never shift.
+   */
+  move(id: string, index: number): void;
 }
 
 const DEFAULT_SERVICE_ID = 'default';
@@ -52,6 +58,21 @@ export function createServiceItemsStore(db: Database.Database, kind: string): Se
     for (const id of ids) deleteItem.run(id);
   });
 
+  const selectPositions = db.prepare(
+    'SELECT id, position FROM service_items WHERE service_id = ? AND kind = ? ORDER BY position'
+  );
+  const setPosition = db.prepare('UPDATE service_items SET position = ? WHERE id = ?');
+  const moveItem = db.transaction((id: string, index: number) => {
+    const rows = selectPositions.all(DEFAULT_SERVICE_ID, kind) as Array<{ id: string; position: number }>;
+    const from = rows.findIndex((r) => r.id === id);
+    if (from < 0) return;
+    const to = Math.max(0, Math.min(rows.length - 1, index));
+    if (to === from) return;
+    const ids = rows.map((r) => r.id);
+    ids.splice(to, 0, ...ids.splice(from, 1));
+    ids.forEach((rowId, i) => setPosition.run(rows[i].position, rowId));
+  });
+
   const listRows = (): ServiceItemRow[] => selectItems.all(DEFAULT_SERVICE_ID, kind) as ServiceItemRow[];
 
   return {
@@ -68,6 +89,9 @@ export function createServiceItemsStore(db: Database.Database, kind: string): Se
     },
     removeMany(ids) {
       deleteItems(ids);
+    },
+    move(id, index) {
+      moveItem(id, index);
     },
   };
 }
