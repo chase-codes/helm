@@ -7,6 +7,9 @@ import type { Message, MessageMeta, TimingMap } from '../shared/types';
 import type { MessageImportResult } from '../shared/message/parseImport';
 import { orPrefixMatch, FTS_CANDIDATE_LIMIT } from './ftsQuery';
 
+/** Largest library an unscoped search will scan paragraph by paragraph for typo rescue. */
+export const UNSCOPED_SCAN_MAX = 5000;
+
 export interface SermonIndexEntry { id: string; tapeNo: string; title: string; date: string; durationS: number }
 
 export interface MessagesRepo {
@@ -54,6 +57,10 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
   const selectTimings = db.prepare('SELECT ord, t_start, t_end FROM paragraph_timings WHERE message_id = ? ORDER BY ord');
   const updateAudioPath = db.prepare('UPDATE messages SET audio_path = ? WHERE id = ?');
   const countMessages = db.prepare('SELECT COUNT(*) AS n FROM messages');
+  const countParagraphs = db.prepare('SELECT COUNT(*) AS n FROM paragraphs');
+  // Cached because search asks on every keystroke; every write below clears it.
+  let paragraphTotal: number | null = null;
+  const paragraphCount = (): number => (paragraphTotal ??= (countParagraphs.get() as { n: number }).n);
 
   // Search statements are prepared once here, not per keystroke (P8, as songsRepo
   // does): better-sqlite3 does not cache prepared statements, and search re-runs
@@ -105,6 +112,7 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
       }
     });
     txn();
+    paragraphTotal = null;
   };
 
   const get = (id: string): Message | null => {
@@ -142,7 +150,15 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     // Deliberately NOT the per-token typo gate songsRepo has (#13): rankQuotes requires
     // every token to match, so a rescuable paragraph always contains the common token and
     // is already among the FTS hits. Songs rank partial matches, which is what needs it.
-    if (hits.length >= 30) {
+    //
+    // The typo rescue below scores EVERY paragraph in reach on the main process, which also
+    // runs Go live. A tape is a few hundred paragraphs; a handful of imported tapes is a few
+    // thousand. The full corpus is hundreds of thousands, and scanning it on each keystroke
+    // of a sparse query would stall live control, so an unscoped search only scans a library
+    // small enough to score in a few milliseconds and otherwise ranks what FTS found.
+    const scanAffordable = scope !== null || paragraphCount() <= UNSCOPED_SCAN_MAX;
+    if (hits.length >= 30 || !scanAffordable) {
+      if (!hits.length) return { tapes, quotes: [] };
       const qs = hits.map(() => '?').join(',');
       candidates = db.prepare(`
         SELECT p.message_id AS msgId, p.ord AS ord, p.label AS label, p.text AS text,
@@ -171,6 +187,7 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
       });
     });
     txn();
+    paragraphTotal = null;
     return listMeta();
   };
 
