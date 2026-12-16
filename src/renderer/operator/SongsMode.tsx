@@ -22,9 +22,10 @@ import { secondaryLyricRows } from '../../shared/songs/secondaryLyric';
 import { chorusJump, labelJump, verseJump } from '../../shared/songs/sectionJump';
 import type { ResolvedHotkey } from '../../shared/hotkeys/match';
 import type { SearchField, Slide, Song, SongScheduleItem, SongSearchResult, UpdateSongInput } from '../../shared/types';
-import { SongSearchRail, type ScheduledSongRow, type SongRow, type SongScheduleRailProps } from './SongSearchRail';
+import { SongSearchRail, type ScheduledSongRow, type SongRailTab, type SongRow, type SongScheduleRailProps } from './SongSearchRail';
 import { deleteMenuItems, useListSelection } from './useListSelection';
 import { filterPending, useDeferredRemove } from './useDeferredRemove';
+import { useTimedUndo } from './useTimedUndo';
 import { pickNeighborId } from './pickNeighbor';
 import { SectionRail } from './SectionRail';
 import { QuickAdd } from './QuickAdd';
@@ -62,8 +63,8 @@ export interface SongsModeProps {
   /** Bumped by App when songs were imported from Settings → Songs; each bump refreshes the
    * library (and re-runs the active search) exactly as this page's own import does. */
   libraryRevision?: number;
-  /** The song schedule (Settings → Songs, off unless turned on). On, the rail lists this
-   * Sunday's songs above the library; off, the page is exactly the library it always was. */
+  /** The song schedule (Settings → Songs, off unless turned on). On, the rail has a
+   * Schedule tab beside the Library; off, the page is exactly the library it always was. */
   scheduleEnabled?: boolean;
 }
 
@@ -191,6 +192,10 @@ export function SongsMode({
     };
   }, []);
 
+  // The song the page cued by itself at launch (the library's first), and whether the
+  // schedule may still swap it for the set's first song. One shot.
+  const autoCuedIdRef = useRef<string | null>(null);
+  const launchCueRef = useRef(true);
   const refreshLibrary = useCallback((selectFirst: boolean): Promise<void> => {
     return window.helm.songs
       .list()
@@ -198,7 +203,9 @@ export function SongsMode({
         if (!mountedRef.current) return;
         setLibrary(songs);
         if (selectFirst && songs.length) {
-          setActiveSongId(songs[0].id);
+          autoCuedIdRef.current = songs[0].id;
+          // `cur ??`: the schedule's own launch cue may have landed first (see below).
+          setActiveSongId((cur) => cur ?? songs[0].id);
           setSection(0);
         }
       })
@@ -214,6 +221,9 @@ export function SongsMode({
   // every refresh path shares — the drift this replaces was three hand-copies, one of
   // which (import) forgot the hint half. `stillWanted` defaults to a mounted check; the
   // debounced effect passes its own flag so superseded keystrokes stay cancelled.
+  // Which query (and field) `results` answers. The list lags the field by the debounce and
+  // the round trip, so anything that FILES the top match (Mod+Enter) checks this first.
+  const resultsForRef = useRef('');
   const refreshSearch = useCallback(
     (query: string, stillWanted: () => boolean = () => mountedRef.current): void => {
       void window.helm.songs
@@ -221,6 +231,7 @@ export function SongsMode({
         .then((r) => {
           if (!stillWanted()) return;
           setResults(r);
+          resultsForRef.current = `${field}\n${query}`;
           if (field === 'title' && r.length < SECONDARY_TITLE_MAX) {
             void window.helm.songs
               .search(query, 'lyric')
@@ -293,22 +304,76 @@ export function SongsMode({
   // no schedule call at all.
   useEffect(() => {
     if (!scheduleEnabled) return;
-    window.helm.songSchedule.list().then(applySchedule).catch(console.error);
+    window.helm.songSchedule
+      .list()
+      .then((rows) => {
+        applySchedule(rows);
+        // At launch the page cues the library's first song. With a set waiting, the set's
+        // first song is the one to have ready, as long as the operator has not picked
+        // anything yet and nothing of ours is on screen.
+        const first = rows[0]?.songId;
+        const mayCue = launchCueRef.current;
+        launchCueRef.current = false;
+        if (first && mountedRef.current && mayCue) {
+          setActiveSongId((cur) => (cur === autoCuedIdRef.current ? first : cur));
+        }
+      })
+      .catch(console.error);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scheduleEnabled]);
   // A song deleted from the library is gone from main's list too; this keeps the rail
   // honest in the moment between the delete and the next schedule read.
   const schedule = scheduleEnabled ? scheduleItems.filter((r) => library.some((s) => s.id === r.songId)) : [];
   const scheduleSel = useListSelection(schedule.map((r) => r.id));
+  // Which list the rail shows. Not remembered across launches: prep ends on Library, and
+  // Sunday must open on the set.
+  const [railTab, setRailTab] = useState<SongRailTab>('schedule');
+  // The schedule list is on screen only on its tab with nothing typed. A picked range
+  // belongs to that list: once it is out of sight it is dropped, so no Delete key or
+  // Escape can act on rows the operator cannot see.
+  const scheduleShowing = scheduleEnabled && railTab === 'schedule' && !q.trim();
+  if (!scheduleShowing && scheduleSel.selectedIds.length > 0) scheduleSel.clear();
 
-  const addToSchedule = (songId: string): void => {
-    window.helm.songSchedule.add(songId).then(applySchedule).catch(console.error);
+  // `Added <title>` with Undo, in the rail's toast slot for five seconds: the feedback for
+  // an add whose row is out of sight (a search result, a long set), and the way to take a
+  // wrong add straight back.
+  const justAdded = useTimedUndo<{ rowId: string; title: string }>();
+  const addToSchedule = (songId: string): Promise<boolean> => {
+    // The song may be a schedule row still inside its delete-undo window: main still holds
+    // it, so the add would be a duplicate no-op and the commit would then delete it. Close
+    // that window first, so this is a real add at the end of the set.
+    if (scheduleUndo.pendingNow().some((r) => r.songId === songId)) scheduleUndo.flush();
+    const had = new Set(scheduleItems.map((r) => r.id));
+    return window.helm.songSchedule
+      .add(songId)
+      .then((rows) => {
+        applySchedule(rows);
+        const row = rows.find((r) => r.songId === songId && !had.has(r.id));
+        if (!row || !mountedRef.current) return false;
+        justAdded.arm({ rowId: row.id, title: library.find((s) => s.id === songId)?.title ?? 'song' });
+        return true;
+      })
+      .catch((err: unknown) => {
+        console.error(err);
+        return false;
+      });
+  };
+  const undoAdd = (): void => {
+    const added = justAdded.pending;
+    if (!added) return;
+    justAdded.cancel();
+    setScheduleItems((rows) => rows.filter((r) => r.id !== added.rowId));
+    window.helm.songSchedule.removeMany([added.rowId]).then(applySchedule).catch(console.error);
   };
   const removeScheduled = (ids: string[]): void => {
     const gone = schedule.filter((r) => ids.includes(r.id));
     if (gone.length === 0) return;
     setScheduleItems((rows) => rows.filter((r) => !ids.includes(r.id)));
     if (ids.some((id) => scheduleSel.isSelected(id))) scheduleSel.clear();
+    // A queued song goes with its row: nothing the operator just deleted may be what the
+    // next Enter puts on screen.
+    if (armedNextId && gone.some((r) => r.songId === armedNextId)) setArmedNextId(null);
+    justAdded.cancel();
     scheduleUndo.remove(gone);
   };
   // Order only: never touches what is cued, queued or on screen. Optimistic, then main's
@@ -317,6 +382,9 @@ export function SongsMode({
     const from = schedule.findIndex((r) => r.id === rowId);
     const to = Math.max(0, Math.min(schedule.length - 1, index));
     if (from < 0 || from === to) return;
+    // Main counts rows still inside a delete-undo window; the rail does not. Commit that
+    // delete first so both sides count the same list.
+    scheduleUndo.flush();
     setScheduleItems(() => {
       const next = [...schedule];
       next.splice(to, 0, ...next.splice(from, 1));
@@ -603,7 +671,7 @@ export function SongsMode({
           ? [
               schedule.some((r) => r.songId === id)
                 ? { label: 'In the schedule', disabled: true, onSelect: () => {} }
-                : { label: 'Add to the schedule', onSelect: () => addToSchedule(id) }
+                : { label: 'Add to the schedule', onSelect: () => void addToSchedule(id) }
             ]
           : []),
         { label: 'Edit', onSelect: () => onEditSong(id) },
@@ -632,6 +700,32 @@ export function SongsMode({
     field === 'title' && hasQuery ? secondaryLyricRows(results, lyricHint, SECONDARY_TITLE_MAX, SECONDARY_LIMIT) : [];
   const secondaryRows: SongRow[] = secondaryResults.map((r) => toRow(r.song, r.snippet, activeSongId, null, liveSongId));
 
+  // Songs that have been on screen since the app opened: their schedule rows dim, which
+  // is the set's "how far along are we". Session-only; a song sung twice is still one mark.
+  const [sungIds, setSungIds] = useState<ReadonlySet<string>>(new Set());
+  if (liveSongId && !sungIds.has(liveSongId)) setSungIds(new Set([...sungIds, liveSongId]));
+
+  // The operator's place in the set: the schedule row of the queued, live or cued song,
+  // whichever comes first. Remembered when none of them is in the schedule (an unplanned
+  // song, or the row was deleted), so N carries on from where the set was left instead of
+  // starting it again. The index covers a place row that has since been deleted.
+  const placeNow = [armed?.id, liveSongId, activeSongId]
+    .map((id) => schedule.findIndex((r) => r.songId === id))
+    .find((i) => i >= 0);
+  const [place, setPlace] = useState<{ rowId: string; index: number } | null>(null);
+  if (placeNow !== undefined && (place?.rowId !== schedule[placeNow].id || place.index !== placeNow)) {
+    setPlace({ rowId: schedule[placeNow].id, index: placeNow });
+  }
+  // What is live, queued or cued but not in the set, for the Schedule tab to list.
+  const offScheduleRows: SongRow[] = scheduleEnabled
+    ? [liveSongId, armed?.id ?? null, activeSongId]
+        .filter((id, i, all): id is string => !!id && all.indexOf(id) === i && !schedule.some((r) => r.songId === id))
+        .flatMap((id) => {
+          const song = library.find((s) => s.id === id);
+          return song ? [toRow(song, '', activeSongId, armed?.id ?? null, liveSongId)] : [];
+        })
+    : [];
+
   const scheduleRows: ScheduledSongRow[] = schedule.flatMap((item) => {
     const song = library.find((s) => s.id === item.songId);
     if (!song) return [];
@@ -639,7 +733,8 @@ export function SongsMode({
       {
         ...toRow(song, '', activeSongId, armed?.id ?? null, liveSongId),
         rowId: item.id,
-        isSelected: scheduleSel.selectedIds.length > 1 && scheduleSel.isSelected(item.id)
+        isSelected: scheduleSel.selectedIds.length > 1 && scheduleSel.isSelected(item.id),
+        isSung: sungIds.has(item.songId)
       }
     ];
   });
@@ -665,9 +760,13 @@ export function SongsMode({
   };
   const scheduleRail: SongScheduleRailProps | undefined = scheduleEnabled
     ? {
+        tab: railTab,
+        onTab: setRailTab,
+        offScheduleRows,
+        revealRowId: justAdded.pending?.rowId ?? null,
         rows: scheduleRows,
         scheduledIds: new Set(schedule.map((r) => r.songId)),
-        onAdd: addToSchedule,
+        onAdd: (songId) => void addToSchedule(songId),
         onRowClick: (rowId, e) => {
           if (e.shiftKey) {
             scheduleSel.selectTo(rowId);
@@ -692,7 +791,9 @@ export function SongsMode({
                   : `${scheduleUndo.pending.length} songs`,
               onUndo: scheduleUndo.undo
             }
-          : null
+          : justAdded.pending
+            ? { label: justAdded.pending.title, message: `Added ${justAdded.pending.title}`, onUndo: undoAdd }
+            : null
       }
     : undefined;
 
@@ -701,10 +802,14 @@ export function SongsMode({
   // song is live, and never moves the screen; Enter takes it.
   const stepSchedule = (dir: 1 | -1): void => {
     if (!schedule.length) return;
-    const at = [armed?.id, liveSongId, activeSongId]
-      .map((id) => schedule.findIndex((r) => r.songId === id))
-      .find((i) => i >= 0);
-    const next = at === undefined ? (dir === 1 ? 0 : schedule.length - 1) : at + dir;
+    let next: number;
+    if (placeNow !== undefined) next = placeNow + dir;
+    else if (place) {
+      // Off the set (an unplanned song): carry on from where it was left. If that row is
+      // gone, the row now in its slot is the next one.
+      const kept = schedule.findIndex((r) => r.id === place.rowId);
+      next = kept >= 0 ? kept + dir : dir === 1 ? place.index : place.index - 1;
+    } else next = dir === 1 ? 0 : schedule.length - 1;
     const target = schedule[next];
     if (!target) return;
     scheduleSel.select(target.id);
@@ -717,10 +822,17 @@ export function SongsMode({
       // the field for the next title. Stopped here so no page-level binding sees it.
       e.preventDefault();
       e.stopPropagation();
-      if (hasQuery && displayedRows.length) {
-        addToSchedule(displayedRows[0].id);
-        setQ('');
-      }
+      const query = q.trim();
+      if (!query) return;
+      // The field clears only when a song really went in: a miss (no match, or a song
+      // already in the set) leaves the words there to fix.
+      const addTop = (top: Song | undefined): void => {
+        if (top) void addToSchedule(top.id).then((added) => added && mountedRef.current && setQ(''));
+      };
+      if (resultsForRef.current === `${field}\n${query}`) addTop(results[0]?.song);
+      // Typed faster than the search answers: ask for this exact query rather than file
+      // the top match of the one before it.
+      else window.helm.songs.search(query, field).then((r) => addTop(r[0]?.song), console.error);
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (displayedRows.length) selectSong(displayedRows[0].id);
@@ -946,7 +1058,7 @@ export function SongsMode({
               return true;
             }
             // A picked range in the schedule goes before the screen does.
-            return scheduleSel.selectedIds.length > 1 ? clearSelectionRung(scheduleSel)() : false;
+            return scheduleShowing && scheduleSel.selectedIds.length > 1 ? clearSelectionRung(scheduleSel)() : false;
           },
           takeDown: takeDownWhenLive(output, takeDown)
         }),
@@ -959,7 +1071,7 @@ export function SongsMode({
       // Delete / Backspace reaches the schedule only, and only a picked range: a plain
       // click also cues the song, so a bare key after one click deletes nothing. The
       // library never answers the key (rule 4 carve-out).
-      ...(scheduleEnabled && scheduleSel.selectedIds.length > 1
+      ...(scheduleShowing && scheduleSel.selectedIds.length > 1
         ? { onDelete: () => removeScheduled(scheduleSel.selectedIds) }
         : {}),
       onAction

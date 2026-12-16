@@ -25,6 +25,10 @@ export interface DeferredRemove<T> {
    * than the one now in the undo window.
    */
   pendingNow: () => T[];
+  /** Commit the pending batch now and close its undo window. For an action that cannot
+   * sit beside a half-deleted row: a reorder (main still counts the row) or re-adding the
+   * very thing that was just deleted. */
+  flush: () => void;
 }
 
 export interface DeferredRemoveOptions<T> {
@@ -112,7 +116,12 @@ export function useDeferredRemove<T>({
 
   const pendingNow = useCallback((): T[] => armedRef.current ?? [], []);
 
-  return { pending: undo.pending, remove, undo: takeUndo, pendingNow };
+  const flush = useCallback((): void => {
+    commitPending();
+    undo.cancel();
+  }, [commitPending, undo]);
+
+  return { pending: undo.pending, remove, undo: takeUndo, pendingNow, flush };
 }
 
 /**

@@ -202,7 +202,18 @@ export function ContextMenu({ open, x, y, items, onClose, restoreFocusTo }: Cont
   });
 
   return (
-    <div ref={menuRef} role="menu" tabIndex={-1} style={menuStyle} onKeyDown={onKeyDown}>
+    <div
+      ref={menuRef}
+      role="menu"
+      tabIndex={-1}
+      style={menuStyle}
+      onKeyDown={onKeyDown}
+      // Focus stays on the menu through a click on one of its items. Without this a click
+      // on a disabled item (which leaves the menu open) moved focus to that button, the
+      // app's blur-on-click dropped it to <body>, and the next Escape skipped the menu and
+      // ran the page's ladder: with something live, it blacked the audience screen.
+      onMouseDown={(e) => e.preventDefault()}
+    >
       {items.map((it, i) => (
         <button
           key={i}

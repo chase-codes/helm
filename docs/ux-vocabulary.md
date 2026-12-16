@@ -97,21 +97,26 @@ A mode the operator turns on in Settings → Songs (`Song schedule`, `Off` / `On
 turned on, setting key `songSchedule`). Off, the Songs page is the library alone. On, the
 rail has two tabs, **Schedule** and **Library**, one list at a time so a long set has the
 rail to itself (`SongSearchRail.tsx`, `schedule` prop; `SongsMode.tsx`; stored by
-`songScheduleRepo.ts`). It opens on Schedule and remembers the tab.
+`songScheduleRepo.ts`). Every launch opens on Schedule, with the set's first song cued.
+While the Schedule tab is showing, `Fill in song keys` steps aside and the search-field
+pills go neutral, so the rail has one amber switch.
 
 | Word | Means | Where it appears |
 |---|---|---|
 | **Schedule / Library** | The rail's two tabs. Schedule shows its count (`Schedule 12`). | Top of the Songs rail, in place of `SONG LIBRARY` |
-| **SONG SCHEDULE** | This Sunday's songs, in order, one line each (number, title, state, key). A song appears once. | The list label on the Schedule tab, with `Clear all` |
-| **+** | Add this song to the end of the schedule; the operator stays where they are. A song already in it shows a tick in the same slot ("In the schedule"). Mod+Enter in the search adds the top match and clears the field. | Beside every Library and search row; tooltip "Add to the schedule" |
+| **SONG SCHEDULE** | This Sunday's songs, in order, one line each (place in the set, title, state, key). A song appears once. The place is a plain number on every row, not a digit key: digits stay Verse 1 to 9. A song that has been on screen since the app opened dims. | The list label on the Schedule tab, with `Clear all`, pinned above the list |
+| **NOT IN THE SCHEDULE** | The live, queued or cued song when it is not in the set (an unplanned song), so the Schedule tab never hides what is on screen or what Go live would take. | Under the set, only when there is one |
+| **Added \<title\>** | A song went into the schedule; Undo takes it straight back out. Five seconds. | The rail's toast, after `+`, the menu or Mod+Enter |
+| **+** | Add this song to the end of the schedule; the operator stays where they are. A song already in it shows a tick in the same slot ("In the schedule"). Mod+Enter in the search adds the top match and clears the field; if nothing was added (no match, or already in the set) the words stay. | Beside every Library and search row; tooltip "Add to the schedule" |
 | **Add to the schedule** | The same, from the menu. | Right-click a library row |
-| **Move up / Move down** | Shift a scheduled song one place. Order only. Dragging a song moves it any distance. | Right-click a schedule row |
+| **Move up / Move down** | Shift a scheduled song one place. Order only. Dragging a song moves it any distance, except while a song is live: then a row does not drag, so a click that slips still queues. | Right-click a schedule row |
 | **Delete** | Take the song out of the schedule, at once, with `Deleted <title>` and Undo. The song stays in the library. | Right-click a schedule row (`Delete 3 songs` in a range), the Delete key on a Shift-click range |
-| **Next / Previous song in the schedule** | A click on the next or previous scheduled song from the keyboard (N, P): cues it, or queues it while a song is live. | Shortcuts |
+| **Next / Previous song in the schedule** | A click on the next or previous scheduled song from the keyboard (N, P): cues it, or queues it while a song is live. After an unplanned song it carries on from where the set was left. | Shortcuts |
 
 The schedule's hint: "Click a song to cue it. Double-click to go live. Shift-click to select
-a range. Drag a song to move it." (`SONG_SCHEDULE_HINT`). Its empty line: "No songs in the
-schedule yet. Search for a song, or open **Library**, and add it with **+**." While a
+a range. Drag a song to move it." (`SONG_SCHEDULE_HINT`), shown while the set has three
+songs or fewer and kept in the label's tooltip after that. Its empty line: "No songs in the
+schedule yet. Search for a song, or open the **Library** tab, and add it with **+**." While a
 search is typed the rail shows the results alone, from either tab; clearing the field
 brings the tab back. A set longer than the rail scrolls itself to keep the queued song (or
 the live or cued one) in view.

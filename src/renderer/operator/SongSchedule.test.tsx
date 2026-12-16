@@ -148,9 +148,28 @@ describe('song schedule: a mode the operator turns on', () => {
       expect(r.style.height).toBe('32px');
       expect(within(r).queryByText(/stanzas/)).toBeNull();
     }
+    // A library chore steps aside while the set has the rail.
+    expect(document.querySelector('[data-fill-keys]')).toBeNull();
     expect(screen.getByText(SONG_SCHEDULE_HINT)).toBeTruthy();
     expect(screen.getByText('Clear all')).toBeTruthy();
-    expect(scheduleRows().map((r) => r.querySelector('[data-row-number]')?.textContent)).toEqual(['1', '2']);
+    // Its place in the set, on every row; not the digit that clicks a row (digits are Verse N here).
+    expect(scheduleRows().map((r) => r.firstElementChild?.textContent)).toEqual(['1', '2']);
+    expect(document.querySelector('[data-song-schedule-row] [data-row-number]')).toBeNull();
+  });
+
+  it('has the first song of the set cued at launch, not the first song of the library', async () => {
+    const stub = installStub(['s3', 's1']);
+    renderMode();
+    await waitFor(() => expect(stub.cue).toHaveBeenLastCalledWith(keyForSong('s3', 0), expect.anything()));
+    expect(screen.queryByText('NOT IN THE SCHEDULE')).toBeNull();
+  });
+
+  it('gives a long set the room: the hint moves to the label tooltip past three songs', async () => {
+    installStub(['s1', 's2', 's3', 's4']);
+    renderMode();
+    await waitFor(() => expect(scheduleRows()).toHaveLength(4));
+    expect(document.querySelector('[data-schedule-hint]')).toBeNull();
+    expect(screen.getByText('SONG SCHEDULE').getAttribute('title')).toBe(SONG_SCHEDULE_HINT);
   });
 
   it('invites the first song with the control that adds it', async () => {
@@ -162,7 +181,7 @@ describe('song schedule: a mode the operator turns on', () => {
     expect(screen.queryByText('Clear all')).toBeNull();
   });
 
-  it('the Library tab lists every song with its + slot, and the choice is remembered', async () => {
+  it('the Library tab lists every song with its + slot; a new launch opens on Schedule again', async () => {
     installStub(['s1']);
     renderMode();
     await waitFor(() => expect(scheduleRows()).toHaveLength(1));
@@ -170,10 +189,11 @@ describe('song schedule: a mode the operator turns on', () => {
     expect(scheduleRows()).toHaveLength(0);
     expect(screen.queryByText('SONG SCHEDULE')).toBeNull();
     expect(document.querySelectorAll('[data-add-to-schedule]')).toHaveLength(SONGS.length);
+    expect(document.querySelector('[data-fill-keys]')).toBeTruthy();
     cleanup();
     renderMode();
-    await waitFor(() => expect(document.querySelectorAll('[data-add-to-schedule]')).toHaveLength(SONGS.length));
-    expect(screen.getByRole('tab', { name: 'Library' }).getAttribute('aria-selected')).toBe('true');
+    await waitFor(() => expect(scheduleRows()).toHaveLength(1));
+    expect(screen.getByRole('tab', { name: /Schedule/ }).getAttribute('aria-selected')).toBe('true');
   });
 
   it('keeps the queued song in view in a set longer than the rail', async () => {
@@ -229,8 +249,27 @@ describe('song schedule: adding', () => {
 
     fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
     expect(stub.add).toHaveBeenCalledWith('s3');
-    expect(input.value).toBe('');
+    await waitFor(() => expect(input.value).toBe(''));
     await waitFor(() => expect(scheduleTitles()).toEqual(['Come Thou Fount']));
+    // The add says so, and can be taken straight back.
+    expect(screen.getByText('Added Come Thou Fount')).toBeTruthy();
+    fireEvent.click(screen.getByText('Undo'));
+    expect(stub.removeMany).toHaveBeenCalledWith(['row-s3']);
+    await waitFor(() => expect(scheduleRows()).toHaveLength(0));
+  });
+
+  it('Mod+Enter on a song already in the set adds nothing and keeps the words', async () => {
+    const stub = installStub(['s3'], NOTHING_LIVE, [{ song: SONGS[2], snippet: '' } as SongSearchResult]);
+    renderMode();
+    await waitFor(() => expect(scheduleRows()).toHaveLength(1));
+    const input = screen.getByPlaceholderText('Title or a lyric line…') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'come' } });
+    await waitFor(() => expect(addSlot('s3')).toBeTruthy());
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+    await settleAndClear(stub.add, 's3');
+    await act(async () => {});
+    expect(input.value).toBe('come');
+    expect(screen.queryByText(/^Added/)).toBeNull();
   });
 });
 
@@ -269,13 +308,15 @@ describe('song schedule: running the service from it', () => {
     const stub = installStub(['s3', 's1', 's4']);
     const ref = renderMode();
     await waitFor(() => expect(scheduleRows()).toHaveLength(3));
-    // The library's first song (s1) is cued at mount: the step is from its row.
-    await settleAndClear(stub.cue, keyForSong('s1', 0), expect.anything());
+    // The set's first song (s3) is cued at launch: the step is from its row.
+    await settleAndClear(stub.cue, keyForSong('s3', 0), expect.anything());
+    press(ref, 'n');
     press(ref, 'n');
     await waitFor(() => expect(stub.cue).toHaveBeenCalledWith(keyForSong('s4', 0), expect.anything()));
     press(ref, 'p');
     press(ref, 'p');
-    await waitFor(() => expect(stub.cue).toHaveBeenCalledWith(keyForSong('s3', 0), expect.anything()));
+    await waitFor(() => expect(stub.cue).toHaveBeenLastCalledWith(keyForSong('s3', 0), expect.anything()));
+    await act(async () => {});
     // Off the top of the list: nothing to step to.
     stub.cue.mockClear();
     press(ref, 'p');
@@ -287,6 +328,47 @@ describe('song schedule: running the service from it', () => {
     press(ref, 'n');
     expect(within(scheduleRow('s1')).getByText('QUEUED')).toBeTruthy();
     expect(stub.goLive).not.toHaveBeenCalled();
+  });
+
+  it('an unplanned song shows under the set, and N carries on from where the set was left', async () => {
+    const stub = installStub(['s1', 's2', 's3'], live('s2'));
+    const ref = renderMode();
+    await waitFor(() => expect(within(scheduleRow('s2')).getByText('LIVE')).toBeTruthy());
+    // The centre has caught up with the live song (hero title and its row).
+    await waitFor(() => expect(screen.getAllByText('Blessed Assurance')).toHaveLength(2));
+
+    // The leader calls a song that is not in the set, and it goes live.
+    stub.pushState(live('s4'));
+    const off = await waitFor(() => {
+      const el = document.querySelector('[data-off-schedule]') as HTMLElement;
+      expect(el).toBeTruthy();
+      return el;
+    });
+    expect(screen.getByText('NOT IN THE SCHEDULE')).toBeTruthy();
+    expect(within(off).getByText('Doxology')).toBeTruthy();
+    expect(within(off).getByText('LIVE')).toBeTruthy();
+
+    // Not back to song 1: the song after the last one sung from the set.
+    press(ref, 'n');
+    expect(within(scheduleRow('s3')).getByText('QUEUED')).toBeTruthy();
+    expect(within(scheduleRow('s1')).queryByText('QUEUED')).toBeNull();
+  });
+
+  it('dims the songs that have been on screen', async () => {
+    const stub = installStub(['s1', 's2', 's3'], live('s1'));
+    renderMode();
+    await waitFor(() => expect(within(scheduleRow('s1')).getByText('LIVE')).toBeTruthy());
+    stub.pushState(live('s2'));
+    await waitFor(() => expect(within(scheduleRow('s2')).getByText('LIVE')).toBeTruthy());
+    const titleColor = (id: string): string => (scheduleRow(id).querySelector('div > div') as HTMLElement).style.color;
+    expect(titleColor('s1')).not.toBe(titleColor('s3'));
+  });
+
+  it('no dragging while a song is live: a click that slips must still queue', async () => {
+    installStub(['s1', 's2'], live('s1'));
+    renderMode();
+    await waitFor(() => expect(within(scheduleRow('s1')).getByText('LIVE')).toBeTruthy());
+    expect(scheduleRow('s2').getAttribute('draggable')).toBeNull();
   });
 
   it('the step keys do nothing while the schedule is off', async () => {
@@ -373,6 +455,66 @@ describe('song schedule: delete with undo (rule 4)', () => {
     press(ref, 'Delete');
     expect(scheduleTitles()).toEqual(['Amazing Grace']);
     expect(screen.getByText('Deleted 2 songs')).toBeTruthy();
+  });
+
+  it('a range out of sight is dropped: the Delete key cannot reach a hidden list', async () => {
+    installStub(['s1', 's2', 's3']);
+    const ref = renderMode();
+    await waitFor(() => expect(scheduleRows()).toHaveLength(3));
+    fireEvent.click(scheduleRow('s2'));
+    fireEvent.click(scheduleRow('s3'), { shiftKey: true });
+    openTab('library');
+    press(ref, 'Delete');
+    openTab('schedule');
+    expect(scheduleRows()).toHaveLength(3);
+    expect(scheduleRows().filter((r) => r.hasAttribute('data-selected'))).toHaveLength(0);
+  });
+
+  it('deleting the queued song drops the queue with it', async () => {
+    const stub = installStub(['s1', 's2', 's3'], live('s1'));
+    const ref = renderMode();
+    await waitFor(() => expect(within(scheduleRow('s1')).getByText('LIVE')).toBeTruthy());
+    fireEvent.click(scheduleRow('s2'));
+    fireEvent.click(scheduleRow('s3'), { shiftKey: true });
+    press(ref, 'Delete');
+    expect(scheduleTitles()).toEqual(['Amazing Grace']);
+    expect(screen.queryByText('QUEUED')).toBeNull();
+    press(ref, 'Enter');
+    expect(stub.goLive).not.toHaveBeenCalled();
+  });
+
+  it('adding back a song inside its undo window is a real add at the end', async () => {
+    const stub = installStub(['s1', 's2', 's3']);
+    renderMode();
+    await waitFor(() => expect(scheduleRows()).toHaveLength(3));
+    fireEvent.contextMenu(scheduleRow('s1'));
+    fireEvent.click(screen.getByText('Delete'));
+    openTab('library');
+    fireEvent.click(addSlot('s1'));
+    // The pending delete commits first, so main no longer sees a duplicate.
+    expect(stub.removeMany).toHaveBeenCalledWith(['row-s1']);
+    expect(stub.removeMany.mock.invocationCallOrder[0]).toBeLessThan(stub.add.mock.invocationCallOrder[0]);
+    openTab('schedule');
+    await waitFor(() => expect(scheduleTitles()).toEqual(['Blessed Assurance', 'Come Thou Fount', 'Amazing Grace']));
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    await act(async () => {});
+    expect(scheduleTitles()).toEqual(['Blessed Assurance', 'Come Thou Fount', 'Amazing Grace']);
+  });
+
+  it('a reorder inside an undo window commits the delete first, so both sides count the same list', async () => {
+    const stub = installStub(['s1', 's2', 's3', 's4']);
+    renderMode();
+    await waitFor(() => expect(scheduleRows()).toHaveLength(4));
+    fireEvent.contextMenu(scheduleRow('s1'));
+    fireEvent.click(screen.getByText('Delete'));
+    fireEvent.contextMenu(scheduleRow('s4'));
+    fireEvent.click(screen.getByText('Move up'));
+    expect(stub.removeMany.mock.invocationCallOrder[0]).toBeLessThan(stub.move.mock.invocationCallOrder[0]);
+    expect(stub.move).toHaveBeenCalledWith('row-s4', 1);
+    await waitFor(() => expect(scheduleTitles()).toEqual(['Blessed Assurance', 'Doxology', 'Come Thou Fount']));
+    expect(screen.queryByText('Undo')).toBeNull();
   });
 });
 
