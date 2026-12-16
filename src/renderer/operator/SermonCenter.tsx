@@ -17,6 +17,7 @@ import { screenStatus } from '../../shared/presentation/screenOwner';
 import { MONO } from '../shared/fonts';
 import { liveRing } from './railTint';
 import { LiveBadge } from './StateBadge';
+import { railHint } from './railHints';
 
 export interface SermonCenterProps {
   theme: Theme;
@@ -60,6 +61,18 @@ export interface SermonCenterProps {
   /** quote-only */
   quoteText?: string;
   quoteSource?: string;
+  /** quote-only: the cued paragraph cut into sentences, each one clickable so the operator
+   * can show only part of a long quote. Omitted (or a single sentence) renders `quoteText`
+   * as plain text. */
+  quoteSentences?: string[];
+  /** The sentences currently chosen, both ends inclusive; null shows the whole paragraph. */
+  quotePart?: { from: number; to: number } | null;
+  /** Click a sentence (Shift-click extends from the last plain click). */
+  onPickSentence?: (index: number, shift: boolean) => void;
+  /** Double-click a sentence: take just that sentence live. */
+  onTakeSentence?: (index: number) => void;
+  /** Back to the whole paragraph. */
+  onWholeParagraph?: () => void;
   /** slide-only: the cued deck/image/video slide, full-bleed (Lectern.dc.html:244-246
    * `liveIsSlide` branch — no heroLabel is shown alongside it, unlike verse/quote). */
   slide?: Slide;
@@ -67,6 +80,9 @@ export interface SermonCenterProps {
    * synced <video> (VideoCanvas) for video items instead of a static poster. */
   heroMedia?: JSX.Element;
 }
+
+/** The sentence picker's gestures, in the one rail hint sentence (docs/ux-vocabulary.md). */
+export const SENTENCE_HINT = railHint('sentence', { range: 'build a range' });
 
 /** The slide hero's width: the largest 16:9 rectangle that fits the hero card in BOTH
  * dimensions (#56) — full card width in a wide window, clamped by the card's height
@@ -88,6 +104,11 @@ export function SermonCenter({
   cols,
   quoteText,
   quoteSource,
+  quoteSentences,
+  quotePart = null,
+  onPickSentence,
+  onTakeSentence,
+  onWholeParagraph,
   ondeckTag,
   ondeckTagColor,
   ondeckTitle,
@@ -168,6 +189,37 @@ export function SermonCenter({
     marginTop: '18px',
     textAlign: 'left'
   };
+  // The sentence picker: only for a paragraph with more than one sentence to choose from.
+  const sentences = onPickSentence && quoteSentences && quoteSentences.length > 1 ? quoteSentences : null;
+  const inPart = (i: number): boolean => quotePart !== null && i >= quotePart.from && i <= quotePart.to;
+  // A sentence is inline text, so it cannot be a <button> (a button does not wrap across
+  // lines); global.css gives `[data-sentence]` the same hover wash buttons get. Chosen
+  // sentences wear the track tint, the rest of the paragraph steps back to faint: the hero
+  // shows what the screen will show without the text reflowing under the pointer.
+  const sentenceStyle = (i: number): CSSProperties => ({
+    cursor: 'pointer',
+    userSelect: 'none',
+    borderRadius: '4px',
+    color: quotePart === null || inPart(i) ? T.text : T.faint,
+    background: inPart(i) ? `${accent}22` : 'transparent',
+    boxDecorationBreak: 'clone',
+    WebkitBoxDecorationBreak: 'clone'
+  });
+  // Fixed footprint (rule 5): always drawn beside the label, ghosted while the whole
+  // paragraph is already what is cued.
+  const wholeBtnStyle: CSSProperties = {
+    flexShrink: 0,
+    height: '24px',
+    padding: '0 9px',
+    borderRadius: '7px',
+    fontSize: '11px',
+    fontWeight: 600,
+    whiteSpace: 'nowrap',
+    color: accent,
+    background: `${accent}22`,
+    opacity: quotePart === null ? 0.45 : 1,
+    cursor: quotePart === null ? 'default' : 'pointer'
+  };
   const ondeckStyle: CSSProperties = { flexShrink: 0, padding: '12px 15px', borderRadius: '12px', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.hairline}` };
   const ondeckTagStyle: CSSProperties = {
     display: 'inline-flex',
@@ -222,9 +274,44 @@ export function SermonCenter({
             </div>
           ) : variant === 'quote' ? (
             <div style={{ margin: 'auto', width: '100%', maxWidth: '720px', padding: '26px 36px' }}>
-              <div style={heroLabelStyle}>{heroLabel}</div>
-              <div style={quoteTextStyle}>{quoteText}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ ...heroLabelStyle, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {heroLabel}
+                </div>
+                {sentences && onWholeParagraph && (
+                  <button
+                    style={wholeBtnStyle}
+                    onClick={onWholeParagraph}
+                    disabled={quotePart === null}
+                    title={quotePart === null ? 'The whole paragraph is cued' : 'Show the whole paragraph again'}
+                  >
+                    Whole paragraph
+                  </button>
+                )}
+              </div>
+              <div style={quoteTextStyle} data-quote-text>
+                {sentences
+                  ? sentences.map((sentence, i) => (
+                      <span key={i}>
+                        <span
+                          role="button"
+                          data-sentence={i}
+                          data-in-part={inPart(i) || undefined}
+                          style={sentenceStyle(i)}
+                          onClick={(e) => onPickSentence?.(i, e.shiftKey)}
+                          // Shift-double-click is two range clicks landing fast, not a take.
+                          onDoubleClick={(e) => {
+                            if (!e.shiftKey) onTakeSentence?.(i);
+                          }}
+                        >
+                          {sentence}
+                        </span>{' '}
+                      </span>
+                    ))
+                  : quoteText}
+              </div>
               <div style={quoteSourceStyle}>{quoteSource}</div>
+              {sentences && <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '14px', lineHeight: 1.45 }}>{SENTENCE_HINT}</div>}
             </div>
           ) : (
             <div

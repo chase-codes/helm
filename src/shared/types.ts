@@ -1,5 +1,6 @@
 import type { MessageImportResult } from './message/parseImport';
 import type { TapeRow, QuoteRow } from './search/messageScore';
+import type { QuotePart } from './message/sentences';
 import type { FeedbackContext, FeedbackPayload, FeedbackSendResult } from './feedbackIssue';
 import type { MusicKey, MusicKeySource, TitleKeyFlag } from './songs/musicKey';
 import type { KeyImportReview } from './songs/keySheet';
@@ -435,7 +436,11 @@ export interface AudioDownloadProgress {
   msgId: string; phase: 'downloading' | 'done' | 'error'; received?: number; total?: number; error?: string;
 }
 
-export interface QuoteScheduleItem { id: string; msgId: string; ord: number; label: string; tapeNo: string; title: string }
+export interface QuoteScheduleItem {
+  id: string; msgId: string; ord: number; label: string; tapeNo: string; title: string;
+  /** Only some of the paragraph's sentences are filed; absent means the whole paragraph. */
+  part?: QuotePart;
+}
 
 export interface PreState {
   engaged: boolean; loopOn: boolean; idx: number; dwellS: number; cards: PreCard[];
@@ -446,6 +451,7 @@ export interface PreState {
 // this file, so this re-export is one-way and does not create an import cycle.
 export type { MessageImportResult } from './message/parseImport';
 export type { TapeRow, QuoteRow } from './search/messageScore';
+export type { QuotePart } from './message/sentences';
 
 export interface HelmApi {
   songs: {
@@ -538,7 +544,7 @@ export interface HelmApi {
   };
   quoteSchedule: {
     list(): Promise<QuoteScheduleItem[]>;
-    add(msgId: string, ord: number): Promise<QuoteScheduleItem[]>;
+    add(msgId: string, ord: number, part?: QuotePart | null): Promise<QuoteScheduleItem[]>;
     remove(id: string): Promise<QuoteScheduleItem[]>;
     removeMany(ids: string[]): Promise<QuoteScheduleItem[]>;
   };

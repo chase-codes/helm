@@ -1,25 +1,29 @@
 import type Database from 'better-sqlite3';
 import { createServiceItemsStore } from './serviceItemsStore';
+import { clampPart, samePart, splitSentences, type QuotePart } from '../shared/message/sentences';
+import type { QuoteScheduleItem } from '../shared/types';
 
-export interface QuoteScheduleItem { id: string; msgId: string; ord: number; label: string; tapeNo: string; title: string }
+export type { QuoteScheduleItem };
 
 export interface MessagesScheduleRepo {
   list(): QuoteScheduleItem[];
-  add(msgId: string, ord: number): QuoteScheduleItem[];
+  /** `part` files only some of the paragraph's sentences. The same paragraph can be filed
+   * more than once with different parts; an identical (paragraph, part) pair is not. */
+  add(msgId: string, ord: number, part?: QuotePart | null): QuoteScheduleItem[];
   remove(id: string): QuoteScheduleItem[];
   /** One transaction for a whole batch — a shift-click range delete is one round trip,
    * mirroring scheduleRepo.removeMany. */
   removeMany(ids: string[]): QuoteScheduleItem[];
 }
 
-interface RefJson { msgId: string; ord: number }
-interface JoinRow { label: string; tape_no: string; title: string }
+interface RefJson { msgId: string; ord: number; part?: QuotePart }
+interface JoinRow { label: string; tape_no: string; title: string; text: string }
 
 export function createMessagesScheduleRepo(db: Database.Database): MessagesScheduleRepo {
   const store = createServiceItemsStore(db, 'quote');
 
   const selectJoin = db.prepare(`
-    SELECT p.label AS label, m.tape_no AS tape_no, m.title AS title
+    SELECT p.label AS label, m.tape_no AS tape_no, m.title AS title, p.text AS text
     FROM paragraphs p JOIN messages m ON m.id = p.message_id
     WHERE p.message_id = ? AND p.ord = ?
   `);
@@ -29,19 +33,30 @@ export function createMessagesScheduleRepo(db: Database.Database): MessagesSched
       const ref = JSON.parse(row.ref_json) as RefJson;
       const j = selectJoin.get(ref.msgId, ref.ord) as JoinRow | undefined;
       if (!j) return [];
-      return [{ id: row.id, msgId: ref.msgId, ord: ref.ord, label: j.label, tapeNo: j.tape_no, title: j.title }];
+      // Clamped against the paragraph as it reads now, so a part stored before a re-import
+      // changed the sentence count can never point past the end.
+      const part = ref.part ? clampPart(ref.part, splitSentences(j.text).length) : null;
+      return [{ id: row.id, msgId: ref.msgId, ord: ref.ord, label: j.label, tapeNo: j.tape_no, title: j.title, ...(part ? { part } : {}) }];
     });
+
+  const refKey = (msgId: string, ord: number, part: QuotePart | null | undefined): string =>
+    `${msgId}:${ord}:${part ? `${part.from}-${part.to}` : ''}`;
 
   return {
     list,
-    add(msgId, ord) {
+    add(msgId, ord, part) {
       // Dedupe against the *visible* list, not raw rows — preserves the
       // drop-missing behavior: a stored quote whose paragraph no longer exists
       // never blocks an add.
-      const visible = new Set(list().map((x) => `${x.msgId}:${x.ord}`));
-      store.addRow(JSON.stringify({ msgId, ord }), (existingRefJson) => {
+      const visible = new Set(list().map((x) => refKey(x.msgId, x.ord, x.part)));
+      // The part crosses IPC, so take only two whole numbers from it and nothing else.
+      const wanted =
+        part && Number.isInteger(part.from) && Number.isInteger(part.to) && part.from >= 0 && part.to >= part.from
+          ? { from: part.from, to: part.to }
+          : null;
+      store.addRow(JSON.stringify(wanted ? { msgId, ord, part: wanted } : { msgId, ord }), (existingRefJson) => {
         const ref = JSON.parse(existingRefJson) as RefJson;
-        return ref.msgId === msgId && ref.ord === ord && visible.has(`${ref.msgId}:${ref.ord}`);
+        return ref.msgId === msgId && ref.ord === ord && samePart(ref.part, wanted) && visible.has(refKey(msgId, ord, wanted));
       });
       return list();
     },

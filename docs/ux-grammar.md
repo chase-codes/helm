@@ -113,6 +113,19 @@ default of 2026-10-12, `MessageMode.tsx:433` `pickQuote`); double click or Go li
 Pre-service is the same shape as the verse rail: a tap switches cards only while
 pre-service is already projecting, never starts it.
 
+The Message hero's **sentence picker** is a third cursor model, under the same condition:
+a click on a sentence of the cued paragraph shows only that part (Shift-click builds a
+range from the last plain click, double-click takes it live), and while that quote is live
+the screen follows the pick. The hint sits under the quote (`SENTENCE_HINT`,
+`SermonCenter.tsx`). A part keeps its paragraph's key, so LIVE, QUEUED and `sameFlow` read
+it as that paragraph; a **schedule row** filed as a part is still a quote row and only
+queues while its tape is live, even when its own paragraph is the one on screen
+(`MessageMode.tsx` `onScreen`).
+
+Message **search results** answer the keyboard the way the Scripture results do: while a
+query is up, the arrows move a highlight (never the cursor), Enter is a click on the
+highlighted row and Shift+Enter its double-click (`MessageSearchRail.tsx` `onQKeyDown`).
+
 **Enforced by**
 - `src/shared/presentation/core.ts:46-51` `applyCue`; `:52-58` `goLive` (toggle branch); `:59-75` `takeLive` (identity return so `stateStore.take` skips the broadcast); `:76-98` `showLive` (`sameKind` guard); `:108-129` `invalidate`; `:99-107` `setOutput` refuses `'live'` with no key.
 - `docs/superpowers/specs/2026-08-14-double-click-go-live-design.md` — the eight double-click surfaces, `onActivate` mirrors `onSelect`, no debounce, `userSelect: 'none'`.
@@ -123,6 +136,7 @@ pre-service is already projecting, never starts it.
 - `src/renderer/operator/PreServiceMode.tsx:41-44` — `PRE_HINT` and the BUG-018 promise.
 - `src/shared/presentation/core.test.ts` — `takeLive` idempotent on the live key; `isQueuedBehind`; `SongsMode.test.tsx:1273` — Enter is a no-op, not a take-down, when the cue is already live.
 - `SermonMode.test.tsx` "a schedule click while scripture is live queues it (decision 3)" and "a quote row in the tape on screen only queues (2026-10-12 default)".
+- `SermonMode.test.tsx` "showing part of a quote" (a sentence click cues the part under the paragraph key; a filed part of the paragraph on screen queues) and "quote search from the keyboard"; `MessageSearchRail.test.tsx` "results from the keyboard".
 - `src/renderer/operator/railHints.ts` — `railHint()`, the one rail hint sentence; used by `SectionRail.tsx:187`, `ChapterRail.tsx:38`, `ParagraphRail.tsx:23`, `SlidesTrack.tsx:602` and `PreServiceMode.tsx:327`; `railHints.test.ts`.
 - `src/renderer/operator/PreServiceMode.tsx:194` — `onGoLive` runs `verbs.primary` behind its `enabled` flag; `PreServiceMode.test.tsx:536` — "Enter does exactly what clicking the primary slot does" across five screen states.
 

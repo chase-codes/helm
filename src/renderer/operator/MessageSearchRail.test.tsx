@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { MessageSearchRail, type MsgScheduleRow } from './MessageSearchRail'
 import { themeFor } from '../../shared/theme'
 
@@ -208,5 +208,88 @@ describe('MessageSearchRail: live and queued signals (rule 1, decision 7)', () =
     render(<MessageSearchRail {...baseProps} scheduleRows={[scheduleRow({ isSelected: true })]} />)
     expect(row().style.boxShadow).toContain(T.message)
     expect(row().style.boxShadow).not.toContain(T.accent)
+  })
+})
+
+describe('MessageSearchRail — results from the keyboard', () => {
+  const fn = (): Mock<() => void> => vi.fn<() => void>()
+  const rows = (): {
+    tapeRows: { id: string; title: string; meta: string; onClick: Mock<() => void>; onDoubleClick: Mock<() => void> }[]
+    quoteRows: { id: string; title: string; preview: string; onClick: Mock<() => void>; onDoubleClick: Mock<() => void> }[]
+  } => ({
+    tapeRows: [{ id: 'm1', title: 'Faith', meta: 'Tape 47-0412', onClick: fn(), onDoubleClick: fn() }],
+    quoteRows: [
+      { id: 'm1:1', title: '¶2', preview: 'Second paragraph', onClick: fn(), onDoubleClick: fn() },
+      { id: 'm1:2', title: '¶3', preview: 'Third paragraph', onClick: fn(), onDoubleClick: fn() }
+    ]
+  })
+  const highlighted = (): string | null | undefined =>
+    document.querySelector('[data-highlighted]')?.getAttribute('data-msg-result')
+  const box = (): HTMLInputElement => screen.getByRole('textbox') as HTMLInputElement
+
+  it('rests on the top row, and the arrows walk tapes then quotes without leaving the list', () => {
+    render(<MessageSearchRail {...baseProps} q="faith" {...rows()} />)
+    expect(highlighted()).toBe('0')
+    fireEvent.keyDown(box(), { key: 'ArrowUp' })
+    expect(highlighted()).toBe('0')
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    expect(highlighted()).toBe('2')
+  })
+
+  it('Enter clicks the highlighted row and Shift+Enter double-clicks it', () => {
+    const r = rows()
+    render(<MessageSearchRail {...baseProps} q="faith" {...r} />)
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect(r.tapeRows[0].onClick).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })
+    expect(r.quoteRows[0].onDoubleClick).toHaveBeenCalledTimes(1)
+    expect(r.quoteRows[0].onClick).not.toHaveBeenCalled()
+  })
+
+  it('inside a tape the highlight starts on the first quote', () => {
+    render(<MessageSearchRail {...baseProps} q="faith" scopeLabel="Faith" {...rows()} />)
+    expect(highlighted()).toBe('1')
+  })
+
+  it('a new query puts the highlight back on the top row', () => {
+    const r = rows()
+    const { rerender } = render(<MessageSearchRail {...baseProps} q="faith" {...r} />)
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    expect(highlighted()).toBe('1')
+    rerender(<MessageSearchRail {...baseProps} q="faiths" {...r} />)
+    expect(highlighted()).toBe('0')
+  })
+
+  it('leaves Mod chords and an empty box alone', () => {
+    const r = rows()
+    const { rerender } = render(<MessageSearchRail {...baseProps} q="faith" {...r} />)
+    fireEvent.keyDown(box(), { key: 'Enter', metaKey: true })
+    expect(r.tapeRows[0].onClick).not.toHaveBeenCalled()
+    rerender(<MessageSearchRail {...baseProps} q="" {...r} />)
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect(r.tapeRows[0].onClick).not.toHaveBeenCalled()
+  })
+
+  it('bolds the matched words of a preview', () => {
+    const quoteRows = [
+      {
+        id: 'm1:1',
+        title: '¶2',
+        preview: 'the Rapture of the church',
+        previewSegs: [
+          { text: 'the ', hit: false },
+          { text: 'Rapture', hit: true },
+          { text: ' of the church', hit: false }
+        ],
+        onClick: vi.fn(),
+        onDoubleClick: vi.fn()
+      }
+    ]
+    render(<MessageSearchRail {...baseProps} q="rapture" quoteRows={quoteRows} />)
+    const hits = document.querySelectorAll('[data-hit]')
+    expect(Array.from(hits).map((el) => el.textContent)).toEqual(['Rapture'])
   })
 })

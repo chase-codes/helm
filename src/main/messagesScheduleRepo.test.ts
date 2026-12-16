@@ -14,6 +14,7 @@ beforeEach(() => {
   messages.installSermon('rapture', [
     { label: 'E-1', text: 'Let us pray.' },
     { label: '76', text: 'Now, the Rapture is made up of three things.' },
+    { label: '77', text: 'A shout. A voice. A trump.' },
   ], []);
   repo = createMessagesScheduleRepo(db);
 });
@@ -62,4 +63,26 @@ test('list round-trips after reopening a repo on the same db handle', () => {
   const list = repo2.list();
   expect(list).toHaveLength(1);
   expect(list[0]).toMatchObject({ msgId: 'rapture', ord: 0 });
+});
+
+test('a part is filed with its quote and survives a reopen', () => {
+  repo.add('rapture', 2, { from: 1, to: 2 });
+  const list = createMessagesScheduleRepo(db).list();
+  expect(list).toHaveLength(1);
+  expect(list[0]).toMatchObject({ msgId: 'rapture', ord: 2, label: '77', part: { from: 1, to: 2 } });
+});
+
+test('the same paragraph files once per distinct part', () => {
+  repo.add('rapture', 2);
+  repo.add('rapture', 2, { from: 0, to: 0 });
+  repo.add('rapture', 2, { from: 0, to: 0 });
+  const list = repo.add('rapture', 2);
+  expect(list.map((r) => r.part ?? null)).toEqual([null, { from: 0, to: 0 }]);
+});
+
+test('a part that no longer fits the paragraph is clamped, and a malformed one is dropped', () => {
+  repo.add('rapture', 2, { from: 1, to: 40 });
+  // @ts-expect-error: the part arrives over IPC and may be anything.
+  const list = repo.add('rapture', 1, { from: 'x', to: 2 });
+  expect(list.map((r) => r.part ?? null)).toEqual([{ from: 1, to: 2 }, null]);
 });

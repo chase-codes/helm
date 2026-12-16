@@ -74,6 +74,16 @@ button:not(:disabled):not([aria-disabled='true']):not([data-inert]):active {
   background-image: linear-gradient(var(--helm-press), var(--helm-press)) !important;
 }
 
+/* A sentence in the Message hero's quote: inline text, so it cannot be a <button>, but it
+   answers the pointer the same way. */
+[data-sentence]:hover {
+  background-image: linear-gradient(var(--helm-hover), var(--helm-hover));
+}
+
+[data-sentence]:active {
+  background-image: linear-gradient(var(--helm-press), var(--helm-press));
+}
+
 /* Keyboard focus only: blurOnPointerClick releases focus after a mouse click. */
 button:focus-visible {
   outline: 2px solid var(--helm-focus);

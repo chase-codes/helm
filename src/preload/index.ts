@@ -80,7 +80,7 @@ const api: HelmApi = {
   },
   quoteSchedule: {
     list: () => ipcRenderer.invoke(CH.quoteScheduleList),
-    add: (msgId, ord) => ipcRenderer.invoke(CH.quoteScheduleAdd, msgId, ord),
+    add: (msgId, ord, part) => ipcRenderer.invoke(CH.quoteScheduleAdd, msgId, ord, part ?? null),
     remove: (id) => ipcRenderer.invoke(CH.quoteScheduleRemove, id),
     removeMany: (ids) => ipcRenderer.invoke(CH.quoteScheduleRemoveMany, ids),
   },
