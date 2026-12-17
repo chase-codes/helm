@@ -30,13 +30,15 @@ export interface PreCardEditorProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-type EditableType = 'verse' | 'list' | 'message' | 'image';
+type EditableType = 'verse' | 'list' | 'message' | 'image' | 'logo';
 
 const TYPE_TABS: { id: EditableType; label: string }[] = [
   { id: 'verse', label: 'Bible verse' },
   { id: 'list', label: 'List of items' },
   { id: 'message', label: 'Big message' },
-  { id: 'image', label: 'Picture' }
+  { id: 'image', label: 'Picture' },
+  // The way back for a logo card that was deleted: it has nothing to fill in.
+  { id: 'logo', label: 'Church logo' }
 ];
 
 /** The two lists nearly every loop carries. The add chip on the rail promises
@@ -52,7 +54,7 @@ const VERSE_COMFORTABLE = 420;
 const SAVE_KEYS = IS_MAC ? '⌘↵' : 'Ctrl+Enter';
 
 function asEditableType(t: PreCardType | undefined): EditableType {
-  return t === 'list' || t === 'message' || t === 'image' ? t : 'verse';
+  return t === 'list' || t === 'message' || t === 'image' || t === 'logo' ? t : 'verse';
 }
 
 export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = false, onDirtyChange }: PreCardEditorProps): JSX.Element | null {
@@ -164,7 +166,9 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
         ? 'List'
         : peType === 'image'
           ? picked?.title || 'Picture'
-          : peHeadline.trim() || 'Message';
+          : peType === 'logo'
+            ? 'Logo'
+            : peHeadline.trim() || 'Message';
   const splitting = isNew && split && verse.parts.length > 1;
 
   // An empty card is not offered to the loop (rule 7): the button ghosts and says why.
@@ -196,6 +200,8 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
       }
     } else if (peType === 'image') {
       window.helm.preservice.saveCard({ id: card?.id, type: 'image', enabled, title, src: peSrc });
+    } else if (peType === 'logo') {
+      window.helm.preservice.saveCard({ id: card?.id, type: 'logo', enabled, title });
     } else if (peType === 'verse') {
       window.helm.preservice.saveCard({
         id: card?.id,
@@ -253,7 +259,9 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
   // and auto-fit (#49) doing their work while the operator types, not after they save.
   // Notably NOT the saved card: the preview must track keystrokes.
   const draft: PreCard =
-    peType === 'image'
+    peType === 'logo'
+      ? { id: card?.id ?? '', type: 'logo', enabled: true, title: peTitle }
+      : peType === 'image'
       ? { id: card?.id ?? '', type: 'image', enabled: true, title: peTitle, src: peSrc }
       : peType === 'verse' && splitting
         ? { id: '', type: 'verse', enabled: true, title: '', ref: verse.parts[0].ref, text: verse.parts[0].text, version: verse.version }
@@ -607,6 +615,17 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
                 {preview}
                 {cardNameField(autoTitle)}
               </div>
+            </>
+          )}
+          {peType === 'logo' && (
+            <>
+              <div style={{ ...columnStyle, gap: '12px' }}>
+                <div style={{ ...noteStyle, marginTop: 0 }} data-logo-note>
+                  Shows the church logo on a dark screen. There is nothing to fill in.
+                </div>
+                {cardNameField(autoTitle)}
+              </div>
+              <div style={columnStyle}>{preview}</div>
             </>
           )}
           {peType === 'message' && (
