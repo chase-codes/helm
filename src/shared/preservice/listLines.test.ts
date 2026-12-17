@@ -37,6 +37,18 @@ describe('parseListLines', () => {
     expect(parseListLines(['', 'Youth night: 7:00 PM', '', ':', ''])).toEqual([{ kind: 'item', text: 'Youth night: 7:00 PM' }]);
   });
 
+  it('reads "# Name" as a section too, and leaves a long sentence ending in a colon as an item', () => {
+    const long = 'Please remember to bring the following with you on Sunday:';
+    expect(parseListLines(['# This week', long, 'Thank you.:'])).toEqual([
+      { kind: 'section', text: 'This week' },
+      { kind: 'item', text: long },
+      { kind: 'item', text: 'Thank you.:' }
+    ]);
+    const hashed = parseListLines([`# ${long}`]);
+    expect(hashed[0].kind).toBe('section');
+    expect(parseListLines(serializeListLines(hashed))).toEqual(hashed);
+  });
+
   it('round-trips through the stored form', () => {
     const typed = ['This week:', 'Dinner', '\tBring a dish', '', 'Campout'];
     expect(serializeListLines(parseListLines(typed))).toEqual(typed);

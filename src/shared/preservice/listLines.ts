@@ -4,7 +4,9 @@ import { cleanListPoints } from './listPoints';
  * What one line of a list card is. A list is still typed as plain lines; the shape comes
  * from how a line is typed, never from a mode the operator has to set:
  *
- *   - a line that ends in a colon is a section ("This week:"), drawn without the colon;
+ *   - a short line that ends in a colon is a section ("This week:"), drawn without the
+ *     colon. This is TaskPaper's rule for a project, and how a list is introduced in
+ *     ordinary writing. "# This week", the markdown habit, is read the same way;
  *   - a line that starts with a tab (or two or more spaces) is a sub-item of the line above;
  *   - a blank line between two lines leaves a gap;
  *   - anything else is an item, exactly as before.
@@ -16,6 +18,9 @@ export interface ListLine {
 }
 
 const INDENT = /^(?:\t| {2,})/;
+/** Past this a line ending in a colon is a sentence ("Please remember to bring the
+ *  following with you on Sunday:"), not the name of a section. */
+export const SECTION_MAX = 40;
 
 /** Reads typed (or stored) lines into list lines. Markers are stripped as cleanListPoints
  *  strips them, empty lines at either end and runs of them collapse, and a section or a
@@ -25,7 +30,9 @@ export function parseListLines(lines: string[]): ListLine[] {
   let gapPending = false;
   for (const raw of lines) {
     const indented = INDENT.test(raw);
-    const [text] = cleanListPoints([raw]);
+    // "# Name" is a section however long it is; the marker comes off like any other.
+    const hash = !indented && /^\s*#+\s+\S/.test(raw);
+    const [text] = cleanListPoints([hash ? raw.replace(/^\s*#+\s+/, '') : raw]);
     if (!text) {
       // Only a truly blank line is a gap: a lone "-" is a marker with nothing after it.
       if (raw.trim() === '') gapPending = out.length > 0;
@@ -37,7 +44,8 @@ export function parseListLines(lines: string[]): ListLine[] {
     if (gapPending) out.push({ kind: 'gap', text: '' });
     gapPending = false;
     if (indented) out.push({ kind: 'sub', text });
-    else if (text.endsWith(':')) out.push({ kind: 'section', text: section });
+    else if (hash) out.push({ kind: 'section', text: section });
+    else if (text.endsWith(':') && section.length <= SECTION_MAX && !/[.!?,;]$/.test(section)) out.push({ kind: 'section', text: section });
     else out.push({ kind: 'item', text });
   }
   return out;
@@ -47,7 +55,7 @@ export function parseListLines(lines: string[]): ListLine[] {
  *  parseListLines, and a list with no sections, sub-items or gaps stores exactly what
  *  cleanListPoints always stored. */
 export function serializeListLines(list: ListLine[]): string[] {
-  return list.map((l) => (l.kind === 'gap' ? '' : l.kind === 'sub' ? `\t${l.text}` : l.kind === 'section' ? `${l.text}:` : l.text));
+  return list.map((l) => (l.kind === 'gap' ? '' : l.kind === 'sub' ? `\t${l.text}` : l.kind === 'section' ? (l.text.length <= SECTION_MAX && !/[.!?,;:]$/.test(l.text) ? `${l.text}:` : `# ${l.text}`) : l.text));
 }
 
 /** True when the list is more than plain items, so the slide needs to carry its shape. */

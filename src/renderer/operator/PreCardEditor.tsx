@@ -631,8 +631,8 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
                   {lineCount > LIST_COMFORTABLE
                     ? `${lineCount} ${shaped ? 'lines' : 'items'}: the words shrink to fit. Split the list across two cards to keep it readable from the back.`
                     : shaped
-                      ? `${lineCount} ${lineCount === 1 ? 'line' : 'lines'} so far. Tab tucks a line under the one above; a blank line leaves a gap.`
-                      : `One item per line. ${lineCount} ${lineCount === 1 ? 'item' : 'items'} so far. Tab makes a sub-item; a blank line leaves a gap.`}
+                      ? `${lineCount} ${lineCount === 1 ? 'line' : 'lines'} so far. End a line with a colon to name a section. Tab makes a sub-item, Shift+Tab brings it back. A blank line leaves a gap.`
+                      : `One item per line. ${lineCount} ${lineCount === 1 ? 'item' : 'items'} so far. End a line with a colon to name a section. Tab makes a sub-item. A blank line leaves a gap.`}
                 </div>
               </div>
               <div style={columnStyle}>{preview}</div>
