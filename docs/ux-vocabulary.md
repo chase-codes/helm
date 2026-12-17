@@ -3,8 +3,8 @@
 The companion to `docs/ux-grammar.md`. The grammar says how operator controls behave;
 this file says what they are called. Use these words, with these meanings, on every page:
 Pre-service, Songs, and Sermon with its Scripture, Message and Slides tracks. Anything not
-listed here is a page noun: section (Songs), verse and reading (Scripture), paragraph and
-quote (Message), slide (Slides), card (Pre-service).
+listed here is a page noun: section (Songs), verse and reading (Scripture), paragraph,
+sentence and quote (Message), slide (Slides), card (Pre-service).
 
 Decided by Chase on 2026-10-11. Where a word is decided but the code does not use it yet,
 the "Status" line under the table says which change delivers it.
@@ -48,6 +48,15 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   what is cued or on screen. The rail hint says "Drag a card to move it."
 - **Add an item** puts one more line on a pre-service list card from the rail (the `+`
   chip on the card, or right-click).
+- **Part** and **Whole paragraph** (Message): a part is some of a paragraph's sentences,
+  picked in the hero (click a sentence, Shift-click to build a range). It goes on screen as
+  written, with nothing added. The add chip says so in brackets, `+ Add ¶76 (part)`; its
+  schedule row is titled with the part's own first words, over `¶76 (part) · The Rapture`.
+  `Whole paragraph` is the button beside the hero label that drops the part; it is always
+  drawn and ghosts while the whole paragraph is cued. **Sentence** is the page noun the
+  hero's hint uses.
+- **The results' keys line** (Message search, shown while results are up):
+  `↑ ↓ move · Enter cues · again goes live` (`RESULT_KEYS_HINT`).
 - **Clear** empties a field or a list (`Clear field`, `Clear all`). It never means the
   screen; that is Take down.
 - **Release / take back screens**: hand every output to other apps and back

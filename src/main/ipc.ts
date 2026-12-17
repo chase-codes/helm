@@ -169,8 +169,8 @@ export function registerIpc(deps: IpcDeps): void {
   );
   handleApi<HelmApi['songSchedule']['move']>(CH.songScheduleMove, (id, index) => songScheduleRepo.move(id, index));
   handleApi<HelmApi['quoteSchedule']['list']>(CH.quoteScheduleList, () => messagesScheduleRepo.list());
-  handleApi<HelmApi['quoteSchedule']['add']>(CH.quoteScheduleAdd, (msgId, ord) =>
-    messagesScheduleRepo.add(msgId, ord),
+  handleApi<HelmApi['quoteSchedule']['add']>(CH.quoteScheduleAdd, (msgId, ord, part) =>
+    messagesScheduleRepo.add(msgId, ord, part),
   );
   handleApi<HelmApi['quoteSchedule']['remove']>(CH.quoteScheduleRemove, (id) => messagesScheduleRepo.remove(id));
   handleApi<HelmApi['quoteSchedule']['removeMany']>(CH.quoteScheduleRemoveMany, (ids) =>
