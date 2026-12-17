@@ -216,7 +216,9 @@ const listSubDashStyle: CSSProperties = {
   width: '0.5em',
   height: '0.07em',
   minHeight: '1px',
-  background: 'rgba(242,239,232,.45)',
+  // The sub-item's own colour, a shade lighter: it follows the screen look's text colour.
+  background: 'currentColor',
+  opacity: 0.6,
   display: 'inline-block',
   flexShrink: 0,
   marginTop: '0.6em'
@@ -642,7 +644,8 @@ export function SlideCanvas({
     lines.join('\n'),
     columns.map((c) => c.text).join('\n'),
     [s.title ?? '', s.subtitle ?? '', ...points].join('\n'),
-    (s.list ?? []).map((l) => l.kind[0]).join(''),
+    // The whole kind: 'section' and 'sub' share a first letter, and Tab turns one into the other.
+    (s.list ?? []).map((l) => l.kind).join(' '),
     isQuote ? `${s.text ?? ''}\n${s.source ?? ''}` : '',
     variant,
     // A different face has different metrics: fit again when the look's fonts change.

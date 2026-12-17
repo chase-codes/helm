@@ -16,7 +16,7 @@ export function preSlideFor(card: PreCard): Slide {
       // Parsed here as well as in the editor: cards saved before the editor stripped
       // markers have "- " baked into their stored text (#50). A list with sections,
       // sub-items or gaps carries its shape in `list`; a plain one is points alone.
-      const list = parseListLines(card.points || []);
+      const list = parseListLines(card.points || [], { sections: card.shaped === true });
       const slide: Slide = { kind: 'title', accent: CANVAS_AMBER, title: card.title, points: listTexts(list) };
       if (hasListShape(list)) slide.list = list;
       return slide;

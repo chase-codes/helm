@@ -122,6 +122,10 @@ export interface PreCard {
   headline?: string; subtitle?: string;      // message
   ref?: string; text?: string; version?: string;   // verse
   points?: string[];                         // list
+  /** List: saved by the editor that reads sections ("Name:" or "# Name"). A list saved
+   *  before then keeps every line an item, so an old "Bring a dish:" is not turned into
+   *  a heading on screen without anyone touching the card. */
+  shaped?: boolean;
   src?: string;                              // image (helm-media:// url)
 }
 
