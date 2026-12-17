@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { DEFAULT_SCREEN_LOOK } from '../shared/screenLook';
 import { CH } from '../shared/types';
 import type { Slide } from '../shared/types';
 
@@ -205,5 +206,18 @@ describe('stateStore.setFade', () => {
 
     presentation.setFade('garbage'); // not a duration: the default, never a broken value
     expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ fadeMs: 500 }));
+  });
+});
+
+describe('stateStore.setScreenLook', () => {
+  it('rides on every output payload, and a change re-sends the slide to the screens', () => {
+    const w = new BrowserWindow();
+    presentation.registerOutput(w, 'audience');
+    const send = (w.webContents as unknown as { send: ReturnType<typeof vi.fn> }).send;
+    const look = { ...DEFAULT_SCREEN_LOOK, songFont: 'lora' };
+    presentation.setScreenLook(look);
+    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ screenLook: look }));
+    presentation.goLive('song:look:0', slideA);
+    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ slide: slideA, screenLook: look }));
   });
 });

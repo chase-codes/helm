@@ -11,16 +11,20 @@ import {
 import { applyCue, goLive, initialPresentation, invalidate, outputPayload, setOutput, showLive, takeLive } from '../shared/presentation/core';
 import { DEFAULT_LEADER_SPLIT, clampLeaderSplit } from '../shared/displays/roles';
 import { DEFAULT_FADE_MS, normalizeFadeMs } from '../shared/presentation/fade';
+import type { ScreenLook } from '../shared/screenLook';
 import { broadcastAll } from './broadcast';
 
 let state: PresentationState = initialPresentation();
 // The fade between slides (Settings → Displays). It rides on every output payload so a
 // screen never has to ask for it, and a change reaches screens already showing a slide.
 let fadeMs = DEFAULT_FADE_MS;
+// The screen look rides along the same way: a screen opened mid-service gets its slide and
+// its look in one message, so it never paints the slide in Helm's own look first.
+let screenLook: ScreenLook | undefined;
 const outputWindows = new Map<BrowserWindow, { variant: OutputVariant; view: OutputViewMode; leaderSplit: number }>();
 
 function payloadFor(t: { variant: OutputVariant; view: OutputViewMode; leaderSplit: number }): OutputPayload {
-  return { ...outputPayload(state, t.variant, t.view), leaderSplit: t.leaderSplit, fadeMs };
+  return { ...outputPayload(state, t.variant, t.view), leaderSplit: t.leaderSplit, fadeMs, ...(screenLook ? { screenLook } : {}) };
 }
 function sendOutputs(): void {
   // Output windows get a per-window payload (variant/view/split differ) — not broadcastAll.
@@ -92,6 +96,11 @@ export const presentation = {
     const next = normalizeFadeMs(value);
     if (next === fadeMs) return;
     fadeMs = next;
+    sendOutputs();
+  },
+  /** The same slide re-sent carries the new look; the screens update it in place. */
+  setScreenLook(look: ScreenLook) {
+    screenLook = look;
     sendOutputs();
   },
   outputCount: () => outputWindows.size,

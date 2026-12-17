@@ -295,6 +295,9 @@ export interface OutputPayload {
   slide: Slide; variant: OutputVariant; view: OutputViewMode; leaderSplit?: number;
   /** Fade between slides, in ms (Settings → Displays). 0 or absent is a hard cut. */
   fadeMs?: number;
+  /** The screen look (Settings → Screen look), sent with the slide so a screen that has
+   *  just opened draws its first slide in the chosen look, never Helm's own first. */
+  screenLook?: ScreenLook;
 }
 export interface DisplayInfo {
   id: number;

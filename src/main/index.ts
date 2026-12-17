@@ -202,8 +202,12 @@ app.whenReady().then(() => {
     }
   )
   const songSources = createSongSources()
+  const broadcastScreenLook = broadcastAll(CH.screenLookChanged)
   const screenLook = createScreenLookStore(settingsRepo, libRoot, {
-    onChange: broadcastAll(CH.screenLookChanged),
+    onChange: (look) => {
+      broadcastScreenLook(look)
+      presentation.setScreenLook(look)
+    },
     pickPicture: async () => {
       const opts: Electron.OpenDialogOptions = {
         properties: ['openFile'],
@@ -213,6 +217,7 @@ app.whenReady().then(() => {
       return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
     }
   })
+  presentation.setScreenLook(screenLook.get())
   const keySheetFiles = createKeySheetFiles(repo, { getParentWindow: () => operatorWindow })
 
   // electron-updater throws on unpacked builds — dev gets the no-op null driver.

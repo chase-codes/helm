@@ -3,6 +3,7 @@ import { render, cleanup, act } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OutputApp } from './OutputApp';
 import type { OutputPayload } from '../../shared/types';
+import { DEFAULT_SCREEN_LOOK } from '../../shared/screenLook';
 
 afterEach(cleanup);
 
@@ -33,6 +34,14 @@ describe('OutputApp view branching', () => {
     const r = render(<OutputApp />);
     push({ slide: LYRICS, variant: 'audience', view: 'slides' });
     expect(r.getByText('Amazing grace')).toBeTruthy();
+  });
+
+  it('draws the first slide in the look that came with it', () => {
+    const push = installHelmStub();
+    const r = render(<OutputApp />);
+    push({ slide: LYRICS, variant: 'audience', view: 'slides', screenLook: { ...DEFAULT_SCREEN_LOOK, songFont: 'montserrat' } });
+    const slideRoot = r.getByText('Amazing grace').closest('[style*="font-family"]') as HTMLElement;
+    expect(slideRoot.style.fontFamily).toContain('Montserrat');
   });
 
   it('renders MirrorView for view=mirror', () => {
