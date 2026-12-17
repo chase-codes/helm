@@ -43,6 +43,12 @@ export function VideoCanvas({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [src, forceMuted]);
 
+  // A clip under a fade (the next slide fading in over it) goes quiet at once, whatever
+  // state is broadcast: apply() ignores a state for another clip, so it can't do this.
+  useEffect(() => {
+    if (forceMuted && ref.current) ref.current.muted = true;
+  }, [forceMuted]);
+
   // Once metadata is ready, re-apply the latest state so a mid-play go-live seeks
   // correctly (setting currentTime before metadata loads is a no-op).
   const reapply = (): void => { if (last.current) apply(last.current); };

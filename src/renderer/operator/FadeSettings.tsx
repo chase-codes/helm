@@ -63,7 +63,7 @@ export function FadeSettings(): JSX.Element {
         Each change on the audience screen fades into the next instead of cutting, and Take
         down fades to black. Quick is a fifth of a second, Medium half a second, Slow a full
         second. The stage screen and the Leader view always cut, so the people leading are
-        never behind.
+        never behind, and so does the livestream, whose lower thirds sit over the video.
       </div>
       <div role="group" aria-label="Fade between slides" style={segWrapStyle}>
         {FADE_CHOICES.map((c) => (

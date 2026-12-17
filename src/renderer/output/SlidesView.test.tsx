@@ -67,6 +67,32 @@ describe('SlidesView fade between slides', () => {
     expect(r.getByText('How sweet the sound')).toBeTruthy();
   });
 
+  it('the livestream always cuts: its see-through lower thirds would show the last slide', () => {
+    const r = render(<SlidesView payload={payload(lyrics('Amazing grace'), { variant: 'livestream' })} />);
+    r.rerender(<SlidesView payload={payload(lyrics('How sweet the sound'), { variant: 'livestream' })} />);
+    expect(layers(r.container)).toHaveLength(1);
+    expect(r.queryByText('Amazing grace')).toBeNull();
+  });
+
+  it('a clip being faded over goes silent, so two clips never sound at once', async () => {
+    (window as unknown as { helm: unknown }).helm = {
+      video: {
+        get: vi.fn(() => Promise.resolve({ src: 'helm-media://videos/b.mp4', playing: false, positionMs: 0, volume: 1, muted: false })),
+        onState: vi.fn(() => () => {})
+      }
+    };
+    const clip = (name: string): Slide => ({ kind: 'video', src: `helm-media://videos/${name}.mp4` });
+    const r = render(<SlidesView payload={payload(clip('a'))} />);
+    const a = r.container.querySelector('video') as HTMLVideoElement;
+    a.muted = false; // playing out loud, as a live clip does
+    r.rerender(<SlidesView payload={payload(clip('b'))} />);
+    await act(async () => {});
+    const [under, top] = layers(r.container).map((l) => l.querySelector('video') as HTMLVideoElement);
+    expect(under).toBe(a);
+    expect(under.muted).toBe(true);
+    expect(top.getAttribute('src')).toBe('helm-media://videos/b.mp4');
+  });
+
   it('the same slide sent again updates in place, with no fade', () => {
     const r = render(<SlidesView payload={payload(lyrics('Amazing grace'))} />);
     const before = layers(r.container)[0];

@@ -18,9 +18,9 @@ describe('normalizeFadeMs', () => {
 });
 
 describe('variantFades', () => {
-  it('fades what the room and the stream see, never the stage', () => {
+  it('fades what the room sees, never the stage or the see-through livestream', () => {
     expect(variantFades('audience')).toBe(true);
-    expect(variantFades('livestream')).toBe(true);
+    expect(variantFades('livestream')).toBe(false);
     expect(variantFades('stage')).toBe(false);
     expect(variantFades('leader')).toBe(false);
   });
