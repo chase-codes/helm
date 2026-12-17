@@ -6,6 +6,7 @@ import type { SongsRepo } from './songsRepo';
 import type { BiblesRepo } from './biblesRepo';
 import type { ScheduleRepo } from './scheduleRepo';
 import type { SettingsRepo } from './settingsRepo';
+import type { ScreenLookStore } from './screenLook';
 import type { BibleInstaller } from './bibleInstaller';
 import type { MessagesRepo } from './messagesRepo';
 import type { MessagesScheduleRepo } from './messagesScheduleRepo';
@@ -63,6 +64,7 @@ export interface IpcDeps {
   biblesRepo: BiblesRepo;
   scheduleRepo: ScheduleRepo;
   settingsRepo: SettingsRepo;
+  screenLook: ScreenLookStore;
   installer: BibleInstaller;
   messagesRepo: MessagesRepo;
   messagesScheduleRepo: MessagesScheduleRepo;
@@ -83,6 +85,7 @@ export function registerIpc(deps: IpcDeps): void {
     biblesRepo,
     scheduleRepo,
     settingsRepo,
+    screenLook,
     installer,
     messagesRepo,
     messagesScheduleRepo,
@@ -154,6 +157,9 @@ export function registerIpc(deps: IpcDeps): void {
     // The one setting the screens themselves read: push it to them as it is saved.
     if (key === FADE_SETTING) presentation.setFade(value);
   });
+  handleApi<HelmApi['screenLook']['get']>(CH.screenLookGet, () => screenLook.get());
+  onApi<HelmApi['screenLook']['set']>(CH.screenLookSet, (look) => { screenLook.set(look); });
+  handleApi<HelmApi['screenLook']['importPicture']>(CH.screenLookImportPicture, () => screenLook.importPicture());
 
   handleApi<HelmApi['message']['search']>(CH.messageSearch, (q, scope) =>
     messagesRepo.search(q, scope),

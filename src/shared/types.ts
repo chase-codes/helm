@@ -4,6 +4,7 @@ import type { QuotePart } from './message/sentences';
 import type { FeedbackContext, FeedbackPayload, FeedbackSendResult } from './feedbackIssue';
 import type { MusicKey, MusicKeySource, TitleKeyFlag } from './songs/musicKey';
 import type { KeyImportReview } from './songs/keySheet';
+import type { ScreenLook } from './screenLook';
 
 export interface SongSection { label: string; lines: string[] }
 export interface Song {
@@ -347,6 +348,9 @@ export const CH = {
   scheduleList: 'schedule:list', scheduleAdd: 'schedule:add', scheduleRemove: 'schedule:remove',
   scheduleRemoveMany: 'schedule:removeMany',
   settingsGet: 'settings:get', settingsSet: 'settings:set',
+  screenLookGet: 'screenLook:get', screenLookSet: 'screenLook:set',
+  screenLookImportPicture: 'screenLook:importPicture',
+  screenLookChanged: 'screenLook:changed',   // main → all windows
   messageSearch: 'message:search', messageList: 'message:list', messageGet: 'message:get',
   messageInstallCorpus: 'message:installCorpus', messageImportParse: 'message:importParse',
   messageImportSave: 'message:importSave', messageDownloadAudio: 'message:downloadAudio',
@@ -402,6 +406,7 @@ export interface PushPayloads {
   [CH.videoState]: VideoStateWire;
   [CH.songImportProgress]: SongImportProgress;
   [CH.updatesStatus]: UpdateStatus;
+  [CH.screenLookChanged]: ScreenLook;
   [CH.feedbackOpen]: null;
 }
 
@@ -539,6 +544,14 @@ export interface HelmApi {
   settings: {
     get<T>(key: string, fallback: T): Promise<T>;
     set(key: string, value: unknown): void;
+  };
+  /** Settings → Screen look: what songs, scripture, quotes and announcements project with. */
+  screenLook: {
+    get(): Promise<ScreenLook>;
+    set(look: ScreenLook): void;
+    /** Opens the file dialog; resolves the look as it stands afterwards (unchanged on cancel). */
+    importPicture(): Promise<ScreenLook>;
+    onChange(cb: (look: ScreenLook) => void): () => void;
   };
   message: {
     search(q: string, scope: string | null): Promise<{ tapes: TapeRow[]; quotes: QuoteRow[] }>;
