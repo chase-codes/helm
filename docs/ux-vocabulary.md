@@ -131,6 +131,15 @@ search is typed the rail shows the results alone, from either tab; clearing the 
 brings the tab back. A set longer than the rail scrolls itself to keep the queued song (or
 the live or cued one) in view.
 
+## Fade between slides
+
+Settings → Displays, under the screens list (`FadeSettings.tsx`, setting key `slideFade`,
+milliseconds; `src/shared/presentation/fade.ts`). One segmented control, **Off / Quick /
+Medium / Slow** (a hard cut, 0.2s, 0.5s, 1s). Medium unless changed. Each change on the
+audience screen and the livestream fades into the next, and Take down fades to black; the
+stage screen and the Leader view always cut. The word is **fade**, and Off is a **cut**:
+never transition, dissolve or crossfade in operator copy.
+
 ## The rail hint sentence
 
 Every rail that explains its gestures uses one sentence, built by `railHint()` in
