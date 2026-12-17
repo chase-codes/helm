@@ -238,3 +238,46 @@ describe('SongSearchRail: live and queued signals (rule 1, decision 7)', () => {
     expect(dot.style.background).toBe(rgb(T.accent))
   })
 })
+
+describe('SongSearchRail with a large library', () => {
+  const many = (n: number): SongRow[] =>
+    Array.from({ length: n }, (_, i) => ({ ...rows[0], id: `s${i}`, title: `Song ${String(i).padStart(4, '0')}` }))
+  const list = (): HTMLElement => document.querySelector<HTMLElement>('[data-song-list]')!
+  const titles = (): string[] => [...list().querySelectorAll('button')].map((b) => b.textContent ?? '')
+  const scrollTo = (top: number): void => {
+    list().scrollTop = top
+    fireEvent.scroll(list())
+  }
+
+  it('mounts only the rows in view, and keeps the scrollbar the length of the whole library', () => {
+    render(<SongSearchRail {...baseProps} rows={many(3000)} />)
+    const shown = titles()
+    expect(shown[0]).toContain('Song 0000')
+    expect(shown.length).toBeLessThan(60)
+    // 52px a row: the rows drawn plus the spacer under them stand for all 3000.
+    const spacer = list().lastElementChild as HTMLElement
+    expect(shown.length * 52 + parseFloat(spacer.style.height)).toBe(3000 * 52)
+  })
+
+  it('draws the rows scrolled to', () => {
+    render(<SongSearchRail {...baseProps} rows={many(3000)} />)
+    scrollTo(1500 * 52)
+    const shown = titles()
+    expect(shown.some((t) => t.includes('Song 1500'))).toBe(true)
+    expect(shown.some((t) => t.includes('Song 0000'))).toBe(false)
+    expect(shown.length).toBeLessThan(60)
+  })
+
+  it('still shows rows when the library gets much shorter while scrolled far down', () => {
+    const { rerender } = render(<SongSearchRail {...baseProps} rows={many(3000)} />)
+    scrollTo(2900 * 52)
+    rerender(<SongSearchRail {...baseProps} rows={many(40)} />)
+    expect(titles().some((t) => t.includes('Song 0039'))).toBe(true)
+  })
+
+  it('does not window search results: their rows vary in height', () => {
+    render(<SongSearchRail {...baseProps} q="song" rows={many(9).map((r) => ({ ...r, snippet: 'a line', hasSnippet: true }))} />)
+    expect(titles()).toHaveLength(9)
+    expect(list().querySelector('button')!.style.height).toBe('')
+  })
+})
