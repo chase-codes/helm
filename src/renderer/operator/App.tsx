@@ -100,6 +100,20 @@ function App(): JSX.Element {
     window.helm.settings.set('hotkeys', next);
   }, []);
 
+  // The song schedule is a mode the operator turns on (Settings → Songs), off by default.
+  // Held here like the hotkeys: Settings edits it and SongsMode, always mounted, reads it.
+  const [songSchedule, setSongSchedule] = useState(false);
+  useEffect(() => {
+    void window.helm.settings
+      .get<unknown>('songSchedule', false)
+      .then((v) => setSongSchedule(v === true))
+      .catch(console.error);
+  }, []);
+  const saveSongSchedule = useCallback((on: boolean): void => {
+    setSongSchedule(on);
+    window.helm.settings.set('songSchedule', on);
+  }, []);
+
   // Bumped by the scripture-lookup hotkey; SermonMode reacts by forcing its scripture
   // track and focusing the ref entry (same App-mediated pattern as biblesRevision).
   const [lookupNonce, setLookupNonce] = useState(0);
@@ -184,7 +198,7 @@ function App(): JSX.Element {
           </div>
           <div style={{ display: mode === 'songs' ? 'contents' : 'none' }}>
             <ModeErrorBoundary label="Songs">
-              <SongsMode keyHandlerRef={keyHandlerRef} active={mode === 'songs'} searchNonce={searchNonce} libraryRevision={songsRevision} />
+              <SongsMode keyHandlerRef={keyHandlerRef} active={mode === 'songs'} searchNonce={searchNonce} libraryRevision={songsRevision} scheduleEnabled={songSchedule} />
             </ModeErrorBoundary>
           </div>
           <div style={{ display: mode === 'sermon' ? 'contents' : 'none' }}>
@@ -206,6 +220,8 @@ function App(): JSX.Element {
             onClose={() => setSettingsOpen(false)}
             onBiblesChanged={() => setBiblesRevision((r) => r + 1)}
             onSongsImported={() => setSongsRevision((r) => r + 1)}
+            songSchedule={songSchedule}
+            onSongScheduleChange={saveSongSchedule}
             hotkeyOverrides={hotkeyOverrides}
             onHotkeyOverridesChange={saveHotkeyOverrides}
             family={family}
