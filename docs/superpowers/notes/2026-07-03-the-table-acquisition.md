@@ -47,3 +47,32 @@ These back Task 7's normalizer/adapter unit tests. They are **structural** fixtu
 - Task 7 (`MessageSource`): implement per the refined contract above; `fetchSermon` = fetch sermon page → PDF → `parseMessageText`; `audioUrl` async via page scrape; be polite/rate-limited.
 - Task 8 (`messageInstaller`): audio file is `.m4a`; `downloadAudio` writes `library/<tapeNo>.m4a`.
 - Reading view / Task 12: in slice 4, `timing` is `[]` → the reading view renders and is operator-drivable; hands-free audio sync arrives in 4b. Do not block the player on timing presence.
+
+## Update 2026-12-16: verified against the live site, download implemented
+
+Checked from a build environment that can reach branham.org and its two CloudFront hosts.
+
+- **Sermon list.** `https://branham.org/en/messagestream` is not a list (404). The list is
+  `https://branham.org/en/MessageAudio`, one year at a time: picking a year posts
+  `{"formVars":[{"name":"year","value":"65-"}]}` to
+  `/branham/messageaudio.aspx/wmSearchByYear` and gets the year's rows back as HTML in `d[0]`.
+  Years 47 to 65 give 1,207 rows. Each row has the tape number, title, place, minutes, and
+  direct links to the PDF (`d2w09gj4mqt5u.cloudfront.net`) and the `.m4a`
+  (`d21kl6o5a7faj0.cloudfront.net`), so no per-sermon page fetch is needed for either. One row
+  (65-0527, a 4-minute clip) has audio only; one (62-1030X) has a PDF only.
+- **Transcript PDFs.** The hand-rolled extractor could not read them; `pdfjs-dist` (already a
+  dependency) does. The layout rules are written at the top of `src/main/messagePdf.ts`:
+  body text at one size, paragraph numbers as small digits in the left margin, an unnumbered
+  first paragraph, series parts that carry their numbering on (Hebrews #3 opens at 505), and a
+  closing ornament, colophon and copyright page that are not text.
+- **Install.** `messageInstaller.installCorpus` files each tape whole and skips tapes already
+  in the library, so it can be stopped and run again. The index is no longer committed ahead
+  of the text.
+- **Copyright notice.** Every PDF ends with VGR's notice: free to print for personal use or to
+  give out; not to be sold, reproduced on a large scale, posted on a website, **stored in a
+  retrieval system**, or translated without VGR's written permission. Helm keeps the text on
+  the church's own computer and shows quotes on its own screen; whether a searchable local
+  library needs VGR's permission is a question for the church to put to VGR
+  (branham.org/en/permission).
+- **Still not done.** Read-along timing (unchanged from the decision above). The Table app's
+  own data service at `table.branham.org/rest` was not used.

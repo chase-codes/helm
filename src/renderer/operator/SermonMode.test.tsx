@@ -54,6 +54,9 @@ interface VerseSearchStub {
   total: number
 }
 
+// The latest listener the Message track registered for tape-install progress.
+let installProgress: (p: { phase: string }) => void = () => {}
+
 function installHelmStub(
   pres: PresentationState = NOTHING_LIVE,
   schedule: ScriptureReading[] = [],
@@ -217,7 +220,11 @@ function installHelmStub(
       timing: () => Promise.resolve([]),
       search: (q: string, scope: string | null) =>
         Promise.resolve(typeof opts.search === 'function' ? opts.search(q, scope) : (opts.search ?? { tapes: [], quotes: [] })),
-      onAudioProgress: () => () => {}
+      onAudioProgress: () => () => {},
+      onInstallProgress: (cb: (p: { phase: string }) => void) => {
+        installProgress = cb
+        return () => {}
+      }
     },
     quoteSchedule: { list: quoteScheduleList, add: quoteAdd, remove: vi.fn(() => Promise.resolve([])), removeMany: quoteRemoveMany },
     media: {
@@ -2635,6 +2642,22 @@ describe('SermonMode — quote schedule list kit (#90/#8)', () => {
     const goLive = within(messagePanel).getByRole('button', { name: /Go live/ }) as HTMLButtonElement
     expect(goLive.disabled).toBe(true)
     expect(screen.getByText(/No messages yet/)).toBeTruthy()
+  })
+
+  it('reads the tape list again when a tape install ends, so new tapes show without leaving the page', async () => {
+    const { resolveChapter, messageList } = installHelmStub(NOTHING_LIVE, [])
+    render(<Harness />)
+    resolveChapter()
+    await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
+    clickTab('Message')
+    expect(screen.getByText(/No messages yet/)).toBeTruthy()
+
+    messageList.mockResolvedValue([
+      { id: TAPE_M.id, tapeNo: TAPE_M.tapeNo, title: TAPE_M.title, date: TAPE_M.date, durationS: TAPE_M.durationS, hasAudio: false }
+    ])
+    act(() => installProgress({ phase: 'installing' }))
+    act(() => installProgress({ phase: 'done' }))
+    await waitFor(() => expect(screen.queryByText(/No messages yet/)).toBeNull())
   })
 
   it('Escape clears the quote selection before it touches the screen', async () => {

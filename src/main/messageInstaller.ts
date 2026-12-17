@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { MessagesRepo } from './messagesRepo'
-import { createMessageSource, type MessageSource } from './messageSource'
+import type { MessagesRepo, SermonIndexEntry } from './messagesRepo'
+import { createMessageSource, type MessageSource, type SermonPayload } from './messageSource'
 import type { AudioDownloadProgress, MessageInstallProgress } from '../shared/types'
 
 export interface MessageInstaller {
@@ -20,7 +20,17 @@ export type MessageInstallerBroadcast = (p: MessageInstallProgress | AudioDownlo
 export interface MessageInstallerDeps {
   source: MessageSource
   writeAudio: (tapeNo: string, bytes: ArrayBuffer) => Promise<string>
+  /** Waits between requests, so the install stays a polite guest on the source's servers. */
+  pause: (ms: number) => Promise<void>
 }
+
+/** Pause between tapes. */
+const TAPE_PAUSE_MS = 150
+/** A failed tape is tried this many times in all, waiting longer each time. */
+const TAPE_ATTEMPTS = 3
+const RETRY_PAUSE_MS = 2000
+/** This many tapes failing in a row means the connection or the site is down: stop. */
+const MAX_FAILURES_IN_A_ROW = 5
 
 function libraryDir(): string {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -38,7 +48,8 @@ async function defaultWriteAudio(tapeNo: string, bytes: ArrayBuffer): Promise<st
 
 const defaultDeps: MessageInstallerDeps = {
   source: createMessageSource(),
-  writeAudio: defaultWriteAudio
+  writeAudio: defaultWriteAudio,
+  pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 }
 
 export function createMessageInstaller(
@@ -46,20 +57,27 @@ export function createMessageInstaller(
   broadcast: MessageInstallerBroadcast,
   deps: Partial<MessageInstallerDeps> = {}
 ): MessageInstaller {
-  const { source, writeAudio } = { ...defaultDeps, ...deps }
+  const { source, writeAudio, pause } = { ...defaultDeps, ...deps }
   let corpusInFlight = false
   const audioInFlight = new Set<string>()
 
-  // NOT ATOMIC — TODO before slice 4a wires the real scraper into the (currently disabled,
-  // unreachable in slice 4) "Install corpus" button: `repo.installIndex(index)` commits index
-  // rows immediately, then each `fetchSermon`/`installSermon` happens one at a time in the
-  // loop below. If the scrape fails partway (network error, bad entry, etc.), the already
-  // committed index rows are left behind with no corresponding sermon content — and there is
-  // no message-delete/uninstall API to clean them up, so they'd pollute the library forever.
-  // Before this can be safely triggered from the UI again, make it atomic: buffer every
-  // fetched sermon payload in memory first, and only after the *entire* fetchIndex +
-  // fetchSermon* sequence succeeds, commit `installIndex` and all `installSermon` calls
-  // together inside a single DB transaction.
+  const message = (err: unknown): string => (err instanceof Error ? err.message : String(err))
+
+  async function fetchWithRetry(entry: SermonIndexEntry): Promise<SermonPayload> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await source.fetchSermon(entry)
+      } catch (err) {
+        if (attempt >= TAPE_ATTEMPTS) throw err
+        await pause(RETRY_PAUSE_MS * attempt)
+      }
+    }
+  }
+
+  // Each tape is filed whole (its row and its paragraphs in one transaction) as soon as it is
+  // read, and a tape whose text is already in the library is skipped. So the install can be
+  // interrupted at any point (quit, lost connection, a failed tape) without leaving a tape
+  // with no text behind, and running it again picks up where it stopped.
   function installCorpus(): void {
     if (corpusInFlight) return
     corpusInFlight = true
@@ -67,16 +85,35 @@ export function createMessageInstaller(
       try {
         broadcast({ phase: 'downloading' })
         const index = await source.fetchIndex()
-        repo.installIndex(index)
-        for (let i = 0; i < index.length; i++) {
-          const entry = index[i]
-          broadcast({ phase: 'installing', count: i + 1, total: index.length })
-          const payload = await source.fetchSermon(entry.id)
-          repo.installSermon(entry.id, payload.paragraphs, payload.timing)
+        const have = new Set(repo.installedTapeIds())
+        const todo = index.filter((e) => !have.has(e.id))
+        const total = index.length
+        let count = total - todo.length
+        const failed: string[] = []
+        let failuresInARow = 0
+        for (const entry of todo) {
+          count++
+          broadcast({ phase: 'installing', count, total })
+          try {
+            const payload = await fetchWithRetry(entry)
+            repo.installTape(entry, payload.paragraphs, payload.timing)
+            failuresInARow = 0
+          } catch (err) {
+            failed.push(entry.tapeNo)
+            failuresInARow++
+            if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+              throw new Error(`The download stopped at tape ${entry.tapeNo}: ${message(err)}. Retry picks up where it stopped.`)
+            }
+          }
+          await pause(TAPE_PAUSE_MS)
+        }
+        if (failed.length > 0) {
+          const names = failed.length <= 3 ? failed.join(', ') : `${failed.slice(0, 3).join(', ')} and ${failed.length - 3} more`
+          throw new Error(`${failed.length === 1 ? 'Tape' : 'Tapes'} ${names} could not be downloaded. Retry tries ${failed.length === 1 ? 'it' : 'them'} again.`)
         }
         broadcast({ phase: 'done' })
       } catch (err) {
-        broadcast({ phase: 'error', error: err instanceof Error ? err.message : String(err) })
+        broadcast({ phase: 'error', error: message(err) })
       } finally {
         corpusInFlight = false
       }
@@ -93,7 +130,7 @@ export function createMessageInstaller(
         if (!entry) {
           throw new Error(`downloadAudio: unknown message id "${id}"`)
         }
-        const url = await source.audioUrl(entry)
+        const url = repo.audioUrl(id) ?? (await source.audioUrl(entry))
         const res = await fetch(url)
         if (!res.ok) {
           throw new Error(`downloadAudio: failed to fetch audio (${res.status})`)

@@ -1,8 +1,7 @@
 import { readFileSync } from 'node:fs'
-import { inflateSync } from 'node:zlib'
 import { join } from 'node:path'
 import type { SermonIndexEntry } from './messagesRepo'
-import { parseMessageText } from '../shared/message/parseImport'
+import { transcriptFromPdf } from './messagePdf'
 
 export interface SermonPayload {
   paragraphs: { label: string; text: string }[]
@@ -11,7 +10,7 @@ export interface SermonPayload {
 
 export interface MessageSource {
   fetchIndex(): Promise<SermonIndexEntry[]>
-  fetchSermon(id: string): Promise<SermonPayload>
+  fetchSermon(entry: SermonIndexEntry): Promise<SermonPayload>
   audioUrl(entry: SermonIndexEntry): Promise<string>
 }
 
@@ -27,6 +26,8 @@ interface RawIndexEntry {
   title?: unknown
   date?: unknown
   durationS?: unknown
+  pdfUrl?: unknown
+  audioUrl?: unknown
 }
 
 export function normalizeIndex(raw: unknown): SermonIndexEntry[] {
@@ -46,7 +47,9 @@ export function normalizeIndex(raw: unknown): SermonIndexEntry[] {
       tapeNo: e.tapeNo,
       title: typeof e.title === 'string' ? e.title : '',
       date: typeof e.date === 'string' ? e.date : '',
-      durationS: typeof e.durationS === 'number' ? e.durationS : 0
+      durationS: typeof e.durationS === 'number' ? e.durationS : 0,
+      ...(typeof e.pdfUrl === 'string' && e.pdfUrl ? { pdfUrl: e.pdfUrl } : {}),
+      ...(typeof e.audioUrl === 'string' && e.audioUrl ? { audioUrl: e.audioUrl } : {})
     }
   })
 }
@@ -99,9 +102,8 @@ export function normalizeSermon(raw: unknown): SermonPayload {
 }
 
 // ---------------------------------------------------------------------------
-// Interim fixture-backed source — the working source for the slice-4 pipeline
-// while the real scraper (below) is verified in slice 4a. Reads the same
-// structural fixtures the normalizer tests exercise.
+// Fixture-backed source for development and tests: reads the same structural fixtures the
+// normalizer tests exercise, and never touches the network.
 // ---------------------------------------------------------------------------
 
 export function createFixtureMessageSource(): MessageSource {
@@ -125,146 +127,121 @@ export function createFixtureMessageSource(): MessageSource {
 }
 
 // ---------------------------------------------------------------------------
-// Real source — authoritative scrape per the 2026-07-03 spike
-// (docs/superpowers/notes/2026-07-03-the-table-acquisition.md). Thin, not
-// unit-tested (mirrors downloadAndNormalize in bibleSource.ts); live-HTML
-// correctness is verified manually in slice 4a, not here.
+// Real source: the public sermon list and "Download PDF" / "Download Audio" files on
+// branham.org (Voice of God Recordings). Checked against the live site on 2026-12-16:
+//   - https://branham.org/en/MessageAudio lists the sermons a year at a time. Picking a year
+//     posts to messageaudio.aspx/wmSearchByYear and gets that year's rows back as HTML.
+//   - each row carries the tape number, title, place, length in minutes, and direct links to
+//     the transcript PDF and the .m4a audio (both on CloudFront).
+// The pure parsers below are unit-tested on captured markup; the fetching around them is thin.
 // ---------------------------------------------------------------------------
 
 const BRANHAM_ORIGIN = 'https://branham.org'
-const sermonPageUrl = (tapeNo: string): string => `${BRANHAM_ORIGIN}/en/messagestream/ENG=${tapeNo}`
-// TODO(slice-4a): verify the real listing endpoint/pagination against live branham.org.
-// This assumes a single enumerable HTML page listing all 1,206 sermons; it may in fact be
-// paginated, JS-rendered, or served from a different route entirely.
-const SERMON_INDEX_URL = `${BRANHAM_ORIGIN}/en/messagestream`
+const YEAR_LIST_URL = `${BRANHAM_ORIGIN}/branham/messageaudio.aspx/wmSearchByYear`
+/** The sermon tapes run from 1947 to 1965. */
+export const SERMON_YEARS = Array.from({ length: 19 }, (_, i) => 47 + i)
+const USER_AGENT = 'Helm (church presentation app)'
 
-async function fetchText(url: string): Promise<string> {
-  const res = await fetch(url, { signal: AbortSignal.timeout(30_000) })
-  if (!res.ok) {
-    throw new Error(`messageSource: failed to fetch ${url} (${res.status})`)
-  }
-  return res.text()
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September',
+  'October', 'November', 'December'
+] // prettier-ignore
+
+/** "65-1204" reads as December 4, 1965. A tape with no known day or month keeps what it has. */
+export function dateFromTapeNo(tapeNo: string): string {
+  const m = /^(\d{2})-(\d{2})(\d{2})/.exec(tapeNo)
+  if (!m) return ''
+  const year = `19${m[1]}`
+  const month = MONTHS[Number(m[2]) - 1]
+  const day = Number(m[3])
+  if (!month) return year
+  return day > 0 ? `${month} ${day}, ${year}` : `${month} ${year}`
 }
 
-// TODO(slice-4a): verify against live branham.org sermon-page HTML. The href-ending-in-.pdf
-// heuristic is a reasonable guess from the spike's manual inspection, not machine-verified
-// across the catalog (some sermons may have multiple PDF links, e.g. multiple languages).
-function findPdfUrl(pageHtml: string): string {
-  const m = pageHtml.match(/href="([^"]+\.pdf)"/i)
-  if (!m) {
-    throw new Error('messageSource: could not locate a PDF transcript link on the sermon page')
-  }
-  return new URL(m[1], BRANHAM_ORIGIN).toString()
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n: string) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
 }
 
-// TODO(slice-4a): verify against live branham.org sermon-page HTML. The spike confirmed the
-// CloudFront host + .m4a extension pattern; the surrounding markup (which element/attribute
-// carries it) was not machine-verified beyond that.
-function findAudioUrl(pageHtml: string): string {
-  const m = pageHtml.match(/https:\/\/[a-z0-9-]+\.cloudfront\.net\/[^"'\s]+\.m4a/i)
-  if (!m) {
-    throw new Error('messageSource: could not locate a .m4a audio URL on the sermon page')
-  }
-  return m[0]
-}
+const cell = (s: string): string => decodeEntities(s.replace(/<[^>]*>/g, '')).replace(/\s+/g, ' ').trim()
 
-// TODO(slice-4a): verify against live branham.org listing HTML. Guesses a row shape of one
-// <a href="...ENG=<tapeNo>"> per sermon with the title as link text; date/durationS are not
-// available from a listing page in this guess and default to '' / 0 — a real implementation
-// may need a secondary per-sermon fetch or a different listing source entirely.
-function parseIndexHtml(html: string): unknown[] {
-  const entries: unknown[] = []
-  const rowRe = /<a[^>]+href="[^"]*ENG=([\d-]+)"[^>]*>([^<]*)<\/a>/gi
-  let m: RegExpExecArray | null
-  while ((m = rowRe.exec(html))) {
-    const tapeNo = m[1]
-    const title = m[2].trim()
-    entries.push({ id: tapeNo, tapeNo, title, date: '', durationS: 0 })
+/** Parses one year's rows from the sermon list into index entries. */
+export function parseYearListing(html: string): SermonIndexEntry[] {
+  const entries: SermonIndexEntry[] = []
+  for (const block of html.split(/class="messagebox"/).slice(1)) {
+    const tapeNo = cell(/class="prodtext">([\s\S]*?)<\/div>/.exec(block)?.[1] ?? '').toUpperCase()
+    if (!/^\d{2}-\d{4}[A-Z]?$/.test(tapeNo)) continue
+    const title = cell(/class="prodtexttitle">([\s\S]*?)<\/span>/.exec(block)?.[1] ?? '')
+    const minutes = /class="prodtext2">\s*(\d+)\s*min\s*</.exec(block)?.[1]
+    const pdfUrl = /href="(https:\/\/[^"]+\.pdf)"/i.exec(block)?.[1]
+    const audioUrl = /href="(https:\/\/[^"]+\.m4a)"/i.exec(block)?.[1]
+    entries.push({
+      id: tapeNo,
+      tapeNo,
+      title,
+      date: dateFromTapeNo(tapeNo),
+      durationS: minutes ? Number(minutes) * 60 : 0,
+      ...(pdfUrl ? { pdfUrl } : {}),
+      ...(audioUrl ? { audioUrl } : {})
+    })
   }
   return entries
 }
 
-function unescapePdfString(s: string): string {
-  return s.replace(/\\([nrtbf()\\]|[0-7]{1,3})/g, (_, esc: string) => {
-    switch (esc) {
-      case 'n':
-        return '\n'
-      case 'r':
-        return '\r'
-      case 't':
-        return '\t'
-      case 'b':
-        return '\b'
-      case 'f':
-        return '\f'
-      case '(':
-        return '('
-      case ')':
-        return ')'
-      case '\\':
-        return '\\'
-      default:
-        return String.fromCharCode(parseInt(esc, 8))
-    }
+async function fetchYear(year: number): Promise<SermonIndexEntry[]> {
+  const res = await fetch(YEAR_LIST_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'User-Agent': USER_AGENT },
+    body: JSON.stringify({ formVars: [{ name: 'year', value: `${year}-` }] }),
+    signal: AbortSignal.timeout(60_000)
   })
-}
-
-// TODO(slice-4a): verify against real branham.org PDF transcripts. This is a minimal,
-// dependency-free PDF text extractor (decompress FlateDecode content streams, pull literal
-// strings out of Tj/TJ text-showing operators). It recovers plain text reasonably well for
-// simple text-based PDFs but does not handle every PDF variant (CID-keyed fonts, non-Flate
-// filters, image-only pages, etc). If the real transcripts don't extract cleanly, swap in a
-// real PDF library here rather than hardening this by hand.
-function extractPdfText(buf: Buffer): string {
-  const raw = buf.toString('latin1')
-  const streamRe = /stream\r?\n([\s\S]*?)\r?\nendstream/g
-  const chunks: string[] = []
-  let m: RegExpExecArray | null
-  while ((m = streamRe.exec(raw))) {
-    let content: string
-    try {
-      content = inflateSync(Buffer.from(m[1], 'latin1')).toString('latin1')
-    } catch {
-      continue // not a Flate-compressed content stream (e.g. image/font binary) — skip
-    }
-    const textRe = /\(((?:\\.|[^()\\])*)\)\s*Tj|\[((?:[^\]])*)\]\s*TJ/g
-    let tm: RegExpExecArray | null
-    while ((tm = textRe.exec(content))) {
-      if (tm[1] !== undefined) {
-        chunks.push(unescapePdfString(tm[1]))
-      } else if (tm[2] !== undefined) {
-        const parts = tm[2].match(/\(((?:\\.|[^()\\])*)\)/g) ?? []
-        chunks.push(parts.map((p) => unescapePdfString(p.slice(1, -1))).join(''))
-      }
-    }
-    chunks.push('\n')
-  }
-  return chunks.join('')
+  if (!res.ok) throw new Error(`Could not read the 19${year} sermon list (${res.status})`)
+  const body = (await res.json()) as { d?: unknown }
+  const html = Array.isArray(body.d) ? body.d[0] : undefined
+  if (typeof html !== 'string') throw new Error(`The 19${year} sermon list came back in an unexpected shape`)
+  return parseYearListing(html)
 }
 
 export function createMessageSource(): MessageSource {
   return {
     async fetchIndex(): Promise<SermonIndexEntry[]> {
-      const html = await fetchText(SERMON_INDEX_URL)
-      return normalizeIndex(parseIndexHtml(html))
-    },
-    async fetchSermon(id: string): Promise<SermonPayload> {
-      // `id` doubles as the tape number for the real source's URL scheme, matching the
-      // fixture/index shape (SermonIndexEntry.id === SermonIndexEntry.tapeNo in practice).
-      const pageHtml = await fetchText(sermonPageUrl(id))
-      const pdfUrl = findPdfUrl(pageHtml)
-      const pdfRes = await fetch(pdfUrl, { signal: AbortSignal.timeout(60_000) })
-      if (!pdfRes.ok) {
-        throw new Error(`messageSource: failed to fetch PDF transcript (${pdfRes.status})`)
+      const seen = new Set<string>()
+      const all: SermonIndexEntry[] = []
+      for (const year of SERMON_YEARS) {
+        for (const entry of await fetchYear(year)) {
+          // A listed tape with no transcript (one audio-only entry, as of 2026-12-16) has
+          // nothing to read into the library.
+          if (!entry.pdfUrl || seen.has(entry.id)) continue
+          seen.add(entry.id)
+          all.push(entry)
+        }
       }
-      const pdfBuf = Buffer.from(await pdfRes.arrayBuffer())
-      const text = extractPdfText(pdfBuf)
-      const parsed = parseMessageText(text)
-      return { paragraphs: parsed.paragraphs, timing: [] }
+      if (all.length === 0) throw new Error('The sermon list on branham.org came back empty')
+      return all
+    },
+    async fetchSermon(entry: SermonIndexEntry): Promise<SermonPayload> {
+      if (!entry.pdfUrl) throw new Error(`Tape ${entry.tapeNo} has no transcript to download`)
+      const res = await fetch(entry.pdfUrl, {
+        headers: { 'User-Agent': USER_AGENT },
+        signal: AbortSignal.timeout(120_000)
+      })
+      if (!res.ok) throw new Error(`Could not download the transcript for tape ${entry.tapeNo} (${res.status})`)
+      const transcript = await transcriptFromPdf(new Uint8Array(await res.arrayBuffer()))
+      return { paragraphs: transcript.paragraphs, timing: [] }
     },
     async audioUrl(entry: SermonIndexEntry): Promise<string> {
-      const pageHtml = await fetchText(sermonPageUrl(entry.tapeNo))
-      return findAudioUrl(pageHtml)
+      if (entry.audioUrl) return entry.audioUrl
+      const year = Number(entry.tapeNo.slice(0, 2))
+      const found = (await fetchYear(year)).find((e) => e.id === entry.id)?.audioUrl
+      if (!found) throw new Error(`Tape ${entry.tapeNo} has no audio to download`)
+      return found
     }
   }
 }

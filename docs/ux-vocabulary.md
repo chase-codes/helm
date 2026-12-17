@@ -130,6 +130,8 @@ Enter in the title, is its key. Items it makes list as `Made in Helm · N slides
 
 - No Bible installed: "Install a Bible in Settings → Bibles" (`INSTALL_HINT`,
   `src/shared/scripture/labels.ts`), everywhere it is needed.
+- Settings → Message: `Install the tapes` downloads the sermon transcripts; a stopped
+  install shows why with `Retry`, the same shape as a Bible install.
 - Empty lists name the control that fills them in bold (grammar rule 7).
 
 ## Allowed per-page differences
