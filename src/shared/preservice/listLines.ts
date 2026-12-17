@@ -31,12 +31,13 @@ export function parseListLines(lines: string[]): ListLine[] {
       if (raw.trim() === '') gapPending = out.length > 0;
       continue;
     }
+    const section = text.replace(/:+$/, '').trim();
+    // A colon with nothing in front of it names no section.
+    if (section === '') continue;
     if (gapPending) out.push({ kind: 'gap', text: '' });
     gapPending = false;
     if (indented) out.push({ kind: 'sub', text });
-    else if (text.endsWith(':') && text.replace(/:+$/, '').trim() !== '') {
-      out.push({ kind: 'section', text: text.replace(/:+$/, '').trim() });
-    } else if (/^:+$/.test(text)) continue;
+    else if (text.endsWith(':')) out.push({ kind: 'section', text: section });
     else out.push({ kind: 'item', text });
   }
   return out;
