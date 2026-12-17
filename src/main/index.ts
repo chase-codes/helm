@@ -38,6 +38,7 @@ import {
 } from './displays'
 import { registerMediaProtocol, libraryRoot } from './library'
 import { presentation } from './stateStore'
+import { DEFAULT_FADE_MS, FADE_SETTING } from '../shared/presentation/fade'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -157,6 +158,7 @@ app.whenReady().then(() => {
   const biblesRepo = createBiblesRepo(db)
   const scheduleRepo = createScheduleRepo(db)
   const settingsRepo = createSettingsRepo(db)
+  presentation.setFade(settingsRepo.get<unknown>(FADE_SETTING, DEFAULT_FADE_MS))
   const installer = createBibleInstaller(biblesRepo, broadcastAll(CH.biblesProgress))
 
   const messagesRepo = createMessagesRepo(db)

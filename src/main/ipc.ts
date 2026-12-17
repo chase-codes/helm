@@ -21,6 +21,7 @@ import type { SongSources } from './songSources';
 import type { Updater } from './updater';
 import { parseMessageText } from '../shared/message/parseImport';
 import { presentation } from './stateStore';
+import { FADE_SETTING } from '../shared/presentation/fade';
 import { video } from './videoState';
 import {
   displayStatus,
@@ -151,7 +152,11 @@ export function registerIpc(deps: IpcDeps): void {
   handleApi<HelmApi['settings']['get']>(CH.settingsGet, (key, fallback) =>
     settingsRepo.get(key, fallback),
   );
-  onApi<HelmApi['settings']['set']>(CH.settingsSet, (key, value) => settingsRepo.set(key, value));
+  onApi<HelmApi['settings']['set']>(CH.settingsSet, (key, value) => {
+    settingsRepo.set(key, value);
+    // The one setting the screens themselves read: push it to them as it is saved.
+    if (key === FADE_SETTING) presentation.setFade(value);
+  });
   handleApi<HelmApi['screenLook']['get']>(CH.screenLookGet, () => screenLook.get());
   onApi<HelmApi['screenLook']['set']>(CH.screenLookSet, (look) => { screenLook.set(look); });
   handleApi<HelmApi['screenLook']['importPicture']>(CH.screenLookImportPicture, () => screenLook.importPicture());

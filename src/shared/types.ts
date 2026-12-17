@@ -288,7 +288,11 @@ export interface VideoStateWire {
 export type OutputVariant = 'audience' | 'main' | 'stage' | 'leader' | 'livestream';
 export type OutputRole = 'audience' | 'stage' | 'livestream' | 'off';  // declared here; roles.ts imports it
 export type OutputViewMode = 'slides' | 'leader' | 'mirror';
-export interface OutputPayload { slide: Slide; variant: OutputVariant; view: OutputViewMode; leaderSplit?: number }
+export interface OutputPayload {
+  slide: Slide; variant: OutputVariant; view: OutputViewMode; leaderSplit?: number;
+  /** Fade between slides, in ms (Settings → Displays). 0 or absent is a hard cut. */
+  fadeMs?: number;
+}
 export interface DisplayInfo {
   id: number;
   fingerprint: string;

@@ -46,6 +46,10 @@ beforeEach(() => {
     app: {
       version: vi.fn().mockResolvedValue('0.3.0')
     },
+    settings: {
+      get: vi.fn((_key: string, fallback: unknown) => Promise.resolve(fallback)),
+      set: vi.fn()
+    },
     songImport
   }
 })
