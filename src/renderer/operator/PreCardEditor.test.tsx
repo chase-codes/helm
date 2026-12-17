@@ -412,6 +412,27 @@ describe('PreCardEditor list cards', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('Tab makes a sub-item, a colon names a section, and both are saved and previewed', async () => {
+    const { saveCard } = installHelm()
+    renderEditor()
+    await opened()
+    fireEvent.click(screen.getByText('List of items'))
+    fireEvent.change(items(), { target: { value: 'This week:\nDinner\nBring a dish' } })
+    items().setSelectionRange(items().value.length, items().value.length)
+    fireEvent.keyDown(items(), { key: 'Tab' })
+    expect(items().value).toBe('This week:\nDinner\n\tBring a dish')
+    const preview = screen.getByTestId('pre-card-preview')
+    expect(preview.querySelector('[data-list-section]')?.textContent).toBe('This week')
+    expect(preview.querySelector('[data-list-sub]')?.textContent).toBe('Bring a dish')
+    fireEvent.click(document.querySelector('[data-list-sub-btn]') as HTMLElement)
+    expect(items().value).toBe('This week:\nDinner\nBring a dish')
+    fireEvent.keyDown(items(), { key: 'Tab' })
+    fireEvent.click(saveButton())
+    expect(saveCard).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'list', points: ['This week:', 'Dinner', '\tBring a dish'] })
+    )
+  })
+
   it('ghosts Add to loop on an empty list, and warns when a list gets long', async () => {
     installHelm()
     renderEditor()

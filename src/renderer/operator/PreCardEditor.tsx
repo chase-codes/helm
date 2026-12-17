@@ -1,8 +1,18 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { ModalShell } from './ModalShell';
 import type { MediaItem, PreCard, PreCardType } from '../../shared/types';
-import { cleanListPoints } from '../../shared/preservice/listPoints';
+import {
+  applyListEdit,
+  enterInLines,
+  indentLines,
+  outdentLines,
+  parseListLines,
+  serializeListLines,
+  toggleSectionLine,
+  toggleSubLines,
+  type ListEdit
+} from '../../shared/preservice/listLines';
 import { preSlideFor } from '../../shared/preservice/cards';
 import { IS_MAC } from '../../shared/hotkeys/match';
 import { mediaSrc } from '../../shared/media/slides';
@@ -157,7 +167,51 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [peType, hidden]);
 
-  const points = cleanListPoints(peLines.split('\n'));
+  const list = parseListLines(peLines.split('\n'));
+  const points = serializeListLines(list);
+  // What the long-list warning and the count go by: lines of words, not gaps.
+  const lineCount = list.filter((l) => l.kind !== 'gap').length;
+  const shaped = list.some((l) => l.kind !== 'item');
+
+  // Shaping the list (Tab, the Section and Sub-item buttons) rewrites whole lines of the
+  // items field. Done as an insertText so the field's own undo (Mod+Z) steps back through
+  // it like typing; where that is not available the text is set and the caret restored.
+  const pendingSel = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const sel = pendingSel.current;
+    if (!sel || !itemsRef.current) return;
+    pendingSel.current = null;
+    itemsRef.current.setSelectionRange(sel[0], sel[1]);
+  });
+  const applyEdit = (edit: ListEdit | null): boolean => {
+    const el = itemsRef.current;
+    if (!edit || !el) return false;
+    el.focus();
+    el.setSelectionRange(edit.from, edit.to);
+    const native =
+      typeof document.execCommand === 'function' &&
+      (edit.insert === '' ? document.execCommand('delete') : document.execCommand('insertText', false, edit.insert));
+    if (native) el.setSelectionRange(edit.selStart, edit.selEnd);
+    else {
+      pendingSel.current = [edit.selStart, edit.selEnd];
+      setPeLines(applyListEdit(el.value, edit));
+    }
+    setEdited(true);
+    return true;
+  };
+  const onItemsKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>): void => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const el = e.currentTarget;
+    const [a, b] = [el.selectionStart, el.selectionEnd];
+    if (e.key === 'Tab') {
+      // Tab makes a sub-item. Shift+Tab on a line that is not one keeps its usual job of
+      // stepping back to the heading, so the keyboard is never trapped in the field.
+      if (applyEdit(e.shiftKey ? outdentLines(el.value, a, b) : indentLines(el.value, a, b)) || !e.shiftKey) e.preventDefault();
+    } else if (e.key === 'Enter' && !e.shiftKey) {
+      if (applyEdit(enterInLines(el.value, a, b))) e.preventDefault();
+    }
+  };
+  const caret = (): [number, number] => [itemsRef.current?.selectionStart ?? peLines.length, itemsRef.current?.selectionEnd ?? peLines.length];
   const headline = peHeadline.trim() || 'Welcome';
   const autoTitle =
     peType === 'verse'
@@ -175,7 +229,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
   const blocked =
     peType === 'verse' && verse.text.trim() === ''
       ? 'Pick a verse first'
-      : peType === 'list' && points.length === 0
+      : peType === 'list' && lineCount === 0
         ? 'Add at least one item first'
         : peType === 'image' && peSrc === ''
           ? 'Pick a picture first'
@@ -213,7 +267,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
         version: verse.version
       });
     } else if (peType === 'list') {
-      // cleanListPoints, not a bare trim: the slide renderer draws its own bullet, so a
+      // The cleaned lines, not a bare trim: the slide renderer draws its own bullet, so a
       // typed "- " marker would render doubled (#50).
       window.helm.preservice.saveCard({ id: card?.id, type: 'list', enabled, title, points });
     } else {
@@ -548,10 +602,32 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
                     ))}
                   </div>
                 )}
-                <div style={{ ...fieldLabelStyle, marginTop: '14px' }}>ITEMS</div>
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', marginTop: '14px', marginBottom: '6px', flexShrink: 0 }}>
+                  <div style={{ ...fieldLabelStyle, marginBottom: 0, flex: 1 }}>ITEMS</div>
+                  {/* mousedown is swallowed so the caret stays on the line being shaped. */}
+                  <button
+                    style={suggestStyle}
+                    data-list-section-btn
+                    title="Make this line a section, like “This week”. Or end a line with a colon."
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyEdit(toggleSectionLine(peLines, caret()[0]))}
+                  >
+                    Section
+                  </button>
+                  <button
+                    style={suggestStyle}
+                    data-list-sub-btn
+                    title="Tuck this line under the one above (Tab). Click again, or Shift+Tab, to bring it back."
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => applyEdit(toggleSubLines(peLines, ...caret()))}
+                  >
+                    Sub-item
+                  </button>
+                </div>
                 <textarea
                   ref={itemsRef}
-                  style={areaStyle}
+                  style={{ ...areaStyle, tabSize: 4 }}
+                  onKeyDown={onItemsKey}
                   value={peLines}
                   onChange={(e) => {
                     setPeLines(e.target.value);
@@ -560,9 +636,11 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
                   placeholder={'The Hollis family\nSis. Ruth, recovering from surgery'}
                 />
                 <div style={noteStyle} data-list-note>
-                  {points.length > LIST_COMFORTABLE
-                    ? `${points.length} items: the words shrink to fit. Split the list across two cards to keep it readable from the back.`
-                    : `One item per line. ${points.length} ${points.length === 1 ? 'item' : 'items'} so far.`}
+                  {lineCount > LIST_COMFORTABLE
+                    ? `${lineCount} ${shaped ? 'lines' : 'items'}: the words shrink to fit. Split the list across two cards to keep it readable from the back.`
+                    : shaped
+                      ? `${lineCount} ${lineCount === 1 ? 'line' : 'lines'} so far. End a line with a colon to name a section. Tab makes a sub-item, Shift+Tab brings it back. A blank line leaves a gap.`
+                      : `One item per line. ${lineCount} ${lineCount === 1 ? 'item' : 'items'} so far. End a line with a colon to name a section. Tab makes a sub-item. A blank line leaves a gap.`}
                 </div>
               </div>
               <div style={columnStyle}>{preview}</div>

@@ -48,6 +48,11 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   what is cued or on screen. The rail hint says "Drag a card to move it."
 - **Add an item** puts one more line on a pre-service list card from the rail (the `+`
   chip on the card, or right-click).
+- **Section** and **Sub-item** (pre-service list cards): a section is a named group of
+  items on one card ("This week"); a sub-item is a line tucked under the item above it.
+  Both are typed, never set in a menu: a short line ending in a colon is a section, and
+  Tab makes a sub-item (Shift+Tab brings it back). The two buttons over the items field
+  carry the same words. A blank line leaves a gap.
 - **Part** and **Whole paragraph** (Message): a part is some of a paragraph's sentences,
   picked in the hero (click a sentence, Shift-click to build a range). It goes on screen as
   written, with nothing added. The add chip says so in brackets, `+ Add ¶76 (part)`; its

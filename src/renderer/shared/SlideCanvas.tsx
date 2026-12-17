@@ -186,6 +186,42 @@ const pointStyle: CSSProperties = {
   textAlign: 'left',
   textShadow: '0 2px 22px rgba(0,0,0,.55)'
 };
+// A list card's shape (sections, sub-items, gaps). Everything is in em of the fitted item
+// size, so a shaped list shrinks and grows as one block, the same as a plain one.
+const listSectionStyle: CSSProperties = {
+  fontFamily: MONO,
+  fontWeight: 600,
+  fontSize: '0.5em',
+  lineHeight: 1.3,
+  letterSpacing: '0.18em',
+  textTransform: 'uppercase',
+  textAlign: 'left',
+  textShadow: '0 2px 22px rgba(0,0,0,.55)'
+};
+const listSubStyle: CSSProperties = {
+  display: 'flex',
+  alignItems: 'flex-start',
+  gap: '0.6em',
+  // Hangs under the item's words, past its dot.
+  marginLeft: '1.05em',
+  marginTop: '-0.12em',
+  fontWeight: 500,
+  fontSize: '0.74em',
+  lineHeight: 1.25,
+  color: 'rgba(242,239,232,.74)',
+  textAlign: 'left',
+  textShadow: '0 2px 22px rgba(0,0,0,.55)'
+};
+const listSubDashStyle: CSSProperties = {
+  width: '0.5em',
+  height: '0.07em',
+  minHeight: '1px',
+  background: 'rgba(242,239,232,.45)',
+  display: 'inline-block',
+  flexShrink: 0,
+  marginTop: '0.6em'
+};
+const listGapStyle: CSSProperties = { height: '0.35em', flexShrink: 0 };
 const clockStyle: CSSProperties = {
   position: 'absolute',
   top: '4cqmin',
@@ -606,6 +642,7 @@ export function SlideCanvas({
     lines.join('\n'),
     columns.map((c) => c.text).join('\n'),
     [s.title ?? '', s.subtitle ?? '', ...points].join('\n'),
+    (s.list ?? []).map((l) => l.kind[0]).join(''),
     isQuote ? `${s.text ?? ''}\n${s.source ?? ''}` : '',
     variant,
     // A different face has different metrics: fit again when the look's fonts change.
@@ -668,12 +705,29 @@ export function SlideCanvas({
           {!!s.subtitle && <div style={subtitleStyle}>{s.subtitle}</div>}
           {hasPoints && (
             <div style={pointsWrap}>
-              {points.map((p, i) => (
-                <div key={i} style={L ? L.point : pointStyle}>
-                  <span style={pointDotStyle} />
-                  {p}
-                </div>
-              ))}
+              {(s.list ?? points.map((text) => ({ kind: 'item' as const, text }))).map((l, i) =>
+                l.kind === 'gap' ? (
+                  <div key={i} data-list-gap style={listGapStyle} />
+                ) : l.kind === 'section' ? (
+                  <div key={i} data-list-section style={{ ...listSectionStyle, color: accent, marginTop: i === 0 ? 0 : '0.5em' }}>
+                    {l.text}
+                  </div>
+                ) : l.kind === 'sub' ? (
+                  <div
+                    key={i}
+                    data-list-sub
+                    style={L?.ink ? { ...listSubStyle, color: `color-mix(in srgb, ${L.ink} 74%, transparent)` } : listSubStyle}
+                  >
+                    <span style={listSubDashStyle} />
+                    {l.text}
+                  </div>
+                ) : (
+                  <div key={i} style={L ? L.point : pointStyle}>
+                    <span style={pointDotStyle} />
+                    {l.text}
+                  </div>
+                )
+              )}
             </div>
           )}
         </div>
