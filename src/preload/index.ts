@@ -66,6 +66,12 @@ const api: HelmApi = {
     get: (key, fallback) => ipcRenderer.invoke(CH.settingsGet, key, fallback),
     set: (key, value) => ipcRenderer.send(CH.settingsSet, key, value),
   },
+  screenLook: {
+    get: () => ipcRenderer.invoke(CH.screenLookGet),
+    set: (look) => ipcRenderer.send(CH.screenLookSet, look),
+    importPicture: () => ipcRenderer.invoke(CH.screenLookImportPicture),
+    onChange: sub(CH.screenLookChanged),
+  },
   message: {
     search: (q, scope) => ipcRenderer.invoke(CH.messageSearch, q, scope),
     list: () => ipcRenderer.invoke(CH.messageList),

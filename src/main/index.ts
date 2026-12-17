@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, Menu, protocol, session, desktopCapturer } from 'electron'
+import { app, shell, BrowserWindow, Menu, protocol, session, desktopCapturer, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { autoUpdater } from 'electron-updater'
@@ -11,6 +11,7 @@ import { createSongUsageRecorder } from './songUsage'
 import { createBiblesRepo } from './biblesRepo'
 import { createScheduleRepo } from './scheduleRepo'
 import { createSettingsRepo } from './settingsRepo'
+import { createScreenLookStore, LOOK_PICTURE_EXTENSIONS } from './screenLook'
 import { createBibleInstaller } from './bibleInstaller'
 import { createMessagesRepo } from './messagesRepo'
 import { createMessagesScheduleRepo } from './messagesScheduleRepo'
@@ -199,6 +200,17 @@ app.whenReady().then(() => {
     }
   )
   const songSources = createSongSources()
+  const screenLook = createScreenLookStore(settingsRepo, libRoot, {
+    onChange: broadcastAll(CH.screenLookChanged),
+    pickPicture: async () => {
+      const opts: Electron.OpenDialogOptions = {
+        properties: ['openFile'],
+        filters: [{ name: 'Pictures', extensions: LOOK_PICTURE_EXTENSIONS }]
+      }
+      const r = operatorWindow ? await dialog.showOpenDialog(operatorWindow, opts) : await dialog.showOpenDialog(opts)
+      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+    }
+  })
   const keySheetFiles = createKeySheetFiles(repo, { getParentWindow: () => operatorWindow })
 
   // electron-updater throws on unpacked builds — dev gets the no-op null driver.
@@ -215,6 +227,7 @@ app.whenReady().then(() => {
     biblesRepo,
     scheduleRepo,
     settingsRepo,
+    screenLook,
     installer,
     messagesRepo,
     messagesScheduleRepo,
