@@ -56,7 +56,14 @@ describe('parseListLines', () => {
 });
 
 describe('preSlideFor with a shaped list', () => {
-  const card = (points: string[]): PreCard => ({ id: 'x', type: 'list', title: 'Announcements', enabled: true, points });
+  const card = (points: string[]): PreCard => ({ id: 'x', type: 'list', title: 'Announcements', enabled: true, points, shaped: true });
+
+  it('a list saved before sections keeps every line an item', () => {
+    const old: PreCard = { id: 'x', type: 'list', title: 'Announcements', enabled: true, points: ['Bring a dish to share:', '# of helpers: 5'] };
+    const slide = preSlideFor(old);
+    expect(slide.points).toEqual(['Bring a dish to share:', '# of helpers: 5']);
+    expect(slide.list).toBeUndefined();
+  });
 
   it('carries the shape only when there is one', () => {
     expect(preSlideFor(card(['a', 'b'])).list).toBeUndefined();
@@ -99,6 +106,26 @@ describe('editing the typed lines', () => {
     const on = run(v, toggleSectionLine(v, 3));
     expect(on).toBe('This week:\nDinner');
     expect(run(on, toggleSectionLine(on, 3))).toBe(v);
+  });
+
+  it('the Section button marks a long line "# Name", and takes "# " off again', () => {
+    const v = 'Sunday School for all ages, 9:15 in the hall';
+    const on = run(v, toggleSectionLine(v, 5));
+    expect(on).toBe(`# ${v}`);
+    expect(parseListLines([on])[0].kind).toBe('section');
+    expect(run(on, toggleSectionLine(on, 5))).toBe(v);
+    expect(run('# This week', toggleSectionLine('# This week', 4))).toBe('This week');
+  });
+
+  it('Tab keeps the caret in the same place in the words', () => {
+    const v = 'a\nService';
+    const edit = indentLines(v, 5, 5); // the caret in Ser|vice
+    expect(run(v, edit)).toBe('a\n\tService');
+    expect(edit?.selStart).toBe(6);
+    const sec = 'a\nTimes:';
+    const atEnd = indentLines(sec, sec.length, sec.length);
+    expect(run(sec, atEnd)).toBe('a\n\tTimes');
+    expect(atEnd?.selStart).toBe('a\n\tTimes'.length);
   });
 
   it('the Section button on an empty line starts a section with the caret before the colon', () => {

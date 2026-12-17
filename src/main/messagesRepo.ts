@@ -12,6 +12,14 @@ export const UNSCOPED_SCAN_MAX = 5000;
 /** Candidates taken from each FTS tier. The tiers are narrow (a phrase, then every word),
  * so a short list holds the best paragraphs; scoring more only costs keystroke time. */
 export const QUOTE_CANDIDATES = 200;
+/** A gate with fewer hits than this is ordered by bm25: on the full 1,206-tape library that
+ *  costs a few milliseconds. Past it bm25 grows to ~140ms ("the"), so the candidates are
+ *  taken spread evenly across the library instead of the first ones in install order
+ *  (which were all from the late 1940s). */
+export const RANK_MAX_HITS = 4000;
+const SPREAD_BUCKETS = 20;
+const SPREAD_PER_BUCKET = 3;
+const SPREAD_MIN_TOKEN = 4;
 /** No quote search until one typed word is this long: "t" and "th" match most of a sermon
  * library, cost the most to rank, and return nothing an operator can use. */
 export const QUOTE_MIN_TOKEN = 3;
@@ -97,9 +105,7 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
   const allParagraphsScoped = db.prepare(allParagraphsSql(true));
   const allParagraphsUnscoped = db.prepare(allParagraphsSql(false));
   // The unscoped candidate gates, narrowest first (see `search`). `ranked` orders by bm25,
-  // negated so higher = better; the unranked form takes the first hits in index order,
-  // for gates whose match set is either tiny (a phrase) or too broad for bm25 to order
-  // within a keystroke (a single common word).
+  // negated so higher = better.
   const ftsSql = (ranked: boolean): string => `
     SELECT p.message_id AS msgId, p.ord AS ord, p.label AS label, p.text AS text,
            m.tape_no AS tapeNo, m.title AS title${ranked ? ', -bm25(paragraph_fts) AS rel' : ', 0 AS rel'}
@@ -109,7 +115,22 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     ${ranked ? 'ORDER BY rel DESC' : ''} LIMIT ${QUOTE_CANDIDATES}
   `;
   const ftsRanked = db.prepare(ftsSql(true));
-  const ftsUnranked = db.prepare(ftsSql(false));
+  const ftsFirst = db.prepare(ftsSql(false));
+  // How many hits a gate has, counting no further than RANK_MAX_HITS (cheap: it stops early).
+  const ftsCappedCount = db.prepare(`
+    SELECT count(*) AS n FROM (SELECT 1 FROM paragraph_fts WHERE paragraph_fts MATCH ? LIMIT ${RANK_MAX_HITS})
+  `);
+  const rowidRange = db.prepare('SELECT min(rowid) AS lo, max(rowid) AS hi FROM paragraphs');
+  // One slice of a spread: the first hits at or after a rowid, so a broad gate samples every
+  // part of the library. FTS5 seeks straight to the rowid, so each slice is sub-millisecond.
+  const ftsFrom = db.prepare(`
+    SELECT p.message_id AS msgId, p.ord AS ord, p.label AS label, p.text AS text,
+           m.tape_no AS tapeNo, m.title AS title, 0 AS rel
+    FROM paragraph_fts JOIN paragraphs p ON p.rowid = paragraph_fts.rowid
+    JOIN messages m ON m.id = p.message_id
+    WHERE paragraph_fts MATCH ? AND paragraph_fts.rowid >= ?
+    ORDER BY paragraph_fts.rowid LIMIT ?
+  `);
 
   const listMeta = (): MessageMeta[] => (selectAllMessages.all() as MessageRow[]).map(toMeta);
 
@@ -188,10 +209,10 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     // The whole library: scoring it per keystroke would stall the main process, which also
     // runs Go live, so the index narrows it first. Gates run narrowest first and stop as
     // soon as the list is full:
-    //   1. the words as a phrase: what a remembered quote usually is, and near-instant;
-    //   2. every word present, when the phrase did not already fill the list: ranked by
-    //      bm25, except a single word, whose match set can be half the library and is
-    //      taken unranked;
+    //   1. the words as a phrase: what a remembered quote usually is;
+    //   2. every word present, when the phrase did not already fill the list, ranked by
+    //      bm25. A phrase or single word too common to rank in a keystroke (`gate`) is
+    //      sampled evenly across the library instead;
     //   3. close matches, when nothing matched outright: one word of a 3+ word query wrong,
     //      gated on pairs of its longest words.
     // There is deliberately no any-word (OR) gate: bm25 over "the OR lord OR ..." walks
@@ -208,8 +229,26 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
         return []; // a MATCH string FTS5 rejects is no hits, never a failed search
       }
     };
-    if (tokens.length > 1) take(run(ftsUnranked, phrasePrefixMatch(tokens)));
-    if (seen.size < QUOTE_ROWS) take(run(tokens.length > 1 ? ftsRanked : ftsUnranked, andMatch(tokens)));
+    // Ranked when the gate is narrow enough to rank in a keystroke, else spread across the
+    // library, so a common word or phrase never means "the earliest tapes only".
+    // A short word typed as a prefix ("the*", "god*") expands to hundreds of index terms,
+    // which makes every slice of a spread slow (~1s for "the"): those keep the first hits.
+    const spreadable = tokens.every((t) => t.length >= SPREAD_MIN_TOKEN);
+    const gate = (match: string): Hit[] => {
+      try {
+        if ((ftsCappedCount.get(match) as { n: number }).n < RANK_MAX_HITS) return ftsRanked.all(match) as Hit[];
+        if (!spreadable) return ftsFirst.all(match) as Hit[];
+        const { lo, hi } = rowidRange.get() as { lo: number; hi: number };
+        const per = SPREAD_PER_BUCKET;
+        const out: Hit[] = [];
+        for (let b = 0; b < SPREAD_BUCKETS; b++) out.push(...(ftsFrom.all(match, lo + Math.floor(((hi - lo + 1) * b) / SPREAD_BUCKETS), per) as Hit[]));
+        return out;
+      } catch {
+        return []; // a MATCH string FTS5 rejects is no hits, never a failed search
+      }
+    };
+    if (tokens.length > 1) take(gate(phrasePrefixMatch(tokens)));
+    if (seen.size < QUOTE_ROWS) take(tokens.length > 1 ? run(ftsRanked, andMatch(tokens)) : gate(andMatch(tokens)));
     const rank = (opts?: { allowMiss: number }): QuoteRow[] => {
       const rows = [...seen.values()];
       const rel = new Map(rows.map((h) => [`${h.msgId}:${h.ord}`, h.rel]));

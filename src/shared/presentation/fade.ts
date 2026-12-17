@@ -23,9 +23,11 @@ export function normalizeFadeMs(v: unknown): number {
 }
 
 /** The stage screen is read by the people leading: it follows at once, never through a
- *  half-faded slide. Everything the room or the stream sees fades. */
+ *  half-faded slide. The livestream draws its lower thirds over a see-through background,
+ *  so a slide fading in there would show the last one through it: it cuts too. What the
+ *  room sees fades. */
 export function variantFades(variant: OutputVariant): boolean {
-  return variant !== 'stage' && variant !== 'leader';
+  return variant !== 'stage' && variant !== 'leader' && variant !== 'livestream';
 }
 
 /** Whether two slides are the same thing on screen, so the second updates the first in

@@ -269,7 +269,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
     } else if (peType === 'list') {
       // The cleaned lines, not a bare trim: the slide renderer draws its own bullet, so a
       // typed "- " marker would render doubled (#50).
-      window.helm.preservice.saveCard({ id: card?.id, type: 'list', enabled, title, points });
+      window.helm.preservice.saveCard({ id: card?.id, type: 'list', enabled, title, points, shaped: true });
     } else {
       window.helm.preservice.saveCard({
         id: card?.id,
@@ -322,7 +322,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
         : peType === 'verse'
       ? { id: card?.id ?? '', type: 'verse', enabled: true, title: peTitle, ref: verse.ref.trim(), text: verse.text.trim(), version: verse.version }
       : peType === 'list'
-        ? { id: card?.id ?? '', type: 'list', enabled: true, title: peTitle.trim() || 'List', points: peLines.split('\n') }
+        ? { id: card?.id ?? '', type: 'list', enabled: true, title: peTitle.trim() || 'List', points: peLines.split('\n'), shaped: true }
         : { id: card?.id ?? '', type: 'message', enabled: true, title: peTitle, headline, subtitle: peSubtitle.trim() };
 
   // Mod+Enter saves. Plain Enter cannot: it is a new line in the items and the verse

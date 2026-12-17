@@ -67,7 +67,7 @@ function snippetFor(card: PreCard): string {
     case 'verse':
       return card.text || '';
     case 'list':
-      return listTexts(parseListLines(card.points || [])).join('  ·  ');
+      return listTexts(parseListLines(card.points || [], { sections: card.shaped === true })).join('  ·  ');
     case 'image':
       return 'Picture';
     default:

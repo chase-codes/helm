@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { openTestDb } from './testDb'
 import { createMessageInstaller } from './messageInstaller'
 import { createMessagesRepo, type MessagesRepo, type SermonIndexEntry } from './messagesRepo'
-import type { MessageSource, SermonPayload } from './messageSource'
+import { TapeUnreadableError, type MessageSource, type SermonPayload } from './messageSource'
 import type { AudioDownloadProgress, MessageInstallProgress } from '../shared/types'
 
 function repo(): MessagesRepo {
@@ -194,6 +194,41 @@ test('installCorpus() stops after five tapes fail in a row and says where', asyn
     'The download stopped at tape 50-0104: offline. Retry picks up where it stopped.'
   )
   expect(r.count()).toBe(0)
+})
+
+test('installCorpus() tries the tape list again when a request blips', async () => {
+  const r = repo()
+  const broadcast = capture()
+  const source = fakeSource()
+  let calls = 0
+  source.fetchIndex = async () => {
+    if (++calls === 1) throw new Error('503')
+    return FIXTURE_INDEX
+  }
+  const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
+  installer.installCorpus()
+  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('done'))
+  expect(calls).toBe(2)
+  expect(r.count()).toBe(2)
+})
+
+test('installCorpus() does not retry an unreadable tape, nor stop the install over it', async () => {
+  const r = repo()
+  const broadcast = capture()
+  const many: SermonIndexEntry[] = Array.from({ length: 7 }, (_, i) => ({
+    id: `t${i}`, tapeNo: `50-010${i}`, title: `Tape ${i}`, date: '', durationS: 0
+  }))
+  const fetchSermon = vi.fn(async (e: SermonIndexEntry): Promise<SermonPayload> => {
+    if (e.id !== 't6') throw new TapeUnreadableError('could not be read')
+    return FIXTURE_SERMON
+  })
+  const source: MessageSource = { fetchIndex: async () => many, fetchSermon, audioUrl: async () => '' }
+  const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
+  installer.installCorpus()
+  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('error'))
+  expect(fetchSermon).toHaveBeenCalledTimes(7) // once each, all seven reached
+  expect(r.count()).toBe(1)
+  expect((broadcasts.at(-1) as MessageInstallProgress).error).toContain('and 3 more could not be downloaded')
 })
 
 test('downloadAudio() uses the audio link the install recorded, without asking the source', async () => {

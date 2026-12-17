@@ -5,11 +5,12 @@ import { SlideCanvas } from '../shared/SlideCanvas';
 import { ReadingCanvas } from '../shared/ReadingCanvas';
 import { VideoCanvas } from '../shared/VideoCanvas';
 
-function Canvas({ payload }: { payload: OutputPayload }): JSX.Element {
+function Canvas({ payload, top }: { payload: OutputPayload; top: boolean }): JSX.Element {
   return payload.slide.kind === 'reading' ? (
     <ReadingCanvas slide={payload.slide} fill />
   ) : payload.slide.kind === 'video' ? (
-    <VideoCanvas slide={payload.slide} fill />
+    // A clip being faded over is silent: the next clip's sound never plays over it.
+    <VideoCanvas slide={payload.slide} forceMuted={!top} fill />
   ) : (
     <SlideCanvas slide={payload.slide} variant={payload.variant} fill />
   );
@@ -83,7 +84,7 @@ export function SlidesView({ payload }: { payload: OutputPayload }): JSX.Element
           data-slide-layer={i === layers.length - 1 ? 'top' : 'under'}
           style={l.fadeMs > 0 ? { ...layerStyle, animation: `helm-slide-fade ${l.fadeMs}ms linear both` } : layerStyle}
         >
-          <Canvas payload={l.payload} />
+          <Canvas payload={l.payload} top={i === layers.length - 1} />
         </div>
       ))}
     </>

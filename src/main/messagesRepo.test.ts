@@ -191,6 +191,19 @@ describe('messagesRepo', () => {
       expect(res.tapes.map((t) => t.id)).toEqual(['big']);
     });
 
+    it('a word too common to rank still draws from the whole library, not the first tapes', () => {
+      // Ten tapes in install order, every paragraph holding "lord": far past RANK_MAX_HITS.
+      // The later tapes say it twice, so they win whenever they are among the candidates.
+      r.installIndex(Array.from({ length: 10 }, (_, t) => ({ id: `t${t}`, tapeNo: `5${t}-0101`, title: `Tape ${t}`, date: '', durationS: 1 })));
+      for (let t = 0; t < 10; t++) {
+        const text = t >= 5 ? 'the lord, the lord spoke' : 'the lord spoke';
+        r.installSermon(`t${t}`, Array.from({ length: 600 }, (_, i) => ({ label: String(i + 1), text: `${text} ${t} ${i}` })), []);
+      }
+      const quotes = r.search('lord', null).quotes;
+      expect(quotes.length).toBeGreaterThan(0);
+      expect(quotes.every((q) => Number(q.msgId.slice(1)) >= 5)).toBe(true);
+    });
+
     it('ranks the exact word above longer words that start with it', () => {
       big({ 10: 'the trumpets and trumpets sounded, trumpets', 20: 'with the trump of God' });
       expect(r.search('trump', null).quotes[0].label).toBe('21');

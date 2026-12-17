@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { MessagesRepo, SermonIndexEntry } from './messagesRepo'
-import { createMessageSource, type MessageSource, type SermonPayload } from './messageSource'
+import { createMessageSource, TapeUnreadableError, type MessageSource, type SermonPayload } from './messageSource'
 import type { AudioDownloadProgress, MessageInstallProgress } from '../shared/types'
 
 export interface MessageInstaller {
@@ -63,16 +63,19 @@ export function createMessageInstaller(
 
   const message = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
-  async function fetchWithRetry(entry: SermonIndexEntry): Promise<SermonPayload> {
+  // A dropped connection or a busy server is worth another try; a PDF that would not read
+  // is not (the same bytes come back), so it fails at once.
+  async function withRetry<T>(get: () => Promise<T>): Promise<T> {
     for (let attempt = 1; ; attempt++) {
       try {
-        return await source.fetchSermon(entry)
+        return await get()
       } catch (err) {
-        if (attempt >= TAPE_ATTEMPTS) throw err
+        if (err instanceof TapeUnreadableError || attempt >= TAPE_ATTEMPTS) throw err
         await pause(RETRY_PAUSE_MS * attempt)
       }
     }
   }
+  const fetchWithRetry = (entry: SermonIndexEntry): Promise<SermonPayload> => withRetry(() => source.fetchSermon(entry))
 
   // Each tape is filed whole (its row and its paragraphs in one transaction) as soon as it is
   // read, and a tape whose text is already in the library is skipped. So the install can be
@@ -84,7 +87,8 @@ export function createMessageInstaller(
     void (async () => {
       try {
         broadcast({ phase: 'downloading' })
-        const index = await source.fetchIndex()
+        // The list is many requests (one a year): one that blips must not stop the install.
+        const index = await withRetry(() => source.fetchIndex())
         const have = new Set(repo.installedTapeIds())
         const todo = index.filter((e) => !have.has(e.id))
         const total = index.length
@@ -100,8 +104,9 @@ export function createMessageInstaller(
             failuresInARow = 0
           } catch (err) {
             failed.push(entry.tapeNo)
-            failuresInARow++
-            if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+            // An unreadable tape says nothing about the connection: it is listed at the
+            // end, and never counts toward stopping the install.
+            if (!(err instanceof TapeUnreadableError) && ++failuresInARow >= MAX_FAILURES_IN_A_ROW) {
               throw new Error(`The download stopped at tape ${entry.tapeNo}: ${message(err)}. Retry picks up where it stopped.`)
             }
           }
