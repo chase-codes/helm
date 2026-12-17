@@ -220,7 +220,7 @@ function Row({
             whiteSpace: 'nowrap',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
-            color: r.isActive ? T.accent : dimTitle && !r.isLive ? T.faint : T.text
+            color: r.isActive ? T.accent : dimTitle && !r.isLive ? T.dim : T.text
           }}
           title={compact ? r.title : undefined}
         >
@@ -337,15 +337,18 @@ export function SongSearchRail({
     borderRadius: '9px',
     marginTop: '7px'
   };
+  // The Schedule / Library tabs are on the rail (schedule on, library not empty): the
+  // search-field pills go neutral then, so the rail has one amber switch.
+  const hasTabs = !!schedule && !libraryEmpty;
   const fieldTabStyle = (active: boolean): CSSProperties => ({
     flex: 1,
     height: '24px',
     borderRadius: '7px',
     fontSize: '11px',
     fontWeight: active ? 700 : 600,
-    color: active ? (schedule ? T.text : T.accentInk) : schedule ? T.dim : T.faint,
-    background: active ? (schedule ? T.panel3 : T.accent) : 'transparent',
-    boxShadow: active && schedule ? `inset 0 0 0 1px ${T.border}` : 'none',
+    color: active ? (hasTabs ? T.text : T.accentInk) : hasTabs ? T.dim : T.faint,
+    background: active ? (hasTabs ? T.panel3 : T.accent) : 'transparent',
+    boxShadow: active && hasTabs ? `inset 0 0 0 1px ${T.border}` : 'none',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center'
@@ -619,7 +622,7 @@ export function SongSearchRail({
   return (
     <div style={opRailStyle}>
       <div style={{ padding: '13px 13px 9px', flexShrink: 0 }}>
-        {schedule && !libraryEmpty ? (
+        {hasTabs ? (
           // The two lists of the page, one at a time, so a long set has the rail to itself.
           // Left out for an empty library: both tabs would show the same invitation. Dimmed
           // while a search is typed: the list is the results then, not either tab.

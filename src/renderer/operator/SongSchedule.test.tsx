@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, cleanup, act, waitFor, within, createEvent } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { JSX } from 'react';
 import { SongsMode } from './SongsMode';
 import { SONG_SCHEDULE_HINT } from './SongSearchRail';
 import { ThemeCtx } from './ThemeCtx';
@@ -47,9 +48,13 @@ interface Stub {
 /** A schedule that behaves like main's: one row per song, add appends, move splices. */
 function installStub(scheduled: string[] = [], state: PresentationState = NOTHING_LIVE, results: SongSearchResult[] = []): Stub {
   let rows: SongScheduleItem[] = scheduled.map((songId) => ({ id: `row-${songId}`, songId }));
+  const minted = new Set(scheduled);
+  let seq = 0;
   const list = vi.fn(() => Promise.resolve(rows));
   const add = vi.fn((songId: string) => {
-    if (!rows.some((r) => r.songId === songId)) rows = [...rows, { id: `row-${songId}`, songId }];
+    // Main mints a new row id on every add; the first for a song keeps the readable one.
+    if (!rows.some((r) => r.songId === songId)) rows = [...rows, { id: minted.has(songId) ? `row-${songId}-${++seq}` : `row-${songId}`, songId }];
+    minted.add(songId);
     return Promise.resolve(rows);
   });
   const removeMany = vi.fn((ids: string[]) => {
@@ -316,9 +321,8 @@ describe('song schedule: running the service from it', () => {
     press(ref, 'p');
     press(ref, 'p');
     await waitFor(() => expect(stub.cue).toHaveBeenLastCalledWith(keyForSong('s3', 0), expect.anything()));
-    await act(async () => {});
     // Off the top of the list: nothing to step to.
-    stub.cue.mockClear();
+    await settleAndClear(stub.cue, keyForSong('s3', 0), expect.anything());
     press(ref, 'p');
     await act(async () => {});
     expect(stub.cue).not.toHaveBeenCalled();
@@ -369,6 +373,51 @@ describe('song schedule: running the service from it', () => {
     renderMode();
     await waitFor(() => expect(within(scheduleRow('s1')).getByText('LIVE')).toBeTruthy());
     expect(scheduleRow('s2').getAttribute('draggable')).toBeNull();
+  });
+
+  it('N and P still step after the cued song and the rows above it are deleted', async () => {
+    const stub = installStub(['s1', 's2', 's3', 's4']);
+    const ref = renderMode();
+    await waitFor(() => expect(scheduleRows()).toHaveLength(4));
+    fireEvent.click(scheduleRow('s3'));
+    fireEvent.click(scheduleRow('s1'), { shiftKey: true });
+    press(ref, 'Delete');
+    expect(scheduleTitles()).toEqual(['Doxology']);
+    await settleAndClear(stub.cue, keyForSong('s3', 0), expect.anything());
+    press(ref, 'n');
+    await waitFor(() => expect(stub.cue).toHaveBeenCalledWith(keyForSong('s4', 0), expect.anything()));
+  });
+
+  it('P goes to the song above when the cued song and the rest of the set are deleted', async () => {
+    const stub = installStub(['s1', 's2', 's3']);
+    const ref = renderMode();
+    await waitFor(() => expect(scheduleRows()).toHaveLength(3));
+    await settleAndClear(stub.cue, keyForSong('s1', 0), expect.anything());
+    fireEvent.click(scheduleRow('s3'));
+    fireEvent.click(scheduleRow('s2'), { shiftKey: true });
+    press(ref, 'Delete');
+    expect(scheduleTitles()).toEqual(['Amazing Grace']);
+    await settleAndClear(stub.cue, keyForSong('s3', 0), expect.anything());
+    press(ref, 'p');
+    await waitFor(() => expect(stub.cue).toHaveBeenCalledWith(keyForSong('s1', 0), expect.anything()));
+  });
+
+  it('turning the schedule on after the operator has stepped leaves the cue alone', async () => {
+    const stub = installStub(['s3']);
+    const keyHandlerRef: ModeKeyHandlerRef = { current: null };
+    const ui = (on: boolean): JSX.Element => (
+      <ThemeCtx.Provider value={themeFor('classic', 'dark')}>
+        <SongsMode keyHandlerRef={keyHandlerRef} active scheduleEnabled={on} />
+      </ThemeCtx.Provider>
+    );
+    const { rerender } = render(ui(false));
+    await settleAndClear(stub.cue, keyForSong('s1', 0), expect.anything());
+    press(keyHandlerRef, 'ArrowDown');
+    await settleAndClear(stub.cue, keyForSong('s1', 1), expect.anything());
+    rerender(ui(true));
+    await waitFor(() => expect(scheduleRows()).toHaveLength(1));
+    await act(async () => {});
+    expect(stub.cue).not.toHaveBeenCalled();
   });
 
   it('the step keys do nothing while the schedule is off', async () => {
@@ -481,6 +530,35 @@ describe('song schedule: delete with undo (rule 4)', () => {
     expect(screen.queryByText('QUEUED')).toBeNull();
     press(ref, 'Enter');
     expect(stub.goLive).not.toHaveBeenCalled();
+  });
+
+  it('Undo on Added drops the queue with the row', async () => {
+    const stub = installStub(['s1'], live('s1'));
+    const ref = renderMode();
+    await waitFor(() => expect(within(scheduleRow('s1')).getByText('LIVE')).toBeTruthy());
+    openTab('library');
+    fireEvent.click(addSlot('s2'));
+    await screen.findByText('Added Blessed Assurance');
+    openTab('schedule');
+    fireEvent.click(scheduleRow('s2'));
+    expect(within(scheduleRow('s2')).getByText('QUEUED')).toBeTruthy();
+    fireEvent.click(screen.getByText('Undo'));
+    expect(screen.queryByText('QUEUED')).toBeNull();
+    press(ref, 'Enter');
+    expect(stub.goLive).not.toHaveBeenCalled();
+  });
+
+  it('the newer action owns the toast: Added shows over an older Deleted', async () => {
+    installStub(['s1', 's2']);
+    renderMode();
+    await waitFor(() => expect(scheduleRows()).toHaveLength(2));
+    fireEvent.contextMenu(scheduleRow('s1'));
+    fireEvent.click(screen.getByText('Delete'));
+    expect(screen.getByText('Deleted Amazing Grace')).toBeTruthy();
+    openTab('library');
+    fireEvent.click(addSlot('s3'));
+    expect(await screen.findByText('Added Come Thou Fount')).toBeTruthy();
+    expect(screen.queryByText('Deleted Amazing Grace')).toBeNull();
   });
 
   it('adding back a song inside its undo window is a real add at the end', async () => {

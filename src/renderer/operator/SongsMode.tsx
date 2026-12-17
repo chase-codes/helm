@@ -231,7 +231,7 @@ export function SongsMode({
         .then((r) => {
           if (!stillWanted()) return;
           setResults(r);
-          resultsForRef.current = `${field}\n${query}`;
+          resultsForRef.current = `${field}\n${query.trim()}`;
           if (field === 'title' && r.length < SECONDARY_TITLE_MAX) {
             void window.helm.songs
               .search(query, 'lyric')
@@ -314,8 +314,12 @@ export function SongsMode({
         const first = rows[0]?.songId;
         const mayCue = launchCueRef.current;
         launchCueRef.current = false;
-        if (first && mountedRef.current && mayCue) {
+        // Not once the operator has picked or stepped anything (those clear the ref), and
+        // never while a song is on screen: turning the setting on mid-service must not
+        // move the cue.
+        if (first && mountedRef.current && mayCue && output !== 'live') {
           setActiveSongId((cur) => (cur === autoCuedIdRef.current ? first : cur));
+          setSection(0);
         }
       })
       .catch(console.error);
@@ -337,7 +341,7 @@ export function SongsMode({
   // `Added <title>` with Undo, in the rail's toast slot for five seconds: the feedback for
   // an add whose row is out of sight (a search result, a long set), and the way to take a
   // wrong add straight back.
-  const justAdded = useTimedUndo<{ rowId: string; title: string }>();
+  const justAdded = useTimedUndo<{ rowId: string; songId: string; title: string }>();
   const addToSchedule = (songId: string): Promise<boolean> => {
     // The song may be a schedule row still inside its delete-undo window: main still holds
     // it, so the add would be a duplicate no-op and the commit would then delete it. Close
@@ -350,7 +354,7 @@ export function SongsMode({
         applySchedule(rows);
         const row = rows.find((r) => r.songId === songId && !had.has(r.id));
         if (!row || !mountedRef.current) return false;
-        justAdded.arm({ rowId: row.id, title: library.find((s) => s.id === songId)?.title ?? 'song' });
+        justAdded.arm({ rowId: row.id, songId, title: library.find((s) => s.id === songId)?.title ?? 'song' });
         return true;
       })
       .catch((err: unknown) => {
@@ -362,8 +366,21 @@ export function SongsMode({
     const added = justAdded.pending;
     if (!added) return;
     justAdded.cancel();
+    // Like any delete from the set: a queued song goes with its row.
+    if (armedNextId === added.songId) setArmedNextId(null);
+    rebasePlace([added.rowId]);
     setScheduleItems((rows) => rows.filter((r) => r.id !== added.rowId));
     window.helm.songSchedule.removeMany([added.rowId]).then(applySchedule).catch(console.error);
+  };
+  // When the row the set's place points at is deleted, the remembered index must count
+  // only the rows that are left above it, or N and P step into nothing.
+  const rebasePlace = (goneIds: string[]): void => {
+    setPlace((p) => {
+      if (!p || !goneIds.includes(p.rowId)) return p;
+      const at = schedule.findIndex((r) => r.id === p.rowId);
+      const above = schedule.slice(0, at < 0 ? p.index : at).filter((r) => !goneIds.includes(r.id)).length;
+      return { rowId: p.rowId, index: above };
+    });
   };
   const removeScheduled = (ids: string[]): void => {
     const gone = schedule.filter((r) => ids.includes(r.id));
@@ -373,6 +390,7 @@ export function SongsMode({
     // A queued song goes with its row: nothing the operator just deleted may be what the
     // next Enter puts on screen.
     if (armedNextId && gone.some((r) => r.songId === armedNextId)) setArmedNextId(null);
+    rebasePlace(ids);
     justAdded.cancel();
     scheduleUndo.remove(gone);
   };
@@ -500,6 +518,7 @@ export function SongsMode({
   }
 
   const selectSong = (id: string): void => {
+    launchCueRef.current = false;
     if (locked && liveParsed) {
       if (id === liveParsed.songId) {
         // Clicking the live song's row: back to base — disarm and make sure the center
@@ -783,16 +802,18 @@ export function SongsMode({
         onRowContextMenu: onScheduleRowContextMenu,
         onMove: moveScheduled,
         onClearAll: () => removeScheduled(schedule.map((r) => r.id)),
-        undo: scheduleUndo.pending
-          ? {
-              label:
-                scheduleUndo.pending.length === 1
-                  ? (library.find((s) => s.id === scheduleUndo.pending?.[0]?.songId)?.title ?? 'song')
-                  : `${scheduleUndo.pending.length} songs`,
-              onUndo: scheduleUndo.undo
-            }
-          : justAdded.pending
-            ? { label: justAdded.pending.title, message: `Added ${justAdded.pending.title}`, onUndo: undoAdd }
+        // The newer action owns the toast. A delete cancels a pending `Added`, so an
+        // `Added` still pending is always the newer of the two.
+        undo: justAdded.pending
+          ? { label: justAdded.pending.title, message: `Added ${justAdded.pending.title}`, onUndo: undoAdd }
+          : scheduleUndo.pending
+            ? {
+                label:
+                  scheduleUndo.pending.length === 1
+                    ? (library.find((s) => s.id === scheduleUndo.pending?.[0]?.songId)?.title ?? 'song')
+                    : `${scheduleUndo.pending.length} songs`,
+                onUndo: scheduleUndo.undo
+              }
             : null
       }
     : undefined;
@@ -808,7 +829,7 @@ export function SongsMode({
       // Off the set (an unplanned song): carry on from where it was left. If that row is
       // gone, the row now in its slot is the next one.
       const kept = schedule.findIndex((r) => r.id === place.rowId);
-      next = kept >= 0 ? kept + dir : dir === 1 ? place.index : place.index - 1;
+      next = kept >= 0 ? kept + dir : dir === 1 ? place.index : Math.min(place.index, schedule.length) - 1;
     } else next = dir === 1 ? 0 : schedule.length - 1;
     const target = schedule[next];
     if (!target) return;
@@ -907,6 +928,7 @@ export function SongsMode({
   };
 
   const step = (dir: number): void => {
+    launchCueRef.current = false;
     if (!activeSong) return;
     const n = activeSong.sections.length;
     setSection((s) => Math.max(0, Math.min(n - 1, s + dir)));
@@ -934,6 +956,7 @@ export function SongsMode({
     if (idx === null || !activeSong) return;
     const target = activeSong.sections[idx];
     if (!target) return;
+    launchCueRef.current = false;
     setSection(idx);
     const liveSong = liveParsed;
     const key = keyForSong(activeSong.id, idx);
@@ -963,6 +986,7 @@ export function SongsMode({
   const takeSectionLive = (song: Song, idx: number): void => {
     const target = song.sections[idx];
     if (!target) return;
+    launchCueRef.current = false;
     const key = keyForSong(song.id, idx);
     if (!(output === 'live' && liveKey === key)) pendingSwitchRef.current = song.id;
     setActiveSongId(song.id);

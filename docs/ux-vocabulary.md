@@ -98,8 +98,9 @@ turned on, setting key `songSchedule`). Off, the Songs page is the library alone
 rail has two tabs, **Schedule** and **Library**, one list at a time so a long set has the
 rail to itself (`SongSearchRail.tsx`, `schedule` prop; `SongsMode.tsx`; stored by
 `songScheduleRepo.ts`). Every launch opens on Schedule, with the set's first song cued.
-While the Schedule tab is showing, `Fill in song keys` steps aside and the search-field
-pills go neutral, so the rail has one amber switch.
+While the tabs are on the rail the search-field pills go neutral, so the rail has one
+amber switch, and on the Schedule tab `Fill in song keys` steps aside. A reorder inside a
+delete's five seconds commits that delete (its Undo goes), so both lists count the same rows.
 
 | Word | Means | Where it appears |
 |---|---|---|
