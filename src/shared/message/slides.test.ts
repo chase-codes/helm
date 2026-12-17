@@ -18,6 +18,13 @@ describe('message slides', () => {
     expect(s.source).toBe('The Rapture · Tape 65-1204 · ¶76');
     expect(s.accent).toBe('#a88bc4');
   });
+  it('narrows a quote slide to a part, under the same key and reference', () => {
+    const msg = { ...MSG, paragraphs: [{ ord: 0, label: '76', text: 'One thing. Two things. Three things.' }] };
+    const s = buildQuoteSlide(msg, 0, { from: 1, to: 1 });
+    expect(s.text).toBe('Two things.');
+    expect(s.source).toBe('The Rapture · Tape 65-1204 · ¶76');
+    expect(buildQuoteSlide(msg, 0, null).text).toBe('One thing. Two things. Three things.');
+  });
   it('builds a reading slide carrying all paragraphs + activeOrd', () => {
     const s = buildReadingSlide(MSG, 1);
     expect(s.kind).toBe('reading');

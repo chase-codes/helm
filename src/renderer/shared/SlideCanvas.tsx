@@ -45,6 +45,14 @@ export const TITLE_BAND = bandCandidates(9.2, 2.2);
 // degrade case for a very long one (no scrolling exists on the output, so the walk must
 // be able to keep shrinking).
 export const LIST_BAND = bandCandidates(6.4, 2.15);
+// Quotes fit too: a sermon paragraph runs from one line to a few hundred words, and the
+// old static clamp (5.4cqmin, capped at 52px) clipped a long one, since the output has no
+// scrolling, while its px ceiling kept a short one small on a large projector (BUG-007's
+// class). The 7.4cqmin ceiling is for a part of a quote, a sentence or two that should
+// fill the screen as a scripture verse does; a whole paragraph settles lower, and the
+// 1.4cqmin floor (a whole number of 0.25 steps below the ceiling) is the degrade case for
+// a very long one.
+export const QUOTE_BAND = bandCandidates(7.4, 1.4);
 
 // Static style layer, hoisted to module scope: SlideCanvas re-renders once per second on
 // the stage variant (the ticking clock prop) and is instanced across every preview pane,
@@ -134,7 +142,9 @@ const quoteTextStyle: CSSProperties = {
   fontFamily: "'Newsreader', Georgia, serif",
   fontStyle: 'italic',
   fontWeight: 400,
-  fontSize: 'clamp(12px,5.4cqmin,52px)',
+  // 6px floor: low enough that the operator's small previews still shrink with the fit
+  // instead of pinning every candidate to the same size and clipping.
+  fontSize: `max(6px, ${fitSizeValue('5.4cqmin')})`,
   lineHeight: 1.34,
   color: '#f2eee5',
   maxWidth: '88%'
@@ -503,7 +513,7 @@ export function SlideCanvas({
   const columns = s.columns || [];
   const points = s.points || [];
 
-  // Lyrics, scripture, and title/list slides auto-fit; every other kind passes null and
+  // Lyrics, scripture, quote and title/list slides auto-fit; every other kind passes null and
   // keeps its own clamp. List slides fit on their own band: the points are the fitted
   // base there, not the title (see LIST_BAND).
   const fitBand = isLyrics
@@ -514,13 +524,16 @@ export function SlideCanvas({
         ? hasPoints
           ? LIST_BAND
           : TITLE_BAND
-        : null;
+        : isQuote
+          ? QUOTE_BAND
+          : null;
   useFitText(rootRef, fitRef, fitBand, [
     kind,
     fitBand,
     lines.join('\n'),
     columns.map((c) => c.text).join('\n'),
     [s.title ?? '', s.subtitle ?? '', ...points].join('\n'),
+    isQuote ? `${s.text ?? ''}\n${s.source ?? ''}` : '',
     variant
   ]);
 
@@ -553,7 +566,7 @@ export function SlideCanvas({
       )}
 
       {isQuote && (
-        <div style={contentStyle}>
+        <div ref={fitRef} style={contentStyle}>
           <div style={quoteMarkStyle}>&ldquo;</div>
           <div style={quoteTextStyle}>{s.text || ''}</div>
           <div style={quoteSourceStyle}>{s.source || ''}</div>

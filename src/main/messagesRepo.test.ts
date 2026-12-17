@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { openTestDb } from './testDb';
-import { createMessagesRepo, type MessagesRepo } from './messagesRepo';
+import { createMessagesRepo, UNSCOPED_SCAN_MAX, type MessagesRepo } from './messagesRepo';
 
 function repo(): MessagesRepo {
   const db = openTestDb();
@@ -32,6 +32,23 @@ describe('messagesRepo', () => {
     const res = r.search('rapture', null);
     expect(res.tapes[0].id).toBe('rapture');
     expect(res.quotes[0].label).toBe('76');
+  });
+
+  it('an unscoped search rescues a typo in a small library, but never scans a large one', () => {
+    r.installIndex([{ id: 'T', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 }]);
+    r.installSermon('T', [{ label: '76', text: 'you must beleive, for beleive is the victory' }], []);
+    // Small library: no FTS hit for "believe", so the scan finds the misspelling.
+    expect(r.search('believe', null).quotes.map((q) => q.label)).toEqual(['76']);
+
+    // Past the scan limit the same query ranks FTS hits only: the misspelt paragraph is out
+    // of reach unscoped, an exact hit is still found, and a tape scope brings the scan back.
+    r.installIndex([{ id: 'big', tapeNo: '63-0318', title: 'The First Seal', date: '', durationS: 1 }]);
+    const filler = Array.from({ length: UNSCOPED_SCAN_MAX + 1 }, (_, i) => ({ label: String(i + 1), text: `filler paragraph number ${i}` }));
+    filler[10] = { label: '11', text: 'only believe, all things are possible' };
+    r.installSermon('big', filler, []);
+    expect(r.search('believe', null).quotes.map((q) => `${q.msgId}:${q.label}`)).toEqual(['big:11']);
+    expect(r.search('believe', 'T').quotes.map((q) => q.label)).toEqual(['76']);
+    expect(r.search('zzzzqq', null).quotes).toEqual([]);
   });
 
   it('scopes quote search to one tape', () => {
@@ -127,6 +144,49 @@ describe('messagesRepo', () => {
     expect(r.count()).toBe(0);
     r.installIndex([{ id: 'a', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 }]);
     expect(r.count()).toBe(1);
+  });
+
+  describe('a large library (index gates, no scan)', () => {
+    const big = (planted: Record<number, string>): void => {
+      r.installIndex([{ id: 'big', tapeNo: '63-0318', title: 'The First Seal', date: '', durationS: 1 }]);
+      const paras = Array.from({ length: UNSCOPED_SCAN_MAX + 1 }, (_, i) => ({
+        label: String(i + 1),
+        text: planted[i] ?? `the lord spoke of house and filler number ${i}`
+      }));
+      r.installSermon('big', paras, []);
+    };
+
+    it('finds a remembered phrase even when its words are common across the library', () => {
+      big({ 4000: 'and the lord is in the house tonight' });
+      expect(r.search('the lord is in the house', null).quotes[0].label).toBe('4001');
+    });
+
+    it('finds a half-remembered quote with one word wrong', () => {
+      big({ 77: 'as the eagle stirreth her nest and fluttereth over her young' });
+      expect(r.search('the eagle stirreth her bed', null).quotes.map((q) => q.label)).toEqual(['78']);
+    });
+
+    it('returns no quotes for the first letters, but still finds tapes', () => {
+      big({});
+      const res = r.search('th', null);
+      expect(res.quotes).toEqual([]);
+      expect(res.tapes.map((t) => t.id)).toEqual(['big']);
+    });
+
+    it('ranks the exact word above longer words that start with it', () => {
+      big({ 10: 'the trumpets and trumpets sounded, trumpets', 20: 'with the trump of God' });
+      expect(r.search('trump', null).quotes[0].label).toBe('21');
+    });
+  });
+
+  it('a typed tape number finds that tape first and not its near neighbours', () => {
+    r.installIndex([
+      { id: 'a', tapeNo: '64-1209', title: 'A', date: '', durationS: 1 },
+      { id: 'b', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 },
+      { id: 'c', tapeNo: '60-1204', title: 'B', date: '', durationS: 1 },
+    ]);
+    expect(r.search('65-1204', null).tapes.map((t) => t.id)).toEqual(['b']);
+    expect(r.search('65-12', null).tapes.map((t) => t.id)).toEqual(['b']);
   });
 });
 

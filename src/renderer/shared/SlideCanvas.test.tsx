@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, cleanup } from '@testing-library/react';
 import { afterEach, expect, test } from 'vitest';
-import { SlideCanvas, SCRIPTURE_BAND, TITLE_BAND, LIST_BAND } from './SlideCanvas';
+import { SlideCanvas, SCRIPTURE_BAND, TITLE_BAND, LIST_BAND, QUOTE_BAND } from './SlideCanvas';
 
 afterEach(cleanup);
 
@@ -171,10 +171,18 @@ test('the title fit band reaches low enough for a long list', () => {
   expect(TITLE_BAND[TITLE_BAND.length - 1]).toBe(2.2);
 });
 
-test('non-fitted slide kinds keep their own sizing', () => {
+test('quote text reads the fitted size, floored, with no px ceiling', () => {
+  // A long sermon paragraph used to clip at the static clamp; it now shrinks to fit, and a
+  // short one is no longer held to 52px on a large projector.
   render(<SlideCanvas slide={{ kind: 'quote', text: 'A quote', source: 'Someone' }} />);
   const quote = screen.getByText('A quote') as HTMLElement;
-  expect(quote.style.fontSize).not.toContain('var(--helm-fit-size');
+  expect(quote.style.fontSize).toBe('max(6px, var(--helm-fit-size, 5.4cqmin))');
+  expect(quote.style.fontSize).not.toContain('clamp');
+});
+
+test('the quote fit band starts at the design size and reaches low enough for a long paragraph', () => {
+  expect(QUOTE_BAND[0]).toBe(7.4);
+  expect(QUOTE_BAND[QUOTE_BAND.length - 1]).toBe(1.4);
 });
 
 test('lyric auto-fit does not re-measure when a re-render changes only an unrelated prop', () => {

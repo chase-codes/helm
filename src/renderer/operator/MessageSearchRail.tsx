@@ -1,4 +1,4 @@
-import type { CSSProperties, JSX, KeyboardEvent, MouseEvent as ReactMouseEvent, Ref } from 'react';
+import { useState, type CSSProperties, type JSX, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref } from 'react';
 import type { Theme } from '../../shared/theme';
 import { norm } from '../../shared/search/fuzzy';
 import { ListEmpty } from './ListEmpty';
@@ -39,8 +39,13 @@ export interface MsgQuoteRow {
   id: string;
   title: string;
   preview: string;
+  /** The preview as runs, the words the query matched marked: when given it is rendered
+   * instead of `preview`, with the hits in bold (as the Scripture results do). */
+  previewSegs?: { text: string; hit: boolean }[];
   /** Lined up behind the live quote of the same tape; Go live takes it. */
   isQueued?: boolean;
+  /** Already the cued quote: Enter on it takes it live instead of cueing it again. */
+  isCued?: boolean;
   onClick: () => void;
   /** Double-click: take this row's quote live (#58). */
   onDoubleClick: () => void;
@@ -77,7 +82,15 @@ export interface MessageSearchRailProps {
   onClearAll?: () => void;
   /** The search input, so the page's `/` key can focus it (grammar rule 9). */
   inputRef?: Ref<HTMLInputElement>;
+  /** The rows on screen answer an earlier query (the new one is still on its way): Enter
+   * and the arrows wait, so a fast Enter can never act on the last query's top row. */
+  stale?: boolean;
+  /** Identifies the query the rows were fetched for; the highlight resets when it changes. */
+  resultsFor?: string;
 }
+
+/** The one line that teaches the results' keys while they are up (docs/ux-vocabulary.md). */
+export const RESULT_KEYS_HINT = '↑ ↓ move · Enter cues · again goes live';
 
 /** Body of the Message track's left rail: scope chip + search box, TAPES/QUOTES search
  * results (or the QUOTE SCHEDULE list when the box is empty), and the tape-player slot.
@@ -99,7 +112,9 @@ export function MessageSearchRail({
   onImportMessages,
   add,
   onClearAll,
-  inputRef
+  inputRef,
+  stale = false,
+  resultsFor
 }: MessageSearchRailProps): JSX.Element {
   const schedInputStyle: CSSProperties = {
     display: 'flex',
@@ -180,6 +195,9 @@ export function MessageSearchRail({
     opacity: planned ? 0.45 : 1,
     cursor: planned ? 'default' : 'pointer'
   });
+  // The keyboard highlight wears the track-colour ring the Scripture results use; it is a
+  // cursor over the results, not a cue, so it never tints the row.
+  const hiRing = (on: boolean): string => (on ? `inset 0 0 0 1.5px ${T.message}` : `inset 0 0 0 1px ${T.hairline}`);
   const quoteRowStyle: CSSProperties = { display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '11px', cursor: 'pointer', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.hairline}`, userSelect: 'none' };
   const quoteTitleStyle: CSSProperties = { fontWeight: 600, fontSize: '12.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   const quotePreviewStyle: CSSProperties = {
@@ -194,7 +212,7 @@ export function MessageSearchRail({
   };
   const rowTitleStyle: CSSProperties = { fontWeight: 600, fontSize: '13.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   const tapeRowTitleStyle: CSSProperties = { ...rowTitleStyle, fontSize: '13px' };
-  const rowMetaStyle: CSSProperties = { fontSize: '11px', color: T.faint, marginTop: '1px' };
+  const rowMetaStyle: CSSProperties = { fontSize: '11px', color: T.faint, marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   const emptyStyle: CSSProperties = { padding: '12px 8px', color: T.faint, fontSize: '12.5px', lineHeight: 1.5 };
 
   const hasSearch = !!norm(q);
@@ -204,7 +222,52 @@ export function MessageSearchRail({
   const quotesHeader = scopeLabel ? 'QUOTES IN THIS TAPE' : 'QUOTES';
   const placeholder = scopeLabel ? 'Search within this tape…' : 'Search tapes & quotes…';
 
+  // One highlight runs down the results as they are drawn: tapes, then quotes. It resets
+  // when a new result set arrives (React's adjust-state-on-prop-change pattern, as
+  // MessageMode does for the tape), and until an arrow or the pointer moves it, it rests on
+  // the first QUOTE: the operator is after a quote, and the tape rows above it are one
+  // ArrowUp away.
+  const [hiRaw, setHiRaw] = useState<number | null>(null);
+  const hiFor = resultsFor ?? `${scopeLabel ?? ''}\n${q}`;
+  const [hiSeenFor, setHiSeenFor] = useState(hiFor);
+  if (hiFor !== hiSeenFor) {
+    setHiSeenFor(hiFor);
+    setHiRaw(null);
+  }
+  const resultCount = hasSearch ? tapeRows.length + quoteRows.length : 0;
+  const hiDefault = quoteRows.length ? tapeRows.length : 0;
+  const hi = resultCount ? Math.max(0, Math.min(resultCount - 1, hiRaw ?? hiDefault)) : -1;
+  const rowAt = (i: number): MsgTapeRow | MsgQuoteRow | undefined =>
+    i < tapeRows.length ? tapeRows[i] : quoteRows[i - tapeRows.length];
+
   const onQKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+    // Mod and Alt chords belong to the browser and the hotkey registry.
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // While results are up, the arrows move the HIGHLIGHT and Enter acts on it, exactly as
+    // in the Scripture entry: Enter is a click on the row (a tape scopes, a quote is cued or
+    // queued), Shift+Enter is its double-click (take it live). Neither can black the
+    // screen. The hands stay on the keyboard from typing to the quote being up.
+    if (hasSearch && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      e.preventDefault();
+      if (!resultCount || stale) return;
+      const next = Math.max(0, Math.min(resultCount - 1, hi + (e.key === 'ArrowDown' ? 1 : -1)));
+      setHiRaw(next);
+      // Only the arrows scroll: a hover moves the highlight too, and scrolling a row out
+      // from under the pointer would move it away from a click.
+      document.querySelector(`[data-msg-result="${next}"]`)?.scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
+    if (hasSearch && e.key === 'Enter') {
+      e.preventDefault();
+      const row = stale ? undefined : rowAt(hi);
+      if (!row) return;
+      // Enter on the quote that is already cued or queued is the second half of the
+      // gesture: it takes it. A plain click there would only re-cue, or un-queue it.
+      const armed = 'preview' in row && (row.isCued || row.isQueued);
+      if (e.shiftKey || armed) row.onDoubleClick();
+      else row.onClick();
+      return;
+    }
     if (e.key === 'Backspace' && !q && scopeLabel) onClearScope();
     else if (e.key === 'Escape' && q) {
       // One key, one action, as in the Songs and Scripture boxes: a non-empty query consumes
@@ -252,11 +315,26 @@ export function MessageSearchRail({
 
       {hasSearch ? (
         <div style={scrollWrapStyle}>
+          {resultCount > 0 && (
+            <div style={{ fontSize: '11px', color: T.faint, padding: '0 4px 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 0 }}>
+              {RESULT_KEYS_HINT}
+            </div>
+          )}
           {hasTapeMatches && (
             <>
               <div style={sectionHeaderStyle('2px 4px 2px')}>TAPES — SELECT TO SEARCH WITHIN</div>
-              {tapeRows.map((t) => (
-                <button key={t.id} style={tapeRowStyle} onClick={t.onClick} onDoubleClick={t.onDoubleClick}>
+              {tapeRows.map((t, i) => (
+                <button
+                  key={t.id}
+                  style={{ ...tapeRowStyle, boxShadow: hiRing(hi === i) }}
+                  data-msg-result={i}
+                  data-highlighted={hi === i || undefined}
+                  // Move, not enter: results that render or scroll under a resting pointer
+                  // must not take the highlight away from the keyboard.
+                  onMouseMove={() => hi !== i && setHiRaw(i)}
+                  onClick={t.onClick}
+                  onDoubleClick={t.onDoubleClick}
+                >
                   <div style={tapeIconStyle}>&#9656;</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={tapeRowTitleStyle}>{t.title}</div>
@@ -269,15 +347,38 @@ export function MessageSearchRail({
           {hasQuoteMatches && (
             <>
               <div style={sectionHeaderStyle('6px 4px 2px')}>{quotesHeader}</div>
-              {quoteRows.map((r) => (
-                <button key={r.id} style={quoteRowStyle} onClick={r.onClick} onDoubleClick={r.onDoubleClick}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div style={{ ...quoteTitleStyle, flex: 1, minWidth: 0 }}>{r.title}</div>
-                    {r.isQueued && <QueuedBadge accent={T.message} />}
-                  </div>
-                  <div style={quotePreviewStyle}>{r.preview}</div>
-                </button>
-              ))}
+              {quoteRows.map((r, qi) => {
+                const i = tapeRows.length + qi;
+                return (
+                  <button
+                    key={r.id}
+                    style={{ ...quoteRowStyle, boxShadow: hiRing(hi === i) }}
+                    data-msg-result={i}
+                    data-highlighted={hi === i || undefined}
+                    onMouseMove={() => hi !== i && setHiRaw(i)}
+                    onClick={r.onClick}
+                    onDoubleClick={r.onDoubleClick}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <div style={{ ...quoteTitleStyle, flex: 1, minWidth: 0 }}>{r.title}</div>
+                      {r.isQueued && <QueuedBadge accent={T.message} />}
+                    </div>
+                    <div style={quotePreviewStyle}>
+                      {r.previewSegs
+                        ? r.previewSegs.map((seg, k) =>
+                            seg.hit ? (
+                              <b key={k} data-hit style={{ color: T.text, fontWeight: 700 }}>
+                                {seg.text}
+                              </b>
+                            ) : (
+                              <span key={k}>{seg.text}</span>
+                            )
+                          )
+                        : r.preview}
+                    </div>
+                  </button>
+                );
+              })}
             </>
           )}
           {searchEmpty && <div style={emptyStyle}>No matches — try fewer words, or clear the tape scope.</div>}

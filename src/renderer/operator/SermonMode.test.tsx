@@ -17,6 +17,7 @@ import type {
   QuoteRow,
   QuoteScheduleItem,
   ScriptureReading,
+  Slide,
   TapeRow
 } from '../../shared/types'
 
@@ -130,9 +131,18 @@ function installHelmStub(
   const scheduleList = vi.fn(() => Promise.resolve([...db]))
   const quoteDb: QuoteScheduleItem[] = [...(opts.quoteSchedule ?? [])]
   const quoteScheduleList = vi.fn(() => Promise.resolve([...quoteDb]))
-  const quoteAdd = vi.fn((msgId: string, ord: number) => {
-    if (!quoteDb.some((q) => q.msgId === msgId && q.ord === ord)) {
-      quoteDb.push({ id: `qa-${ord}`, msgId, ord, label: String(ord + 1), tapeNo: '47-0412', title: 'Faith Is The Substance' })
+  const partKey = (part?: { from: number; to: number } | null): string => (part ? `${part.from}-${part.to}` : '')
+  const quoteAdd = vi.fn((msgId: string, ord: number, part?: { from: number; to: number } | null) => {
+    if (!quoteDb.some((q) => q.msgId === msgId && q.ord === ord && partKey(q.part) === partKey(part))) {
+      quoteDb.push({
+        id: `qa-${ord}${part ? `-${partKey(part)}` : ''}`,
+        msgId,
+        ord,
+        label: String(ord + 1),
+        tapeNo: '47-0412',
+        title: 'Faith Is The Substance',
+        ...(part ? { part, text: 'It is the evidence.' } : {})
+      })
     }
     return Promise.resolve([...quoteDb])
   })
@@ -2453,7 +2463,7 @@ describe('SermonMode — quote schedule list kit (#90/#8)', () => {
 
     // The tape loads with its first paragraph cued; the chip names it.
     fireEvent.click(await screen.findByRole('button', { name: '+ Add ¶1' }))
-    expect(quoteAdd).toHaveBeenCalledWith('m1', 0)
+    expect(quoteAdd).toHaveBeenCalledWith('m1', 0, null)
     await waitFor(() => expect(quoteRowIds()).toEqual(['qa-0']))
     // Now planned, so the chip ghosts instead of offering a duplicate.
     await waitFor(() =>
@@ -3281,5 +3291,208 @@ describe('SermonMode: a quote row in the tape on screen only queues (2026-10-12 
 
     await waitFor(() => expect(cue).toHaveBeenCalledWith('msg:m1:1', expect.anything()))
     expect(screen.queryByText('QUEUED')).toBeNull()
+  })
+})
+
+describe('SermonMode: showing part of a quote', () => {
+  const LONG_TAPE: Message = {
+    ...TAPE,
+    paragraphs: [
+      { ord: 0, label: '1', text: 'Faith is the substance. It is the evidence. Do you believe it?' },
+      { ord: 1, label: '2', text: 'Second paragraph' }
+    ]
+  }
+  const sentence = (i: number): HTMLElement => document.querySelector(`[data-sentence="${i}"]`) as HTMLElement
+  const lastCueText = (cue: ReturnType<typeof vi.fn>): string | undefined =>
+    (cue.mock.calls.at(-1)?.[1] as Slide | undefined)?.text
+  const setup = async (
+    pres: PresentationState = NOTHING_LIVE,
+    quoteSchedule: QuoteScheduleItem[] = []
+  ): Promise<ReturnType<typeof installHelmStub>> => {
+    const stub = installHelmStub(pres, [], { tape: LONG_TAPE, quoteSchedule })
+    render(<Harness />)
+    stub.resolveChapter()
+    await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
+    clickTab('Message')
+    await waitFor(() => expect(sentence(2)).toBeTruthy())
+    return stub
+  }
+
+  it('a click on a sentence cues only that sentence, under the paragraph key', async () => {
+    const { cue } = await setup()
+    await settleAndClear(cue, 'msg:m1:0', expect.anything())
+
+    fireEvent.click(sentence(1))
+
+    await waitFor(() => expect(cue).toHaveBeenCalledWith('msg:m1:0', expect.anything()))
+    expect(lastCueText(cue)).toBe('It is the evidence.')
+    expect(sentence(1).getAttribute('data-in-part')).toBe('true')
+    expect(sentence(0).getAttribute('data-in-part')).toBeNull()
+  })
+
+  it('Shift-click ranges from the last plain click, and Whole paragraph clears the part', async () => {
+    const { cue } = await setup()
+    await settleAndClear(cue, 'msg:m1:0', expect.anything())
+    const whole = screen.getByRole('button', { name: 'Whole paragraph' }) as HTMLButtonElement
+    expect(whole.disabled).toBe(true)
+
+    fireEvent.click(sentence(2))
+    fireEvent.click(sentence(1), { shiftKey: true })
+    await waitFor(() => expect(lastCueText(cue)).toBe('It is the evidence. Do you believe it?'))
+    expect(whole.disabled).toBe(false)
+
+    fireEvent.click(whole)
+    await waitFor(() => expect(lastCueText(cue)).toBe(LONG_TAPE.paragraphs[0].text))
+    expect(whole.disabled).toBe(true)
+  })
+
+  it('double-click takes just that sentence live', async () => {
+    const { take } = await setup()
+
+    fireEvent.click(sentence(0))
+    fireEvent.click(sentence(0))
+    fireEvent.doubleClick(sentence(0))
+
+    expect(take).toHaveBeenCalledTimes(1)
+    expect(take.mock.calls[0][0]).toBe('msg:m1:0')
+    expect((take.mock.calls[0][1] as Slide).text).toBe('Faith is the substance.')
+  })
+
+  it('stepping to another paragraph drops the part', async () => {
+    const { cue } = await setup()
+    fireEvent.click(sentence(1))
+    await waitFor(() => expect(lastCueText(cue)).toBe('It is the evidence.'))
+
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }))
+    await waitFor(() => expect(lastCueText(cue)).toBe('Second paragraph'))
+    fireEvent.click(screen.getByRole('button', { name: /Previous/ }))
+    await waitFor(() => expect(lastCueText(cue)).toBe(LONG_TAPE.paragraphs[0].text))
+  })
+
+  it('+ Add files the part, and the filed row cues it again', async () => {
+    const { cue, quoteAdd } = await setup()
+    fireEvent.click(sentence(1))
+
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add ¶1 (part)' }))
+    expect(quoteAdd).toHaveBeenCalledWith('m1', 0, { from: 1, to: 1 })
+    const row = await screen.findByText('¶1 (part) · Faith Is The Substance')
+
+    // Back to the whole paragraph: the chip offers it as a separate quote, and a click on
+    // the filed row brings the excerpt back.
+    fireEvent.click(screen.getByRole('button', { name: 'Whole paragraph' }))
+    await waitFor(() => expect(lastCueText(cue)).toBe(LONG_TAPE.paragraphs[0].text))
+    expect((screen.getByRole('button', { name: '+ Add ¶1' }) as HTMLButtonElement).disabled).toBe(false)
+
+    fireEvent.click(row.closest('button') as HTMLElement)
+    await waitFor(() => expect(lastCueText(cue)).toBe('It is the evidence.'))
+  })
+
+  it('a filed part of the paragraph on screen queues instead of changing the screen', async () => {
+    const live: PresentationState = {
+      output: 'live',
+      liveKey: 'msg:m1:0',
+      liveSnap: { kind: 'quote', text: LONG_TAPE.paragraphs[0].text },
+      cuedKey: 'msg:m1:0',
+      cuedSnap: null
+    }
+    const QS: QuoteScheduleItem[] = [
+      { id: 'qp', msgId: 'm1', ord: 0, label: '1', tapeNo: '47-0412', title: 'Faith Is The Substance', part: { from: 1, to: 1 }, text: 'It is the evidence.' }
+    ]
+    const { cue, take } = await setup(live, QS)
+    const row = (): HTMLElement => document.querySelector('[data-quote-row="qp"]') as HTMLElement
+    await waitFor(() => expect(row()).toBeTruthy())
+    await settleAndClear(cue, 'msg:m1:0', expect.anything())
+
+    fireEvent.click(row())
+
+    expect(within(row()).getByText('QUEUED')).toBeTruthy()
+    await act(async () => {})
+    expect(cue).not.toHaveBeenCalled()
+
+    fireEvent.doubleClick(row())
+    expect(take).toHaveBeenCalledTimes(1)
+    expect((take.mock.calls[0][1] as Slide).text).toBe('It is the evidence.')
+  })
+})
+
+describe('SermonMode: picking a part while the quote is on screen', () => {
+  const LONG: Message = {
+    ...TAPE,
+    paragraphs: [{ ord: 0, label: '1', text: 'Faith is the substance. It is the evidence. Do you believe it?' }]
+  }
+  const LIVE: PresentationState = {
+    output: 'live',
+    liveKey: 'msg:m1:0',
+    liveSnap: { kind: 'quote', text: LONG.paragraphs[0].text },
+    cuedKey: 'msg:m1:0',
+    cuedSnap: null
+  }
+  const sentence = (i: number): HTMLElement => document.querySelector(`[data-sentence="${i}"]`) as HTMLElement
+
+  it('marks the pick and leaves the screen alone until Go live', async () => {
+    const stub = installHelmStub(LIVE, [], { tape: LONG, quoteSchedule: [] })
+    render(<Harness />)
+    stub.resolveChapter()
+    await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
+    clickTab('Message')
+    await waitFor(() => expect(sentence(2)).toBeTruthy())
+    await awaitCuedLive('message')
+    await settleAndClear(stub.cue, 'msg:m1:0', expect.anything())
+
+    fireEvent.click(sentence(1))
+    fireEvent.click(sentence(2), { shiftKey: true })
+    expect(sentence(1).getAttribute('data-pending')).toBe('true')
+    expect(sentence(2).getAttribute('data-pending')).toBe('true')
+    await act(async () => {})
+    expect(stub.cue).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: /Go live/ }))
+    await waitFor(() => expect(stub.cue).toHaveBeenCalledWith('msg:m1:0', expect.anything()))
+    expect((stub.cue.mock.calls.at(-1)?.[1] as Slide).text).toBe('It is the evidence. Do you believe it?')
+    expect(sentence(1).getAttribute('data-pending')).toBeNull()
+  })
+})
+
+describe('SermonMode: quote search from the keyboard', () => {
+  const RESULTS = {
+    tapes: [{ id: 'm1', tapeNo: '47-0412', title: 'Faith Is The Substance', date: '47-0412' }],
+    quotes: [
+      { msgId: 'm1', tapeNo: '47-0412', title: 'Faith Is The Substance', ord: 1, label: '2', text: 'Second paragraph' },
+      { msgId: 'm1', tapeNo: '47-0412', title: 'Faith Is The Substance', ord: 2, label: '3', text: 'Third paragraph' }
+    ]
+  }
+
+  it('arrows move the highlight, Enter cues the quote and Shift+Enter takes it', async () => {
+    const { resolveChapter, cue, take } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE, quoteSchedule: [], search: RESULTS })
+    render(<Harness />)
+    resolveChapter()
+    await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
+    clickTab('Message')
+    const box = (await screen.findByPlaceholderText('Search tapes & quotes…')) as HTMLInputElement
+    await settleAndClear(cue, 'msg:m1:0', expect.anything())
+
+    fireEvent.change(box, { target: { value: 'paragraph' } })
+    await waitFor(() => expect(document.querySelectorAll('[data-msg-result]').length).toBe(3))
+    const highlighted = (): string | null | undefined =>
+      document.querySelector('[data-highlighted]')?.getAttribute('data-msg-result')
+    expect(highlighted()).toBe('1')
+
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(highlighted()).toBe('2')
+    // Browsing results never touches the cue or the screen.
+    await act(async () => {})
+    expect(cue).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(cue).toHaveBeenCalledWith('msg:m1:2', expect.anything()))
+    expect(take).not.toHaveBeenCalled()
+
+    // Enter again on the quote that is now cued takes it live.
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(take).toHaveBeenCalledWith('msg:m1:2', expect.anything())
+
+    fireEvent.keyDown(box, { key: 'ArrowUp' })
+    fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })
+    expect(take).toHaveBeenCalledWith('msg:m1:1', expect.anything())
   })
 })

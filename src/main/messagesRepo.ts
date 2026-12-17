@@ -1,11 +1,20 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'crypto';
 import { norm } from '../shared/search/fuzzy';
-import { rankQuotes, rankTapes, type QuoteRow, type TapeRow } from '../shared/search/messageScore';
+import { QUOTE_ROWS, rankQuotes, rankTapes, type QuoteRow, type TapeRow } from '../shared/search/messageScore';
 import { parseTapeNo } from '../shared/message/tapeNo';
 import type { Message, MessageMeta, TimingMap } from '../shared/types';
 import type { MessageImportResult } from '../shared/message/parseImport';
-import { orPrefixMatch, FTS_CANDIDATE_LIMIT } from './ftsQuery';
+import { andMatch, anyTwoOfMatch, phrasePrefixMatch } from './ftsQuery';
+
+/** Largest library an unscoped search will scan paragraph by paragraph for typo rescue. */
+export const UNSCOPED_SCAN_MAX = 5000;
+/** Candidates taken from each FTS tier. The tiers are narrow (a phrase, then every word),
+ * so a short list holds the best paragraphs; scoring more only costs keystroke time. */
+export const QUOTE_CANDIDATES = 200;
+/** No quote search until one typed word is this long: "t" and "th" match most of a sermon
+ * library, cost the most to rank, and return nothing an operator can use. */
+export const QUOTE_MIN_TOKEN = 3;
 
 export interface SermonIndexEntry { id: string; tapeNo: string; title: string; date: string; durationS: number }
 
@@ -54,6 +63,10 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
   const selectTimings = db.prepare('SELECT ord, t_start, t_end FROM paragraph_timings WHERE message_id = ? ORDER BY ord');
   const updateAudioPath = db.prepare('UPDATE messages SET audio_path = ? WHERE id = ?');
   const countMessages = db.prepare('SELECT COUNT(*) AS n FROM messages');
+  const countParagraphs = db.prepare('SELECT COUNT(*) AS n FROM paragraphs');
+  // Cached because search asks on every keystroke; every write below clears it.
+  let paragraphTotal: number | null = null;
+  const paragraphCount = (): number => (paragraphTotal ??= (countParagraphs.get() as { n: number }).n);
 
   // Search statements are prepared once here, not per keystroke (P8, as songsRepo
   // does): better-sqlite3 does not cache prepared statements, and search re-runs
@@ -67,18 +80,20 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
   `;
   const allParagraphsScoped = db.prepare(allParagraphsSql(true));
   const allParagraphsUnscoped = db.prepare(allParagraphsSql(false));
-  // bm25 gives TF-IDF relevance the JS scorer can't (#53): negated so higher =
-  // better. Paragraphs FTS didn't match simply carry no prior.
-  // LIMIT keeps a common-token query's hit list under the bound-variable cap of the
-  // IN() below — best-ranked paragraphs survive.
-  const ftsSql = (scoped: boolean): string => `
-    SELECT p.rowid AS rowid, p.message_id AS msgId, p.ord AS ord, -bm25(paragraph_fts) AS rel
+  // The unscoped candidate gates, narrowest first (see `search`). `ranked` orders by bm25,
+  // negated so higher = better; the unranked form takes the first hits in index order,
+  // for gates whose match set is either tiny (a phrase) or too broad for bm25 to order
+  // within a keystroke (a single common word).
+  const ftsSql = (ranked: boolean): string => `
+    SELECT p.message_id AS msgId, p.ord AS ord, p.label AS label, p.text AS text,
+           m.tape_no AS tapeNo, m.title AS title${ranked ? ', -bm25(paragraph_fts) AS rel' : ', 0 AS rel'}
     FROM paragraph_fts JOIN paragraphs p ON p.rowid = paragraph_fts.rowid
-    WHERE paragraph_fts MATCH ?${scoped ? ' AND p.message_id = ?' : ''}
-    ORDER BY rel DESC LIMIT ${FTS_CANDIDATE_LIMIT}
+    JOIN messages m ON m.id = p.message_id
+    WHERE paragraph_fts MATCH ?
+    ${ranked ? 'ORDER BY rel DESC' : ''} LIMIT ${QUOTE_CANDIDATES}
   `;
-  const ftsScoped = db.prepare(ftsSql(true));
-  const ftsUnscoped = db.prepare(ftsSql(false));
+  const ftsRanked = db.prepare(ftsSql(true));
+  const ftsUnranked = db.prepare(ftsSql(false));
 
   const listMeta = (): MessageMeta[] => (selectAllMessages.all() as MessageRow[]).map(toMeta);
 
@@ -105,6 +120,7 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
       }
     });
     txn();
+    paragraphTotal = null;
   };
 
   const get = (id: string): Message | null => {
@@ -132,28 +148,57 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     const tokens = norm(q).split(' ').filter(Boolean);
     if (!tokens.length) return { tapes, quotes: [] };
 
-    const match = orPrefixMatch(tokens);
-    const hits = (
-      scope ? ftsScoped.all(match, scope) : ftsUnscoped.all(match)
-    ) as { rowid: number; msgId: string; ord: number; rel: number }[];
-    const rel = new Map(hits.map((h) => [`${h.msgId}:${h.ord}`, h.rel]));
+    if (!tokens.some((t) => t.length >= QUOTE_MIN_TOKEN)) return { tapes, quotes: [] };
 
-    let candidates: QuoteRow[];
-    // Deliberately NOT the per-token typo gate songsRepo has (#13): rankQuotes requires
-    // every token to match, so a rescuable paragraph always contains the common token and
-    // is already among the FTS hits. Songs rank partial matches, which is what needs it.
-    if (hits.length >= 30) {
-      const qs = hits.map(() => '?').join(',');
-      candidates = db.prepare(`
-        SELECT p.message_id AS msgId, p.ord AS ord, p.label AS label, p.text AS text,
-               m.tape_no AS tapeNo, m.title AS title
-        FROM paragraphs p JOIN messages m ON m.id = p.message_id
-        WHERE p.rowid IN (${qs})
-      `).all(...hits.map((h) => h.rowid)) as QuoteRow[];
-    } else {
-      candidates = allParagraphCandidates(scope); // sparse scoped FTS hits → typo likely; scan scope, scorer handles fuzz
+    // Inside a tape, or in a library small enough, score every paragraph in reach: a tape
+    // is a few hundred paragraphs, the scan beats any index query, and the scorer's typo
+    // tolerance comes with it. The close-match tier fills in when nothing matches outright.
+    if (scope !== null || paragraphCount() <= UNSCOPED_SCAN_MAX) {
+      const all = allParagraphCandidates(scope);
+      const exact = rankQuotes(q, all);
+      return { tapes, quotes: exact.length ? exact : rankQuotes(q, all, undefined, { allowMiss: 1 }) };
     }
-    const quotes = rankQuotes(q, candidates, rel);
+
+    // The whole library: scoring it per keystroke would stall the main process, which also
+    // runs Go live, so the index narrows it first. Gates run narrowest first and stop as
+    // soon as the list is full:
+    //   1. the words as a phrase: what a remembered quote usually is, and near-instant;
+    //   2. every word present, when the phrase did not already fill the list: ranked by
+    //      bm25, except a single word, whose match set can be half the library and is
+    //      taken unranked;
+    //   3. close matches, when nothing matched outright: one word of a 3+ word query wrong,
+    //      gated on pairs of its longest words.
+    // There is deliberately no any-word (OR) gate: bm25 over "the OR lord OR ..." walks
+    // most of the library, which measured at over a second a keystroke on a full corpus.
+    type Hit = QuoteRow & { rel: number };
+    const seen = new Map<string, Hit>();
+    const take = (rows: Hit[]): void => {
+      for (const r of rows) if (!seen.has(`${r.msgId}:${r.ord}`)) seen.set(`${r.msgId}:${r.ord}`, r);
+    };
+    const run = (stmt: typeof ftsRanked, match: string): Hit[] => {
+      try {
+        return stmt.all(match) as Hit[];
+      } catch {
+        return []; // a MATCH string FTS5 rejects is no hits, never a failed search
+      }
+    };
+    if (tokens.length > 1) take(run(ftsUnranked, phrasePrefixMatch(tokens)));
+    if (seen.size < QUOTE_ROWS) take(run(tokens.length > 1 ? ftsRanked : ftsUnranked, andMatch(tokens)));
+    const rank = (opts?: { allowMiss: number }): QuoteRow[] => {
+      const rows = [...seen.values()];
+      const rel = new Map(rows.map((h) => [`${h.msgId}:${h.ord}`, h.rel]));
+      return rankQuotes(q, rows, rel, opts);
+    };
+    let quotes = rank();
+    if (!quotes.length && tokens.length >= 3) {
+      // Only words of 4+ letters gate it, and at least two of them: a pair like
+      // "the AND her" matches most of the library.
+      const longest = tokens.filter((t) => t.length >= 4).sort((a, b) => b.length - a.length).slice(0, 3);
+      if (longest.length >= 2) {
+        take(run(ftsRanked, anyTwoOfMatch(longest.map((t) => [t]))));
+        quotes = rank({ allowMiss: 1 });
+      }
+    }
     return { tapes, quotes };
   };
 
@@ -171,6 +216,7 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
       });
     });
     txn();
+    paragraphTotal = null;
     return listMeta();
   };
 
