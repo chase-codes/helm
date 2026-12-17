@@ -8,7 +8,7 @@ afterEach(cleanup)
 const ICON_NAMES = [
   'DisplayIcon', 'GoLiveIcon', 'ImportIcon', 'LogoIcon', 'MessageIcon',
   'PreServiceIcon', 'ScheduleIcon', 'ScreenBlackIcon', 'SearchIcon',
-  'SermonIcon', 'SettingsIcon', 'SongsIcon', 'ThemesIcon', 'SunIcon', 'MoonIcon'
+  'SermonIcon', 'SettingsIcon', 'SongsIcon', 'ThemesIcon', 'SunIcon', 'MoonIcon', 'ScreenLookIcon'
 ] as const
 
 describe('icons', () => {
