@@ -145,6 +145,49 @@ describe('messagesRepo', () => {
     r.installIndex([{ id: 'a', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 }]);
     expect(r.count()).toBe(1);
   });
+
+  describe('a large library (index gates, no scan)', () => {
+    const big = (planted: Record<number, string>): void => {
+      r.installIndex([{ id: 'big', tapeNo: '63-0318', title: 'The First Seal', date: '', durationS: 1 }]);
+      const paras = Array.from({ length: UNSCOPED_SCAN_MAX + 1 }, (_, i) => ({
+        label: String(i + 1),
+        text: planted[i] ?? `the lord spoke of house and filler number ${i}`
+      }));
+      r.installSermon('big', paras, []);
+    };
+
+    it('finds a remembered phrase even when its words are common across the library', () => {
+      big({ 4000: 'and the lord is in the house tonight' });
+      expect(r.search('the lord is in the house', null).quotes[0].label).toBe('4001');
+    });
+
+    it('finds a half-remembered quote with one word wrong', () => {
+      big({ 77: 'as the eagle stirreth her nest and fluttereth over her young' });
+      expect(r.search('the eagle stirreth her bed', null).quotes.map((q) => q.label)).toEqual(['78']);
+    });
+
+    it('returns no quotes for the first letters, but still finds tapes', () => {
+      big({});
+      const res = r.search('th', null);
+      expect(res.quotes).toEqual([]);
+      expect(res.tapes.map((t) => t.id)).toEqual(['big']);
+    });
+
+    it('ranks the exact word above longer words that start with it', () => {
+      big({ 10: 'the trumpets and trumpets sounded, trumpets', 20: 'with the trump of God' });
+      expect(r.search('trump', null).quotes[0].label).toBe('21');
+    });
+  });
+
+  it('a typed tape number finds that tape first and not its near neighbours', () => {
+    r.installIndex([
+      { id: 'a', tapeNo: '64-1209', title: 'A', date: '', durationS: 1 },
+      { id: 'b', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 },
+      { id: 'c', tapeNo: '60-1204', title: 'B', date: '', durationS: 1 },
+    ]);
+    expect(r.search('65-1204', null).tapes.map((t) => t.id)).toEqual(['b']);
+    expect(r.search('65-12', null).tapes.map((t) => t.id)).toEqual(['b']);
+  });
 });
 
 // The FTS gate must tokenize the way norm() does: "I'd" is one term "id", not "i"/"d".

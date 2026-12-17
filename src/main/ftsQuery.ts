@@ -39,3 +39,16 @@ export function anyTwoOfMatch(groups: string[][]): string {
     for (let j = i + 1; j < groups.length; j++) pairs.push(`(${andGroupsMatch([groups[i], groups[j]])})`);
   return pairs.join(' OR ');
 }
+
+/** The quote search's first gate: the typed words as one consecutive phrase, the last one
+ * a prefix because it may still be being typed. */
+export function phrasePrefixMatch(tokens: string[]): string {
+  return `"${tokens.map((t) => t.replace(/"/g, '""')).join(' ')}"*`;
+}
+
+/** Every token present (AND); only the last is a prefix, since it is the one still being
+ * typed. Exact terms keep the match set small on a large corpus, where a prefix on every
+ * word of "the lord is in the house" matches most of the library. */
+export function andMatch(tokens: string[]): string {
+  return tokens.map((t, i) => ftsTerm(t, i === tokens.length - 1)).join(' AND ');
+}
