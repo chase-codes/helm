@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SermonIndexEntry } from './messagesRepo'
-import { transcriptFromPdf } from './messagePdf'
+import { transcriptFromPdf, type Transcript } from './messagePdf'
 
 export interface SermonPayload {
   paragraphs: { label: string; text: string }[]
@@ -209,7 +209,14 @@ async function fetchYear(year: number): Promise<SermonIndexEntry[]> {
   return parseYearListing(html)
 }
 
-export function createMessageSource(): MessageSource {
+export interface MessageSourceOptions {
+  /** Reads one PDF into a transcript. The app passes a worker-thread reader (messagePdfPool)
+   *  so an install never stalls the main process; tests read in-process. */
+  readTranscript?: (data: Uint8Array) => Promise<Transcript>
+}
+
+export function createMessageSource(options: MessageSourceOptions = {}): MessageSource {
+  const readTranscript = options.readTranscript ?? transcriptFromPdf
   return {
     async fetchIndex(): Promise<SermonIndexEntry[]> {
       const seen = new Set<string>()
@@ -233,7 +240,7 @@ export function createMessageSource(): MessageSource {
         signal: AbortSignal.timeout(120_000)
       })
       if (!res.ok) throw new Error(`Could not download the transcript for tape ${entry.tapeNo} (${res.status})`)
-      const transcript = await transcriptFromPdf(new Uint8Array(await res.arrayBuffer()))
+      const transcript = await readTranscript(new Uint8Array(await res.arrayBuffer()))
       return { paragraphs: transcript.paragraphs, timing: [] }
     },
     async audioUrl(entry: SermonIndexEntry): Promise<string> {
