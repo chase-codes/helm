@@ -607,3 +607,26 @@ describe('PreCardEditor picture cards', () => {
     await waitFor(() => expect(document.querySelector('[data-picture="a"]')?.getAttribute('data-selected')).toBe('true'))
   })
 })
+
+// A deleted logo card has to have a way back: the add editor builds one.
+describe('PreCardEditor logo cards', () => {
+  it('adds a logo card with nothing to fill in', async () => {
+    const { saveCard } = installHelm()
+    renderEditor()
+    await opened()
+    fireEvent.click(screen.getByText('Church logo'))
+    expect(document.querySelector('[data-logo-note]')).not.toBeNull()
+    expect(saveButton().disabled).toBe(false)
+    fireEvent.click(saveButton())
+    expect(saveCard).toHaveBeenCalledWith(expect.objectContaining({ type: 'logo', title: 'Logo', enabled: true }))
+  })
+
+  it('renames a saved logo card and keeps it a logo card', async () => {
+    const { saveCard } = installHelm()
+    renderEditor({ id: 'l', type: 'logo', title: 'Logo', enabled: false })
+    await act(async () => {})
+    fireEvent.change(screen.getByPlaceholderText('Logo'), { target: { value: 'Church logo' } })
+    fireEvent.click(saveButton())
+    expect(saveCard).toHaveBeenCalledWith({ id: 'l', type: 'logo', title: 'Church logo', enabled: false })
+  })
+})
