@@ -50,7 +50,17 @@ beforeEach(() => {
   }
 })
 
-function renderModal({ onClose = () => {}, onSongsImported = () => {} }: { onClose?: () => void; onSongsImported?: () => void } = {}): void {
+function renderModal({
+  onClose = () => {},
+  onSongsImported = () => {},
+  songSchedule = false,
+  onSongScheduleChange = () => {}
+}: {
+  onClose?: () => void
+  onSongsImported?: () => void
+  songSchedule?: boolean
+  onSongScheduleChange?: (on: boolean) => void
+} = {}): void {
   render(
     <ThemeCtx.Provider value={themeFor('classic', 'dark')}>
       <SettingsModal
@@ -58,6 +68,8 @@ function renderModal({ onClose = () => {}, onSongsImported = () => {} }: { onClo
         onClose={onClose}
         onBiblesChanged={() => {}}
         onSongsImported={onSongsImported}
+        songSchedule={songSchedule}
+        onSongScheduleChange={onSongScheduleChange}
         hotkeyOverrides={{}}
         onHotkeyOverridesChange={() => {}}
         family="classic"
@@ -208,5 +220,20 @@ describe('SettingsModal: Message', () => {
     expect(await screen.findByText('40 tapes in library')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     expect(helmMessage().installCorpus).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('SettingsModal: Song schedule', () => {
+  it('is a switch under Songs that reports the choice and marks the current one', () => {
+    const onSongScheduleChange = vi.fn()
+    renderModal({ onSongScheduleChange })
+    fireEvent.click(screen.getByRole('button', { name: 'Songs' }))
+    const group = screen.getByRole('group', { name: 'Song schedule' })
+    const [off, on] = [...group.querySelectorAll('button')]
+    expect(off.textContent).toBe('Off')
+    expect(off.getAttribute('aria-pressed')).toBe('true')
+    expect(on.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(on)
+    expect(onSongScheduleChange).toHaveBeenCalledWith(true)
   })
 })

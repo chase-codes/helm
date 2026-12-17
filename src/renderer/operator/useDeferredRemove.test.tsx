@@ -244,6 +244,7 @@ describe('filterPending', () => {
     pending: null,
     remove: () => {},
     undo: () => {},
+    flush: () => {},
     pendingNow: () => pending
   })
 

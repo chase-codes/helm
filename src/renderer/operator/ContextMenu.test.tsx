@@ -49,6 +49,16 @@ describe('ContextMenu', () => {
     expect(onSelect).not.toHaveBeenCalled()
   })
 
+  it('keeps focus through a click on a disabled item, so Escape still closes the menu', () => {
+    // A click that moved focus to the item let the app's blur-on-click drop it to <body>;
+    // the next Escape then skipped the menu and reached the page, which blacks a live screen.
+    renderMenu([{ label: 'Move up', disabled: true, onSelect: vi.fn() }])
+    const item = screen.getByRole('menuitem', { name: 'Move up' })
+    expect(fireEvent.mouseDown(item)).toBe(false) // default prevented: focus does not move
+    fireEvent.click(item)
+    expect(screen.getByRole('menu')).toBeTruthy()
+  })
+
   it('closes on Escape', () => {
     const { onClose } = renderMenu([{ label: 'Edit', onSelect: vi.fn() }])
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
