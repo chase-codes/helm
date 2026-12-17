@@ -102,6 +102,9 @@ export interface Slide {
   kind: SlideKind; accent?: string; label?: string; lines?: string[];
   ref?: string; columns?: SlideColumn[]; text?: string; source?: string;
   title?: string; subtitle?: string; points?: string[];
+  /** A list card's lines with their shape (section, sub-item, gap), when it has any.
+   *  `points` still holds the words, so anything that only counts or fits reads that. */
+  list?: { kind: 'item' | 'sub' | 'section' | 'gap'; text: string }[];
   bg?: string; src?: string;
   /** Title slides made in Helm (Slides → + Add a slide): a picture behind the text, a scrim
    *  over it so the text reads, the title's face and the block's alignment. */

@@ -35,6 +35,7 @@ import { railHint } from './railHints';
 import { RowNumber } from './RowNumber';
 import { clearSelectionRung, runEscapeLadder, takeDownWhenLive } from './escapeLadder';
 import { cleanListPoints } from '../../shared/preservice/listPoints';
+import { listTexts, parseListLines } from '../../shared/preservice/listLines';
 
 export interface PreServiceModeProps {
   active: boolean;
@@ -73,7 +74,7 @@ function snippetFor(card: PreCard): string {
     case 'verse':
       return card.text || '';
     case 'list':
-      return (card.points || []).join('  ·  ');
+      return listTexts(parseListLines(card.points || [])).join('  ·  ');
     case 'image':
       return 'Picture';
     default:
