@@ -80,6 +80,11 @@ button:not(:disabled):not([aria-disabled='true']):not([data-inert]):active {
   background-image: linear-gradient(var(--helm-hover), var(--helm-hover));
 }
 
+[data-sentence]:focus-visible {
+  outline: 2px solid var(--helm-focus);
+  outline-offset: 1px;
+}
+
 [data-sentence]:active {
   background-image: linear-gradient(var(--helm-press), var(--helm-press));
 }

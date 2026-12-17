@@ -227,9 +227,10 @@ describe('MessageSearchRail — results from the keyboard', () => {
     document.querySelector('[data-highlighted]')?.getAttribute('data-msg-result')
   const box = (): HTMLInputElement => screen.getByRole('textbox') as HTMLInputElement
 
-  it('rests on the top row, and the arrows walk tapes then quotes without leaving the list', () => {
+  it('rests on the first quote, and the arrows walk tapes and quotes without leaving the list', () => {
     render(<MessageSearchRail {...baseProps} q="faith" {...rows()} />)
-    expect(highlighted()).toBe('0')
+    expect(highlighted()).toBe('1')
+    fireEvent.keyDown(box(), { key: 'ArrowUp' })
     fireEvent.keyDown(box(), { key: 'ArrowUp' })
     expect(highlighted()).toBe('0')
     fireEvent.keyDown(box(), { key: 'ArrowDown' })
@@ -238,15 +239,45 @@ describe('MessageSearchRail — results from the keyboard', () => {
     expect(highlighted()).toBe('2')
   })
 
+  it('Enter on the cued or queued quote takes it instead of clicking it again', () => {
+    const r = rows()
+    const quoteRows = [{ ...r.quoteRows[0], isCued: true }, { ...r.quoteRows[1], isQueued: true }]
+    render(<MessageSearchRail {...baseProps} q="faith" tapeRows={[]} quoteRows={quoteRows} />)
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect(quoteRows[0].onDoubleClick).toHaveBeenCalledTimes(1)
+    expect(quoteRows[1].onDoubleClick).toHaveBeenCalledTimes(1)
+    expect(quoteRows[0].onClick).not.toHaveBeenCalled()
+  })
+
+  it('waits while the rows still answer the previous query', () => {
+    const r = rows()
+    render(<MessageSearchRail {...baseProps} q="faith" stale {...r} />)
+    fireEvent.keyDown(box(), { key: 'ArrowDown' })
+    fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })
+    expect(highlighted()).toBe('1')
+    expect(r.quoteRows[0].onDoubleClick).not.toHaveBeenCalled()
+  })
+
+  it('a resting pointer does not take the highlight, a moving one does', () => {
+    render(<MessageSearchRail {...baseProps} q="faith" {...rows()} />)
+    const third = document.querySelector('[data-msg-result="2"]') as HTMLElement
+    fireEvent.mouseEnter(third)
+    expect(highlighted()).toBe('1')
+    fireEvent.mouseMove(third)
+    expect(highlighted()).toBe('2')
+  })
+
   it('Enter clicks the highlighted row and Shift+Enter double-clicks it', () => {
     const r = rows()
     render(<MessageSearchRail {...baseProps} q="faith" {...r} />)
     fireEvent.keyDown(box(), { key: 'Enter' })
-    expect(r.tapeRows[0].onClick).toHaveBeenCalledTimes(1)
+    expect(r.quoteRows[0].onClick).toHaveBeenCalledTimes(1)
     fireEvent.keyDown(box(), { key: 'ArrowDown' })
     fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })
-    expect(r.quoteRows[0].onDoubleClick).toHaveBeenCalledTimes(1)
-    expect(r.quoteRows[0].onClick).not.toHaveBeenCalled()
+    expect(r.quoteRows[1].onDoubleClick).toHaveBeenCalledTimes(1)
+    expect(r.quoteRows[1].onClick).not.toHaveBeenCalled()
   })
 
   it('inside a tape the highlight starts on the first quote', () => {
@@ -258,19 +289,19 @@ describe('MessageSearchRail — results from the keyboard', () => {
     const r = rows()
     const { rerender } = render(<MessageSearchRail {...baseProps} q="faith" {...r} />)
     fireEvent.keyDown(box(), { key: 'ArrowDown' })
-    expect(highlighted()).toBe('1')
+    expect(highlighted()).toBe('2')
     rerender(<MessageSearchRail {...baseProps} q="faiths" {...r} />)
-    expect(highlighted()).toBe('0')
+    expect(highlighted()).toBe('1')
   })
 
   it('leaves Mod chords and an empty box alone', () => {
     const r = rows()
     const { rerender } = render(<MessageSearchRail {...baseProps} q="faith" {...r} />)
     fireEvent.keyDown(box(), { key: 'Enter', metaKey: true })
-    expect(r.tapeRows[0].onClick).not.toHaveBeenCalled()
+    expect(r.quoteRows[0].onClick).not.toHaveBeenCalled()
     rerender(<MessageSearchRail {...baseProps} q="" {...r} />)
     fireEvent.keyDown(box(), { key: 'Enter' })
-    expect(r.tapeRows[0].onClick).not.toHaveBeenCalled()
+    expect(r.quoteRows[0].onClick).not.toHaveBeenCalled()
   })
 
   it('bolds the matched words of a preview', () => {

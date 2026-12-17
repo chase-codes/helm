@@ -10,8 +10,9 @@
 
    Only the second half of job 2 needs the network. Promotion runs immediately
    from navigator alone, so a rate-limited or blocked api.github.com still leaves
-   a page with one clear button — the markup carries the version and sizes that
-   were current when it was built, and the fetch only refines them.
+   a page with one clear button — the markup links to releases/latest with
+   version-free file names (so it never needs editing per release) and carries
+   approximate sizes; the fetch fills in the version and exact sizes.
    ========================================================================== */
 
 const REPO = 'chase-codes/helm'

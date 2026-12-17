@@ -28,6 +28,25 @@ describe('splitSentences', () => {
       'Then he left.'
     ]);
   });
+  it('splits after "No." and the pronoun I, and at an ellipsis before a new sentence', () => {
+    expect(splitSentences('He said, No. I will not go.')).toEqual(['He said, No.', 'I will not go.']);
+    expect(splitSentences('So did I. And then he left.')).toEqual(['So did I.', 'And then he left.']);
+    expect(splitSentences('Wait… Then he came.')).toEqual(['Wait…', 'Then he came.']);
+  });
+  it('does not split where the next word cannot start a sentence', () => {
+    for (const whole of [
+      'It was 3 p.m. on Sunday.',
+      'And I... well, I went.',
+      '"Are you sure?" he said.',
+      'They said, [Congregation says, "Amen."—Ed.] like that.',
+      'Then 1 Cor. 13 and Heb. 11:1 too.'
+    ]) {
+      expect(splitSentences(whole)).toEqual([whole]);
+    }
+  });
+  it('keeps a list number with its sentence', () => {
+    expect(splitSentences('1. Repent. 2. Believe.')).toEqual(['1. Repent.', '2. Believe.']);
+  });
   it('returns one piece for text with no sentence break, none for blank text', () => {
     expect(splitSentences('Let us pray')).toEqual(['Let us pray']);
     expect(splitSentences('   ')).toEqual([]);
@@ -35,10 +54,10 @@ describe('splitSentences', () => {
 });
 
 describe('quote parts', () => {
-  it('shows only the chosen sentences, marking each cut side with an ellipsis', () => {
-    expect(partText(P, { from: 1, to: 2 })).toBe('… A shout, a voice, and a trump! Do you believe it? …');
-    expect(partText(P, { from: 0, to: 0 })).toBe('Now, the Rapture is made up of three things. …');
-    expect(partText(P, { from: 3, to: 3 })).toBe('… I do.');
+  it('shows only the chosen sentences, as written', () => {
+    expect(partText(P, { from: 1, to: 2 })).toBe('A shout, a voice, and a trump! Do you believe it?');
+    expect(partText(P, { from: 0, to: 0 })).toBe('Now, the Rapture is made up of three things.');
+    expect(partText(P, { from: 3, to: 3 })).toBe('I do.');
   });
   it('falls back to the whole paragraph when the part is missing or covers everything', () => {
     expect(partText(P, null)).toBe(P);

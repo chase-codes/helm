@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import { createServiceItemsStore } from './serviceItemsStore';
-import { clampPart, samePart, splitSentences, type QuotePart } from '../shared/message/sentences';
+import { clampPart, partText, samePart, splitSentences, type QuotePart } from '../shared/message/sentences';
 import type { QuoteScheduleItem } from '../shared/types';
 
 export type { QuoteScheduleItem };
@@ -36,7 +36,7 @@ export function createMessagesScheduleRepo(db: Database.Database): MessagesSched
       // Clamped against the paragraph as it reads now, so a part stored before a re-import
       // changed the sentence count can never point past the end.
       const part = ref.part ? clampPart(ref.part, splitSentences(j.text).length) : null;
-      return [{ id: row.id, msgId: ref.msgId, ord: ref.ord, label: j.label, tapeNo: j.tape_no, title: j.title, ...(part ? { part } : {}) }];
+      return [{ id: row.id, msgId: ref.msgId, ord: ref.ord, label: j.label, tapeNo: j.tape_no, title: j.title, text: partText(j.text, part), ...(part ? { part } : {}) }];
     });
 
   const refKey = (msgId: string, ord: number, part: QuotePart | null | undefined): string =>
@@ -50,9 +50,12 @@ export function createMessagesScheduleRepo(db: Database.Database): MessagesSched
       // never blocks an add.
       const visible = new Set(list().map((x) => refKey(x.msgId, x.ord, x.part)));
       // The part crosses IPC, so take only two whole numbers from it and nothing else.
+      // Clamped against the paragraph, like the rows it is compared with, so an out-of-range
+      // part can never file a second copy of a row that is already there.
+      const para = selectJoin.get(msgId, ord) as JoinRow | undefined;
       const wanted =
-        part && Number.isInteger(part.from) && Number.isInteger(part.to) && part.from >= 0 && part.to >= part.from
-          ? { from: part.from, to: part.to }
+        para && part && Number.isInteger(part.from) && Number.isInteger(part.to) && part.from >= 0 && part.to >= part.from
+          ? clampPart({ from: part.from, to: part.to }, splitSentences(para.text).length)
           : null;
       store.addRow(JSON.stringify(wanted ? { msgId, ord, part: wanted } : { msgId, ord }), (existingRefJson) => {
         const ref = JSON.parse(existingRefJson) as RefJson;

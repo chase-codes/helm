@@ -440,6 +440,8 @@ export interface QuoteScheduleItem {
   id: string; msgId: string; ord: number; label: string; tapeNo: string; title: string;
   /** Only some of the paragraph's sentences are filed; absent means the whole paragraph. */
   part?: QuotePart;
+  /** The words this row puts on screen: the part's sentences, or the whole paragraph. */
+  text?: string;
 }
 
 export interface PreState {

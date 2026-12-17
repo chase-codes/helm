@@ -48,10 +48,11 @@ export const LIST_BAND = bandCandidates(6.4, 2.15);
 // Quotes fit too: a sermon paragraph runs from one line to a few hundred words, and the
 // old static clamp (5.4cqmin, capped at 52px) clipped a long one, since the output has no
 // scrolling, while its px ceiling kept a short one small on a large projector (BUG-007's
-// class). 5.4cqmin stays the design size; the 1.4cqmin floor (a whole number of 0.25 steps
-// below it) is the degrade case for a very long paragraph. An operator who wants it
-// larger shows part of the quote instead (MessageMode's sentence picker).
-export const QUOTE_BAND = bandCandidates(5.4, 1.4);
+// class). The 7.4cqmin ceiling is for a part of a quote, a sentence or two that should
+// fill the screen as a scripture verse does; a whole paragraph settles lower, and the
+// 1.4cqmin floor (a whole number of 0.25 steps below the ceiling) is the degrade case for
+// a very long one.
+export const QUOTE_BAND = bandCandidates(7.4, 1.4);
 
 // Static style layer, hoisted to module scope: SlideCanvas re-renders once per second on
 // the stage variant (the ticking clock prop) and is instanced across every preview pane,
@@ -141,7 +142,9 @@ const quoteTextStyle: CSSProperties = {
   fontFamily: "'Newsreader', Georgia, serif",
   fontStyle: 'italic',
   fontWeight: 400,
-  fontSize: `max(12px, ${fitSizeValue('5.4cqmin')})`,
+  // 6px floor: low enough that the operator's small previews still shrink with the fit
+  // instead of pinning every candidate to the same size and clipping.
+  fontSize: `max(6px, ${fitSizeValue('5.4cqmin')})`,
   lineHeight: 1.34,
   color: '#f2eee5',
   maxWidth: '88%'

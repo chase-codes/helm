@@ -44,6 +44,8 @@ export interface MsgQuoteRow {
   previewSegs?: { text: string; hit: boolean }[];
   /** Lined up behind the live quote of the same tape; Go live takes it. */
   isQueued?: boolean;
+  /** Already the cued quote: Enter on it takes it live instead of cueing it again. */
+  isCued?: boolean;
   onClick: () => void;
   /** Double-click: take this row's quote live (#58). */
   onDoubleClick: () => void;
@@ -80,7 +82,15 @@ export interface MessageSearchRailProps {
   onClearAll?: () => void;
   /** The search input, so the page's `/` key can focus it (grammar rule 9). */
   inputRef?: Ref<HTMLInputElement>;
+  /** The rows on screen answer an earlier query (the new one is still on its way): Enter
+   * and the arrows wait, so a fast Enter can never act on the last query's top row. */
+  stale?: boolean;
+  /** Identifies the query the rows were fetched for; the highlight resets when it changes. */
+  resultsFor?: string;
 }
+
+/** The one line that teaches the results' keys while they are up (docs/ux-vocabulary.md). */
+export const RESULT_KEYS_HINT = '↑ ↓ move · Enter cues · again goes live';
 
 /** Body of the Message track's left rail: scope chip + search box, TAPES/QUOTES search
  * results (or the QUOTE SCHEDULE list when the box is empty), and the tape-player slot.
@@ -102,7 +112,9 @@ export function MessageSearchRail({
   onImportMessages,
   add,
   onClearAll,
-  inputRef
+  inputRef,
+  stale = false,
+  resultsFor
 }: MessageSearchRailProps): JSX.Element {
   const schedInputStyle: CSSProperties = {
     display: 'flex',
@@ -200,7 +212,7 @@ export function MessageSearchRail({
   };
   const rowTitleStyle: CSSProperties = { fontWeight: 600, fontSize: '13.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   const tapeRowTitleStyle: CSSProperties = { ...rowTitleStyle, fontSize: '13px' };
-  const rowMetaStyle: CSSProperties = { fontSize: '11px', color: T.faint, marginTop: '1px' };
+  const rowMetaStyle: CSSProperties = { fontSize: '11px', color: T.faint, marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   const emptyStyle: CSSProperties = { padding: '12px 8px', color: T.faint, fontSize: '12.5px', lineHeight: 1.5 };
 
   const hasSearch = !!norm(q);
@@ -211,19 +223,19 @@ export function MessageSearchRail({
   const placeholder = scopeLabel ? 'Search within this tape…' : 'Search tapes & quotes…';
 
   // One highlight runs down the results as they are drawn: tapes, then quotes. It resets
-  // with the query and the scope (React's adjust-state-on-prop-change pattern, as
+  // when a new result set arrives (React's adjust-state-on-prop-change pattern, as
   // MessageMode does for the tape), and until an arrow or the pointer moves it, it rests on
-  // the top row; inside a tape that is the first QUOTE, since the tape rows above are then
-  // only a way to switch tapes and the operator is after a quote.
+  // the first QUOTE: the operator is after a quote, and the tape rows above it are one
+  // ArrowUp away.
   const [hiRaw, setHiRaw] = useState<number | null>(null);
-  const hiFor = `${scopeLabel ?? ''}\n${q}`;
+  const hiFor = resultsFor ?? `${scopeLabel ?? ''}\n${q}`;
   const [hiSeenFor, setHiSeenFor] = useState(hiFor);
   if (hiFor !== hiSeenFor) {
     setHiSeenFor(hiFor);
     setHiRaw(null);
   }
   const resultCount = hasSearch ? tapeRows.length + quoteRows.length : 0;
-  const hiDefault = scopeLabel && quoteRows.length ? tapeRows.length : 0;
+  const hiDefault = quoteRows.length ? tapeRows.length : 0;
   const hi = resultCount ? Math.max(0, Math.min(resultCount - 1, hiRaw ?? hiDefault)) : -1;
   const rowAt = (i: number): MsgTapeRow | MsgQuoteRow | undefined =>
     i < tapeRows.length ? tapeRows[i] : quoteRows[i - tapeRows.length];
@@ -237,7 +249,7 @@ export function MessageSearchRail({
     // screen. The hands stay on the keyboard from typing to the quote being up.
     if (hasSearch && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
       e.preventDefault();
-      if (!resultCount) return;
+      if (!resultCount || stale) return;
       const next = Math.max(0, Math.min(resultCount - 1, hi + (e.key === 'ArrowDown' ? 1 : -1)));
       setHiRaw(next);
       // Only the arrows scroll: a hover moves the highlight too, and scrolling a row out
@@ -247,9 +259,12 @@ export function MessageSearchRail({
     }
     if (hasSearch && e.key === 'Enter') {
       e.preventDefault();
-      const row = rowAt(hi);
+      const row = stale ? undefined : rowAt(hi);
       if (!row) return;
-      if (e.shiftKey) row.onDoubleClick();
+      // Enter on the quote that is already cued or queued is the second half of the
+      // gesture: it takes it. A plain click there would only re-cue, or un-queue it.
+      const armed = 'preview' in row && (row.isCued || row.isQueued);
+      if (e.shiftKey || armed) row.onDoubleClick();
       else row.onClick();
       return;
     }
@@ -300,6 +315,11 @@ export function MessageSearchRail({
 
       {hasSearch ? (
         <div style={scrollWrapStyle}>
+          {resultCount > 0 && (
+            <div style={{ fontSize: '11px', color: T.faint, padding: '0 4px 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 0 }}>
+              {RESULT_KEYS_HINT}
+            </div>
+          )}
           {hasTapeMatches && (
             <>
               <div style={sectionHeaderStyle('2px 4px 2px')}>TAPES — SELECT TO SEARCH WITHIN</div>
@@ -309,7 +329,9 @@ export function MessageSearchRail({
                   style={{ ...tapeRowStyle, boxShadow: hiRing(hi === i) }}
                   data-msg-result={i}
                   data-highlighted={hi === i || undefined}
-                  onMouseEnter={() => setHiRaw(i)}
+                  // Move, not enter: results that render or scroll under a resting pointer
+                  // must not take the highlight away from the keyboard.
+                  onMouseMove={() => hi !== i && setHiRaw(i)}
                   onClick={t.onClick}
                   onDoubleClick={t.onDoubleClick}
                 >
@@ -333,7 +355,7 @@ export function MessageSearchRail({
                     style={{ ...quoteRowStyle, boxShadow: hiRing(hi === i) }}
                     data-msg-result={i}
                     data-highlighted={hi === i || undefined}
-                    onMouseEnter={() => setHiRaw(i)}
+                    onMouseMove={() => hi !== i && setHiRaw(i)}
                     onClick={r.onClick}
                     onDoubleClick={r.onDoubleClick}
                   >
