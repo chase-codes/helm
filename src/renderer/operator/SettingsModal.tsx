@@ -12,6 +12,7 @@ import { MessageImport } from './MessageImport'
 import { SongImport } from './SongImport'
 import { useEscapeToClose } from './useEscapeToClose'
 import { DisplaysSettings } from './DisplaysSettings'
+import { FadeSettings } from './FadeSettings'
 import { ShortcutsSettings } from './ShortcutsSettings'
 import { AppearanceSettings } from './AppearanceSettings'
 import { UpdateFooter } from './UpdateFooter'
@@ -468,7 +469,12 @@ export function SettingsModal({
                 onModeChange={setThemeMode}
               />
             )}
-            {section === 'displays' && <DisplaysSettings />}
+            {section === 'displays' && (
+              <>
+                <DisplaysSettings />
+                <FadeSettings />
+              </>
+            )}
             {section === 'shortcuts' && (
               <ShortcutsSettings overrides={hotkeyOverrides} onChange={onHotkeyOverridesChange} />
             )}

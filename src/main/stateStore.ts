@@ -10,13 +10,21 @@ import {
 } from '../shared/types';
 import { applyCue, goLive, initialPresentation, invalidate, outputPayload, setOutput, showLive, takeLive } from '../shared/presentation/core';
 import { DEFAULT_LEADER_SPLIT, clampLeaderSplit } from '../shared/displays/roles';
+import { DEFAULT_FADE_MS, normalizeFadeMs } from '../shared/presentation/fade';
 import { broadcastAll } from './broadcast';
 
 let state: PresentationState = initialPresentation();
+// The fade between slides (Settings → Displays). It rides on every output payload so a
+// screen never has to ask for it, and a change reaches screens already showing a slide.
+let fadeMs = DEFAULT_FADE_MS;
 const outputWindows = new Map<BrowserWindow, { variant: OutputVariant; view: OutputViewMode; leaderSplit: number }>();
 
 function payloadFor(t: { variant: OutputVariant; view: OutputViewMode; leaderSplit: number }): OutputPayload {
-  return { ...outputPayload(state, t.variant, t.view), leaderSplit: t.leaderSplit };
+  return { ...outputPayload(state, t.variant, t.view), leaderSplit: t.leaderSplit, fadeMs };
+}
+function sendOutputs(): void {
+  // Output windows get a per-window payload (variant/view/split differ) — not broadcastAll.
+  for (const [w, t] of outputWindows) if (!w.isDestroyed()) w.webContents.send(CH.outputSlide, payloadFor(t));
 }
 const sendPresState = broadcastAll(CH.presState);
 // Watchers of every state change (song usage capture). Run after the screens have been
@@ -24,8 +32,7 @@ const sendPresState = broadcastAll(CH.presState);
 const watchers: ((st: PresentationState) => void)[] = [];
 function broadcast(): void {
   sendPresState(state);
-  // Output windows get a per-window payload (variant/view/split differ) — not broadcastAll.
-  for (const [w, t] of outputWindows) if (!w.isDestroyed()) w.webContents.send(CH.outputSlide, payloadFor(t));
+  sendOutputs();
   for (const watch of watchers) {
     try {
       watch(state);
@@ -79,6 +86,13 @@ export const presentation = {
     const clamped = clampLeaderSplit(leaderSplit);
     outputWindows.set(w, { ...t, leaderSplit: clamped });
     if (!w.isDestroyed()) w.webContents.send(CH.outputSlide, payloadFor({ ...t, leaderSplit: clamped }));
+  },
+  /** The same slide re-sent carries the new fade; the screens update it in place. */
+  setFade(value: unknown) {
+    const next = normalizeFadeMs(value);
+    if (next === fadeMs) return;
+    fadeMs = next;
+    sendOutputs();
   },
   outputCount: () => outputWindows.size,
 };
