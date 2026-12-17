@@ -19,6 +19,23 @@ import '@fontsource/jetbrains-mono/800.css';
 import '@fontsource/newsreader/400.css';
 import '@fontsource/newsreader/500.css';
 import '@fontsource/newsreader/700.css';
+// The screen look's faces (Settings → Screen look, shared/screenLook.ts): any of the four
+// families can carry songs (700, titles 800, list points 600) or scripture (400) and
+// quotes (400 italic), so each needs those weights as real faces, bundled like the rest.
+import '@fontsource/hanken-grotesk/600.css';
+import '@fontsource/hanken-grotesk/400-italic.css';
+import '@fontsource/newsreader/600.css';
+import '@fontsource/newsreader/800.css';
+import '@fontsource/newsreader/400-italic.css';
+import '@fontsource/montserrat/400.css';
+import '@fontsource/montserrat/600.css';
+import '@fontsource/montserrat/700.css';
+import '@fontsource/montserrat/800.css';
+import '@fontsource/montserrat/400-italic.css';
+import '@fontsource/lora/400.css';
+import '@fontsource/lora/600.css';
+import '@fontsource/lora/700.css';
+import '@fontsource/lora/400-italic.css';
 
 // The app's two typeface stacks, tokenized like the color tokens in theme.ts: the
 // typeface is one decision, not 60 string literals. Canvas faces (Newsreader) stay

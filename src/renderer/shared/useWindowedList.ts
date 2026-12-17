@@ -39,7 +39,12 @@ export function useWindowedList(count: number, rowHeight: number, overscan = 8):
   const onScroll = useCallback((e: UIEvent<HTMLDivElement>) => setScrollTop(e.currentTarget.scrollTop), []);
 
   const vh = viewport || UNMEASURED_VIEWPORT;
-  const start = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
-  const end = Math.min(count, Math.ceil((scrollTop + vh) / rowHeight) + overscan);
+  // `scrollTop` is the last scroll event's, so it can point past the end of a list that has
+  // just got shorter (a delete, a smaller library). Clamped to the list's own end: unclamped,
+  // the top spacer would hold the list at its old height and show a blank band for good,
+  // because the browser would never have a reason to pull the scroll back.
+  const top = Math.min(scrollTop, Math.max(0, count * rowHeight - vh));
+  const start = Math.max(0, Math.floor(top / rowHeight) - overscan);
+  const end = Math.min(count, Math.ceil((top + vh) / rowHeight) + overscan);
   return { setEl, onScroll, start, end, topPad: start * rowHeight, bottomPad: (count - end) * rowHeight };
 }

@@ -12,11 +12,14 @@ import { MessageImport } from './MessageImport'
 import { SongImport } from './SongImport'
 import { useEscapeToClose } from './useEscapeToClose'
 import { DisplaysSettings } from './DisplaysSettings'
+import { FadeSettings } from './FadeSettings'
 import { ShortcutsSettings } from './ShortcutsSettings'
 import { AppearanceSettings } from './AppearanceSettings'
+import { ScreenLookSettings } from './ScreenLookSettings'
 import { UpdateFooter } from './UpdateFooter'
 import {
   DisplayIcon,
+  ScreenLookIcon,
   ImportIcon,
   MessageIcon,
   SermonIcon,
@@ -60,6 +63,7 @@ const SECTIONS = [
   { id: 'appearance', label: 'Appearance', Icon: ThemesIcon },
   { id: 'bibles', label: 'Bibles', Icon: SermonIcon },
   { id: 'displays', label: 'Displays', Icon: DisplayIcon },
+  { id: 'screenLook', label: 'Screen look', Icon: ScreenLookIcon },
   { id: 'shortcuts', label: 'Shortcuts', Icon: ShortcutsIcon },
   { id: 'songs', label: 'Songs', Icon: SongsIcon },
   { id: 'message', label: 'Message', Icon: MessageIcon }
@@ -468,7 +472,13 @@ export function SettingsModal({
                 onModeChange={setThemeMode}
               />
             )}
-            {section === 'displays' && <DisplaysSettings />}
+            {section === 'displays' && (
+              <>
+                <DisplaysSettings />
+                <FadeSettings />
+              </>
+            )}
+            {section === 'screenLook' && <ScreenLookSettings />}
             {section === 'shortcuts' && (
               <ShortcutsSettings overrides={hotkeyOverrides} onChange={onHotkeyOverridesChange} />
             )}

@@ -1,10 +1,21 @@
-import { useRef, type CSSProperties, type JSX } from 'react';
+import { useContext, useRef, type CSSProperties, type JSX } from 'react';
 import type { Slide, OutputVariant } from '../../shared/types';
 import { bandCandidates } from '../../shared/slides/fitText';
 import { CANVAS_GOLD } from '../../shared/slideAccents';
 import { LOGO_TITLE } from '../../shared/presentation/core';
 import { fitSizeScaled, fitSizeValue, useFitText } from './useFitText';
 import { MONO, SANS } from './fonts';
+import { ScreenLookCtx } from './ScreenLookCtx';
+import { mediaSrc } from '../../shared/media/slides';
+import {
+  LOOK_ACCENTS,
+  LOOK_BACKGROUNDS,
+  LOOK_PICTURE,
+  LOOK_TEXT_COLORS,
+  isHelmLook,
+  lookFontStack,
+  type ScreenLook
+} from '../../shared/screenLook';
 
 // Auto-fit bands, in cqmin. Scripture sits slightly under lyrics: it is serif body text
 // and usually longer. Both lost the px ceilings that made scripture render at 55% of
@@ -339,6 +350,64 @@ const backPlateLtStyle: CSSProperties = {
 };
 const backPlateBaseStyle: CSSProperties = { position: 'absolute', inset: 0 };
 
+// The screen look (Settings → Screen look) as a layer over the static styles above: the
+// same hoisted objects with the chosen face and colour swapped in. Built once per look and
+// cached on the look object, whose identity only changes when the operator changes a
+// setting, so the once-a-second stage re-render still allocates nothing. Helm's own look
+// resolves to null and every site falls through to the untouched base style.
+interface LookLayer {
+  /** Root background; black under a picture so the slide stays opaque for the fade. */
+  bg: string | null;
+  image: string | null;
+  dim: boolean;
+  accent: string | null;
+  songFamily: string;
+  scriptureFamily: string;
+  ink: string | null;
+  line: CSSProperties;
+  verseText: CSSProperties;
+  version: CSSProperties;
+  quoteText: CSSProperties;
+  point: CSSProperties;
+}
+// Scripture and quotes carry no shadow on Helm's gradients; over a picture they need the
+// lyric line's, or light text is lost on a bright patch.
+const PICTURE_SHADOW = '0 2px 22px rgba(0,0,0,.55)';
+const lookCache = new WeakMap<ScreenLook, LookLayer | null>();
+function lookLayer(look: ScreenLook): LookLayer | null {
+  const hit = lookCache.get(look);
+  if (hit !== undefined) return hit;
+  let layer: LookLayer | null = null;
+  if (!isHelmLook(look)) {
+    const picture = look.background === LOOK_PICTURE && look.picture ? mediaSrc(look.picture) : null;
+    const ink = LOOK_TEXT_COLORS.find((c) => c.id === look.text)?.color ?? null;
+    const songFamily = lookFontStack(look.songFont);
+    const scriptureFamily = lookFontStack(look.scriptureFont);
+    const inked = ink ? { color: ink } : null;
+    const shadowed = picture ? { textShadow: PICTURE_SHADOW } : null;
+    layer = {
+      bg: picture ? '#000' : (LOOK_BACKGROUNDS.find((b) => b.id === look.background)?.bg ?? null),
+      image: picture,
+      dim: look.pictureDim,
+      accent: LOOK_ACCENTS.find((c) => c.id === look.accent)?.color ?? null,
+      songFamily,
+      scriptureFamily,
+      ink,
+      line: { ...lineStyle, ...inked },
+      verseText: { ...verseTextStyle, fontFamily: scriptureFamily, ...inked, ...shadowed },
+      // The version label is the verse's own colour at the base style's 40%.
+      version: ink ? { ...versionStyle, color: `color-mix(in srgb, ${ink} 40%, transparent)` } : versionStyle,
+      quoteText: { ...quoteTextStyle, fontFamily: scriptureFamily, ...inked, ...shadowed },
+      point: { ...pointStyle, ...inked }
+    };
+  }
+  lookCache.set(look, layer);
+  return layer;
+}
+// The kinds the look dresses. Pictures, videos and the logo and blank screens are not
+// text slides; a livestream lower third has its own plate.
+const LOOK_KINDS = new Set(['lyrics', 'scripture', 'quote', 'title', 'sermon']);
+
 export interface SlideCanvasProps {
   slide: Slide;
   variant?: OutputVariant;
@@ -360,7 +429,10 @@ export function SlideCanvas({
   const isLT = variant === 'livestream';
   const isStage = variant === 'stage';
   const isMain = variant === 'main';
-  const accent = s.accent || CANVAS_GOLD;
+  // A slide that brings its own background (one made in Helm) keeps its whole own look.
+  const screenLook = useContext(ScreenLookCtx);
+  const L = !isLT && !s.bg && !s.bgSrc && LOOK_KINDS.has(kind) ? lookLayer(screenLook) : null;
+  const accent = L?.accent || s.accent || CANVAS_GOLD;
 
   const rootRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
@@ -372,6 +444,7 @@ export function SlideCanvas({
       bg = 'radial-gradient(140% 130% at 0% 0%, #20283a 0%, #08090d 70%)';
     else bg = 'radial-gradient(135% 125% at 50% -10%, #181d28 0%, #08090c 74%)';
   }
+  if (L?.bg) bg = L.bg;
   if (isLT) bg = 'transparent';
 
   const rootStyle: CSSProperties = {
@@ -381,8 +454,8 @@ export function SlideCanvas({
     overflow: 'hidden',
     containerType: 'size',
     background: bg,
-    color: '#fff',
-    fontFamily: SANS,
+    color: L?.ink ?? '#fff',
+    fontFamily: L ? L.songFamily : SANS,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center'
@@ -460,7 +533,7 @@ export function SlideCanvas({
     // In list mode the base var is the point size instead; 0.56 keeps the subtitle at the
     // same intended cqmin (3.6 / 6.4) should a list slide ever carry one.
     fontSize: listMode ? fitSizeScaled(9, '6.4cqmin', 0.56) : fitSizeScaled(9, '9.2cqmin', 0.39),
-    color: 'rgba(255,255,255,.58)',
+    color: L?.ink ? `color-mix(in srgb, ${L.ink} 58%, transparent)` : 'rgba(255,255,255,.58)',
     marginTop: '1.4cqmin'
   };
   const pointDotStyle: CSSProperties = {
@@ -571,17 +644,26 @@ export function SlideCanvas({
     [s.title ?? '', s.subtitle ?? '', ...points].join('\n'),
     (s.list ?? []).map((l) => l.kind[0]).join(''),
     isQuote ? `${s.text ?? ''}\n${s.source ?? ''}` : '',
-    variant
+    variant,
+    // A different face has different metrics: fit again when the look's fonts change.
+    L ? `${L.songFamily}|${L.scriptureFamily}` : ''
   ]);
 
   return (
     <div ref={rootRef} style={rootStyle}>
       {showBackPlate && <div style={backPlateStyle} />}
 
+      {!!L?.image && (
+        <>
+          <img src={L.image} alt="" style={bgImageStyle} data-testid="look-picture" />
+          {L.dim && <div style={bgDimStyle} />}
+        </>
+      )}
+
       {isLyrics && (
         <div ref={fitRef} style={contentStyle}>
           {lines.map((ln, i) => (
-            <div key={i} style={lineStyle}>
+            <div key={i} style={L ? L.line : lineStyle}>
               {ln}
             </div>
           ))}
@@ -594,8 +676,8 @@ export function SlideCanvas({
           <div style={colsStyle}>
             {columns.map((col, i) => (
               <div key={i} style={columnStyle}>
-                <div style={versionStyle}>{col.version}</div>
-                <div style={verseTextStyle}>{col.text}</div>
+                <div style={L ? L.version : versionStyle}>{col.version}</div>
+                <div style={L ? L.verseText : verseTextStyle}>{col.text}</div>
               </div>
             ))}
           </div>
@@ -605,7 +687,7 @@ export function SlideCanvas({
       {isQuote && (
         <div ref={fitRef} style={contentStyle}>
           <div style={quoteMarkStyle}>&ldquo;</div>
-          <div style={quoteTextStyle}>{s.text || ''}</div>
+          <div style={L ? L.quoteText : quoteTextStyle}>{s.text || ''}</div>
           <div style={quoteSourceStyle}>{s.source || ''}</div>
         </div>
       )}
@@ -631,12 +713,16 @@ export function SlideCanvas({
                     {l.text}
                   </div>
                 ) : l.kind === 'sub' ? (
-                  <div key={i} data-list-sub style={listSubStyle}>
+                  <div
+                    key={i}
+                    data-list-sub
+                    style={L?.ink ? { ...listSubStyle, color: `color-mix(in srgb, ${L.ink} 74%, transparent)` } : listSubStyle}
+                  >
                     <span style={listSubDashStyle} />
                     {l.text}
                   </div>
                 ) : (
-                  <div key={i} style={pointStyle}>
+                  <div key={i} style={L ? L.point : pointStyle}>
                     <span style={pointDotStyle} />
                     {l.text}
                   </div>

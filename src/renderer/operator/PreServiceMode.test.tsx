@@ -552,9 +552,9 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
     expect(screen.queryByText(/The loop is empty/)).toBeNull()
   })
 
-  // The logo card is the one row with no creation path — PreCardEditor only builds
-  // verse/list/message cards — so a delete that lapsed would be permanent with no way back.
-  it('refuses to delete the logo card, and says why', async () => {
+  // The logo card used to be undeletable; it can go like any other card now, because the
+  // add editor's Church logo tab brings it back.
+  it('deletes the logo card like any other, with Undo', async () => {
     const WITH_LOGO: PreState = {
       ...baseState,
       cards: [...cards, { id: 'logo', type: 'logo', title: 'Logo', enabled: false }]
@@ -563,14 +563,12 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
     renderMode()
     await screen.findByText('Logo')
 
-    fireEvent.contextMenu(rowFor('Logo'))
-    const item = await screen.findByRole('menuitem', { name: /logo card/i })
-    expect(item.getAttribute('aria-disabled')).toBe('true')
-    fireEvent.click(item)
-    expect(removeCard).not.toHaveBeenCalled()
+    deleteByMenu(rowFor('Logo'))
+    expect(removeCard).toHaveBeenCalledWith('logo')
+    expect(await screen.findByText('Undo')).toBeTruthy()
   })
 
-  it('a range spanning the logo deletes the rest and counts only those', async () => {
+  it('a range spanning the logo deletes every card in it', async () => {
     const WITH_LOGO: PreState = {
       ...baseState,
       cards: [...cards, { id: 'logo', type: 'logo', title: 'Logo', enabled: false }]
@@ -581,10 +579,9 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
 
     fireEvent.click(rowFor('Greeting'))
     fireEvent.click(rowFor('Logo'), { shiftKey: true })
-    // Three rows are selected, but only two can go — the label must not over-promise.
-    deleteByMenu(rowFor('Logo'), 'Delete 2 cards')
+    deleteByMenu(rowFor('Logo'), 'Delete 3 cards')
 
-    expect(removeCard.mock.calls.map((c) => c[0])).toEqual(['a', 'b'])
+    expect(removeCard.mock.calls.map((c) => c[0])).toEqual(['a', 'b', 'logo'])
   })
 })
 
@@ -613,14 +610,13 @@ describe('PreServiceMode: right-click Edit, as on Songs', () => {
     expect(keyHandlerRef.current?.isModalOpen()).toBe(true)
   })
 
-  it('offers no Edit on the logo card, which has no editor', async () => {
+  it('offers Edit and Delete card on the logo card too', async () => {
     installHelmStub(WITH_LOGO)
     renderMode()
     await screen.findByText('Logo')
 
     fireEvent.contextMenu(rowFor('Logo'))
-    expect(screen.queryByRole('menuitem', { name: 'Edit' })).toBeNull()
-    expect(screen.getByRole('menuitem', { name: /logo card/i }).getAttribute('aria-disabled')).toBe('true')
+    expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toEqual(['Edit', 'Move up', 'Move down', 'Delete card'])
   })
 
   it('offers no Edit inside a range, only the batch delete', async () => {

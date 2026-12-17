@@ -11,6 +11,7 @@ import { SettingsModal } from './SettingsModal';
 import { SongsMode } from './SongsMode';
 import { ThemeCtx } from './ThemeCtx';
 import { useAppearance } from './useAppearance';
+import { ScreenLookProvider } from '../shared/ScreenLookProvider';
 import { interactionVars } from './interactionVars';
 import { sanitizeOverrides, type AppActionId, type HotkeyOverrides } from '../../shared/hotkeys/actions';
 import type { ResolvedHotkey } from '../../shared/hotkeys/match';
@@ -182,6 +183,8 @@ function App(): JSX.Element {
 
   return (
     <ThemeCtx.Provider value={theme}>
+      {/* Every preview on every page draws with the look the projector uses. */}
+      <ScreenLookProvider>
       <div style={rootStyle}>
         <Header mode={mode} setMode={setMode} themeMode={themeMode} toggleTheme={toggleTheme} onOpenSettings={() => setSettingsOpen(true)} onOpenFeedback={() => setFeedbackOpen(true)} hotkeyOverrides={hotkeyOverrides} />
         <div style={mainStyle}>
@@ -232,6 +235,7 @@ function App(): JSX.Element {
         )}
         {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
       </div>
+      </ScreenLookProvider>
     </ThemeCtx.Provider>
   );
 }

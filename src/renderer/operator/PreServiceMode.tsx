@@ -49,13 +49,6 @@ interface RemovedCard {
   index: number;
 }
 
-/**
- * The seeded logo card is the one row on this rail with no creation path — PreCardEditor
- * only builds verse/list/message cards, and its edit chip already skips logo — so once its
- * five-second undo lapsed it would be gone for good with no way back. It is therefore
- * excluded from every delete path; SKIPPED (toggleEnabled) is how you stop showing it.
- */
-const isDeletable = (c: PreCard): boolean => c.type !== 'logo';
 
 // Same shape as SermonMode's SERMON_LEFT. The max is the transport's constraint, not the
 // rail's: at the 1200px minimum window the shared row has to fit in what the rail leaves.
@@ -194,7 +187,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
   const removeCards = (ids: string[]): void => {
     const batch: RemovedCard[] = cards
       .map((card, index) => ({ card, index }))
-      .filter(({ card }) => ids.includes(card.id) && isDeletable(card));
+      .filter(({ card }) => ids.includes(card.id));
     if (!batch.length) return;
     sel.clear();
     for (const { card } of batch) window.helm.preservice.removeCard(card.id);
@@ -499,7 +492,6 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
             const isShowing = isCardLive(card);
             const isArmed = !isShowing && i === idxC;
             const isSelected = sel.isSelected(card.id);
-            const canEdit = card.type !== 'logo';
             const rowStyle: CSSProperties = {
               display: 'block',
               width: '100%',
@@ -614,10 +606,10 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
                 }}
                 onContextMenu={(e) => {
                   // Edit opens one card, so it is offered for the row under the pointer only,
-                  // never inside a range; the logo card has no editor at all.
+                  // never inside a range.
                   const inRange = isSelected && sel.selectedIds.length > 1;
                   const edit: ContextMenuItem[] =
-                    canEdit && !inRange ? [{ label: 'Edit', onSelect: () => openEditor(card) }] : [];
+                    !inRange ? [{ label: 'Edit', onSelect: () => openEditor(card) }] : [];
                   const addItem: ContextMenuItem[] =
                     card.type === 'list' && !inRange
                       ? [{ label: 'Add an item', onSelect: () => setQuickAdd({ id: card.id, text: '' }) }]
@@ -632,11 +624,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
                   // The list-kit rule (#90): inside a range the menu acts on the whole range;
                   // anywhere else it selects the row under the pointer and acts on that.
                   if (!inRange) sel.select(card.id);
-                  // The logo card has no creation path, so it never goes (see isDeletable);
-                  // the count names only the cards that actually will.
-                  const ids = (inRange ? sel.selectedIds : [card.id]).filter((id) =>
-                    cards.some((c) => c.id === id && isDeletable(c))
-                  );
+                  const ids = inRange ? sel.selectedIds : [card.id];
                   cardDelete.open(e, {
                     before: [...edit, ...addItem, ...move],
                     // Deleting the card on screen is the engine's to handle (it moves the
@@ -645,7 +633,6 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
                     // Named for what goes: beside "Add an item", a bare "Delete" read as
                     // deleting an item.
                     label: ids.length === 1 ? 'Delete card' : `Delete ${ids.length} cards`,
-                    blockedLabel: ids.length === 0 ? 'The logo card can’t be deleted' : undefined,
                     onDelete: () => removeCards(ids)
                   });
                 }}
@@ -671,18 +658,16 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
                         +
                       </span>
                     )}
-                    {canEdit && (
-                      <span
-                        style={editChipStyle}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openEditor(card);
-                        }}
-                        title="Edit card"
-                      >
-                        ✎
-                      </span>
-                    )}
+                    <span
+                      style={editChipStyle}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        openEditor(card);
+                      }}
+                      title="Edit card"
+                    >
+                      ✎
+                    </span>
                     <span
                       style={chipStyle}
                       onClick={(e) => {
