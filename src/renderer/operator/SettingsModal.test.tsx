@@ -177,6 +177,52 @@ describe('SettingsModal: Songs', () => {
   })
 })
 
+// The Table download: Settings → Message installs every tape from branham.org.
+describe('SettingsModal: Message', () => {
+  type Progress = { phase: string; count?: number; total?: number; error?: string }
+  const helmMessage = (): {
+    list: ReturnType<typeof vi.fn>
+    onInstallProgress: ReturnType<typeof vi.fn>
+    installCorpus: ReturnType<typeof vi.fn>
+  } => (window as unknown as { helm: { message: ReturnType<typeof helmMessage> } }).helm.message
+  const openMessage = async (): Promise<(p: Progress) => void> => {
+    renderModal()
+    fireEvent.click(screen.getByRole('button', { name: 'Message' }))
+    expect(await screen.findByText('0 tapes in library')).toBeTruthy()
+    return helmMessage().onInstallProgress.mock.calls[0][0] as (p: Progress) => void
+  }
+
+  it('Install the tapes starts the download', async () => {
+    await openMessage()
+    fireEvent.click(screen.getByRole('button', { name: 'Install the tapes' }))
+    expect(helmMessage().installCorpus).toHaveBeenCalledTimes(1)
+  })
+
+  it('shows how far the install is, then the new tape count when it is done', async () => {
+    const progress = await openMessage()
+    act(() => progress({ phase: 'downloading' }))
+    expect(screen.getByText('Reading the sermon list…')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Install the tapes' })).toBeNull()
+    act(() => progress({ phase: 'installing', count: 312, total: 1206 }))
+    expect(screen.getByText('Installing 312/1206…')).toBeTruthy()
+
+    helmMessage().list.mockResolvedValue(Array.from({ length: 1206 }, (_, i) => ({ id: String(i) })))
+    act(() => progress({ phase: 'done' }))
+    expect(await screen.findByText('1206 tapes in library')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Install the tapes' })).toBeTruthy()
+  })
+
+  it('a stopped install says why, keeps what it got, and Retry starts it again', async () => {
+    const progress = await openMessage()
+    helmMessage().list.mockResolvedValue(Array.from({ length: 40 }, (_, i) => ({ id: String(i) })))
+    act(() => progress({ phase: 'error', error: 'The download stopped at tape 50-0104: offline. Retry picks up where it stopped.' }))
+    expect(screen.getByText('The download stopped at tape 50-0104: offline. Retry picks up where it stopped.')).toBeTruthy()
+    expect(await screen.findByText('40 tapes in library')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(helmMessage().installCorpus).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('SettingsModal: Song schedule', () => {
   it('is a switch under Songs that reports the choice and marks the current one', () => {
     const onSongScheduleChange = vi.fn()

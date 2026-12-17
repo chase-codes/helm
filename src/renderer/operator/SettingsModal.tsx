@@ -103,10 +103,8 @@ export function SettingsModal({
   // check it the same way.
   const liveRef = useRef(true)
 
-  // Message section: unlike bibles (many installable translations, one row each),
-  // installCorpus() targets a single corpus — so its progress is one value, not a
-  // per-id map. Corpus install talks to the real (deferred-scraper) source and may not
-  // succeed until slice 4a; the UI surfaces its error calmly rather than assuming success.
+  // Message section: unlike bibles (many installable translations, one row each), the tapes
+  // install as one library, so its progress is one value, not a per-id map.
   const [messageCount, setMessageCount] = useState<number | null>(null)
   const [messageProgress, setMessageProgress] = useState<MessageInstallProgress | null>(null)
   const [messageImportOpen, setMessageImportOpen] = useState(false)
@@ -168,7 +166,7 @@ export function SettingsModal({
     const offMessageProgress = window.helm.message.onInstallProgress((p) => {
       if (!live) return
       setMessageProgress(p)
-      if (p.phase === 'done') {
+      if (p.phase === 'done' || p.phase === 'error') {
         void window.helm.message
           .list()
           .then((list) => {
@@ -330,15 +328,6 @@ export function SettingsModal({
     fontSize: '12.5px',
     whiteSpace: 'nowrap'
   }
-  // Corpus install is deferred to slice 4a (the live scraper is an unverified stub) — the
-  // button stays visible for discoverability but disabled/dimmed so it can't be clicked.
-  const installBtnDisabledStyle: CSSProperties = {
-    ...installBtnStyle,
-    background: T.panel3,
-    color: T.faint,
-    opacity: 0.6,
-    cursor: 'not-allowed'
-  }
   const footerStyle: CSSProperties = {
     display: 'flex',
     justifyContent: 'flex-end',
@@ -367,7 +356,7 @@ export function SettingsModal({
     ) {
       const label =
         messageProgress.phase === 'downloading'
-          ? 'Downloading…'
+          ? 'Reading the sermon list…'
           : messageProgress.total
             ? `Installing ${messageProgress.count ?? 0}/${messageProgress.total}…`
             : 'Installing…'
@@ -389,8 +378,8 @@ export function SettingsModal({
       )
     }
     return (
-      <button style={installBtnDisabledStyle} disabled title="Coming in a later update">
-        Install corpus (coming soon)
+      <button style={installBtnStyle} onClick={installMessageCorpus}>
+        Install the tapes
       </button>
     )
   }
@@ -553,8 +542,10 @@ export function SettingsModal({
               <>
                 <div style={sectionTitleStyle}>Message</div>
                 <div style={sectionHintStyle}>
-                  Import a transcript file by hand and review it before it&rsquo;s added to the
-                  library. Installing the full sermon-tape corpus is coming in a later update.
+                  Install the tapes to download every sermon transcript from Voice of God
+                  Recordings (branham.org) into the library, about 1,200 tapes. It takes a while.
+                  If it stops, Retry picks up where it stopped, and tapes already in the library
+                  are skipped.
                 </div>
                 <div style={rowStyle}>
                   <span style={nameStyle}>
@@ -565,8 +556,7 @@ export function SettingsModal({
                   {renderMessageInstallStatus()}
                 </div>
                 <div style={sectionHintStyle}>
-                  Downloading from Voice of God Recordings is coming in a later update — use
-                  Import for now.
+                  Or import one transcript file by hand and review it before it&rsquo;s added.
                 </div>
                 <div>
                   <button

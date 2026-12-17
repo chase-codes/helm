@@ -176,24 +176,33 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
 
   // Initial load: the tape list (picking the first as current) and the quote schedule.
   // `live` guards each against unmount (track switched away) before the promise resolves.
+  // The list is read again when a tape install ends (finished or stopped), so tapes installed
+  // from Settings while this page is up are searchable without leaving it.
   useEffect(() => {
     let live = true;
-    void window.helm.message
-      .list()
-      .then((l) => {
-        if (!live) return;
-        setList(l);
-        setMsgId((cur) => cur || (l[0]?.id ?? ''));
-      })
-      .catch(console.error);
+    const loadList = (): void => {
+      void window.helm.message
+        .list()
+        .then((l) => {
+          if (!live) return;
+          setList(l);
+          setMsgId((cur) => cur || (l[0]?.id ?? ''));
+        })
+        .catch(console.error);
+    };
+    loadList();
     void window.helm.quoteSchedule
       .list()
       .then((s) => {
         if (live) setSchedule(s);
       })
       .catch(console.error);
+    const offInstall = window.helm.message.onInstallProgress((p) => {
+      if (p.phase === 'done' || p.phase === 'error') loadList();
+    });
     return () => {
       live = false;
+      offInstall();
     };
   }, []);
 

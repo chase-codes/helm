@@ -13,6 +13,24 @@ describe('messagesRepo', () => {
     r = repo();
   });
 
+  it('installTape files the row and its paragraphs together and remembers the audio link', () => {
+    r.installTape(
+      { id: '65-1204', tapeNo: '65-1204', title: 'The Rapture', date: 'December 4, 1965', durationS: 6120, audioUrl: 'https://cdn.example/a.m4a' },
+      [{ label: '1', text: 'Opening.' }, { label: '2', text: 'Now, the Rapture.' }],
+      [],
+    );
+    expect(r.get('65-1204')?.paragraphs.map((p) => p.label)).toEqual(['1', '2']);
+    expect(r.audioUrl('65-1204')).toBe('https://cdn.example/a.m4a');
+    expect(r.search('rapture', null).quotes[0].label).toBe('2');
+  });
+
+  it('installedTapeIds lists downloaded tapes that have text, not bare index rows or hand imports', () => {
+    r.installIndex([{ id: 'bare', tapeNo: '47-0412', title: 'Faith', date: '', durationS: 0 }]);
+    r.installTape({ id: 'full', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 0 }, [{ label: '1', text: 'Opening.' }], []);
+    r.addImported({ tapeNo: '63-0318', title: 'The First Seal', date: '', paragraphs: [{ label: '1', text: 'Let us bow.' }] });
+    expect(r.installedTapeIds()).toEqual(['full']);
+  });
+
   it('installs an index then a sermon and reads it back', () => {
     r.installIndex([{ id: 'rapture', tapeNo: '65-1204', title: 'The Rapture', date: 'December 4, 1965', durationS: 9430 }]);
     r.installSermon('rapture', [

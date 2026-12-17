@@ -26,12 +26,14 @@ const FIXTURE_SERMON: SermonPayload = {
   ]
 }
 
+const noPause = async (): Promise<void> => {}
+
 function fakeSource(): MessageSource & { fetchSermonCalls: string[] } {
   const fetchSermonCalls: string[] = []
   return {
     fetchIndex: async (): Promise<SermonIndexEntry[]> => FIXTURE_INDEX,
-    fetchSermon: async (id: string): Promise<SermonPayload> => {
-      fetchSermonCalls.push(id)
+    fetchSermon: async (entry: SermonIndexEntry): Promise<SermonPayload> => {
+      fetchSermonCalls.push(entry.id)
       return FIXTURE_SERMON
     },
     audioUrl: async (entry: SermonIndexEntry): Promise<string> => `https://audio.example/${entry.tapeNo}.m4a`,
@@ -57,7 +59,7 @@ test('installCorpus() broadcasts downloading -> installing (per entry) -> done, 
   const r = repo()
   const broadcast = capture()
   const source = fakeSource()
-  const installer = createMessageInstaller(r, broadcast, { source })
+  const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
 
   installer.installCorpus()
   await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('done'))
@@ -86,7 +88,7 @@ test('installCorpus() rejects a double-install while in flight', async () => {
     audioUrl: async (entry) => `https://audio.example/${entry.tapeNo}.m4a`
   }
   const fetchIndexSpy = vi.spyOn(source, 'fetchIndex')
-  const installer = createMessageInstaller(r, broadcast, { source })
+  const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
 
   installer.installCorpus()
   installer.installCorpus() // should be a no-op: install already in flight
@@ -106,13 +108,111 @@ test('installCorpus() broadcasts an error phase instead of throwing when the ind
     fetchSermon: async () => FIXTURE_SERMON,
     audioUrl: async (entry) => `https://audio.example/${entry.tapeNo}.m4a`
   }
-  const installer = createMessageInstaller(r, broadcast, { source })
+  const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
 
   expect(() => installer.installCorpus()).not.toThrow()
   await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('error'))
 
   expect(broadcasts.map((p) => p.phase)).toEqual(['downloading', 'error'])
   expect(r.count()).toBe(0)
+})
+
+test('installCorpus() files each tape whole, so a tape that fails leaves no row without text', async () => {
+  const r = repo()
+  const broadcast = capture()
+  const source = fakeSource()
+  source.fetchSermon = async (entry) => {
+    if (entry.id === 'b') throw new Error('bad transcript')
+    return FIXTURE_SERMON
+  }
+  const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
+
+  installer.installCorpus()
+  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('error'))
+
+  expect(r.list().map((m) => m.id)).toEqual(['a'])
+  expect(r.installedTapeIds()).toEqual(['a'])
+  const last = broadcasts.at(-1) as MessageInstallProgress
+  expect(last.error).toBe('Tape 47-0412 could not be downloaded. Retry tries it again.')
+})
+
+test('installCorpus() tries a failed tape again before giving up on it', async () => {
+  const r = repo()
+  const broadcast = capture()
+  const source = fakeSource()
+  let calls = 0
+  source.fetchSermon = async () => {
+    calls++
+    if (calls === 1) throw new Error('timed out')
+    return FIXTURE_SERMON
+  }
+  const pause = vi.fn(noPause)
+  const installer = createMessageInstaller(r, broadcast, { source, pause })
+
+  installer.installCorpus()
+  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('done'))
+
+  expect(calls).toBe(3) // tape a twice, tape b once
+  expect(r.installedTapeIds().sort()).toEqual(['a', 'b'])
+})
+
+test('installCorpus() run again skips tapes already in the library and counts on from them', async () => {
+  const r = repo()
+  r.installTape(FIXTURE_INDEX[0], FIXTURE_SERMON.paragraphs, [])
+  const broadcast = capture()
+  const source = fakeSource()
+  const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
+
+  installer.installCorpus()
+  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('done'))
+
+  expect(source.fetchSermonCalls).toEqual(['b'])
+  expect(broadcasts).toEqual([
+    { phase: 'downloading' },
+    { phase: 'installing', count: 2, total: 2 },
+    { phase: 'done' }
+  ])
+})
+
+test('installCorpus() stops after five tapes fail in a row and says where', async () => {
+  const r = repo()
+  const broadcast = capture()
+  const many: SermonIndexEntry[] = Array.from({ length: 8 }, (_, i) => ({
+    id: `t${i}`, tapeNo: `50-010${i}`, title: `Tape ${i}`, date: '', durationS: 0
+  }))
+  const fetchSermon = vi.fn(async (): Promise<SermonPayload> => {
+    throw new Error('offline')
+  })
+  const source: MessageSource = { fetchIndex: async () => many, fetchSermon, audioUrl: async () => '' }
+  const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
+
+  installer.installCorpus()
+  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('error'))
+
+  expect(fetchSermon).toHaveBeenCalledTimes(15) // five tapes, three tries each
+  expect((broadcasts.at(-1) as MessageInstallProgress).error).toBe(
+    'The download stopped at tape 50-0104: offline. Retry picks up where it stopped.'
+  )
+  expect(r.count()).toBe(0)
+})
+
+test('downloadAudio() uses the audio link the install recorded, without asking the source', async () => {
+  const r = repo()
+  r.installTape({ ...FIXTURE_INDEX[0], audioUrl: 'https://cdn.example/rapture.m4a' }, FIXTURE_SERMON.paragraphs, [])
+  const broadcast = capture()
+  const source = fakeSource()
+  const audioUrlSpy = vi.spyOn(source, 'audioUrl')
+  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(1) })
+  vi.stubGlobal('fetch', fetchMock)
+  const writeAudio = vi.fn().mockResolvedValue('/fake/library/65-1204.m4a')
+
+  const installer = createMessageInstaller(r, broadcast, { source, writeAudio })
+  installer.downloadAudio('a')
+  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('done'))
+
+  expect(fetchMock).toHaveBeenCalledWith('https://cdn.example/rapture.m4a')
+  expect(audioUrlSpy).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
 })
 
 test('downloadAudio() awaits audioUrl, writes the bytes via writeAudio, sets the audio path, and broadcasts done', async () => {
