@@ -80,8 +80,15 @@ test('the same paragraph files once per distinct part', () => {
   expect(list.map((r) => r.part ?? null)).toEqual([null, { from: 0, to: 0 }]);
 });
 
+test('a row carries the words it puts on screen', () => {
+  repo.add('rapture', 2, { from: 1, to: 1 });
+  const list = repo.add('rapture', 2);
+  expect(list.map((r) => r.text)).toEqual(['A voice.', 'A shout. A voice. A trump.']);
+});
+
 test('a part that no longer fits the paragraph is clamped, and a malformed one is dropped', () => {
   repo.add('rapture', 2, { from: 1, to: 40 });
+  expect(repo.add('rapture', 2, { from: 1, to: 99 })).toHaveLength(1);
   // @ts-expect-error: the part arrives over IPC and may be anything.
   const list = repo.add('rapture', 1, { from: 'x', to: 2 });
   expect(list.map((r) => r.part ?? null)).toEqual([{ from: 1, to: 2 }, null]);

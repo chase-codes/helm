@@ -49,11 +49,14 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
 - **Add an item** puts one more line on a pre-service list card from the rail (the `+`
   chip on the card, or right-click).
 - **Part** and **Whole paragraph** (Message): a part is some of a paragraph's sentences,
-  picked in the hero (click a sentence, Shift-click to build a range). The add chip and the
-  schedule row say so in brackets: `+ Add ¶76 (part)`, `¶76 (part) · Tape 65-1204`.
+  picked in the hero (click a sentence, Shift-click to build a range). It goes on screen as
+  written, with nothing added. The add chip says so in brackets, `+ Add ¶76 (part)`; its
+  schedule row is titled with the part's own first words, over `¶76 (part) · The Rapture`.
   `Whole paragraph` is the button beside the hero label that drops the part; it is always
   drawn and ghosts while the whole paragraph is cued. **Sentence** is the page noun the
   hero's hint uses.
+- **The results' keys line** (Message search, shown while results are up):
+  `↑ ↓ move · Enter cues · again goes live` (`RESULT_KEYS_HINT`).
 - **Clear** empties a field or a list (`Clear field`, `Clear all`). It never means the
   screen; that is Take down.
 - **Release / take back screens**: hand every output to other apps and back

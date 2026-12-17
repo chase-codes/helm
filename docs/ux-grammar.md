@@ -113,18 +113,25 @@ default of 2026-10-12, `MessageMode.tsx:433` `pickQuote`); double click or Go li
 Pre-service is the same shape as the verse rail: a tap switches cards only while
 pre-service is already projecting, never starts it.
 
-The Message hero's **sentence picker** is a third cursor model, under the same condition:
-a click on a sentence of the cued paragraph shows only that part (Shift-click builds a
-range from the last plain click, double-click takes it live), and while that quote is live
-the screen follows the pick. The hint sits under the quote (`SENTENCE_HINT`,
-`SermonCenter.tsx`). A part keeps its paragraph's key, so LIVE, QUEUED and `sameFlow` read
-it as that paragraph; a **schedule row** filed as a part is still a quote row and only
-queues while its tape is live, even when its own paragraph is the one on screen
-(`MessageMode.tsx` `onScreen`).
+The Message hero's **sentence picker** is not a cursor model. A click on a sentence of
+the cued paragraph cues only that part (Shift-click builds a range from the last plain
+click, double-click takes it live); from the keyboard, Tab reaches the picker, Left and
+Right walk the sentences, Space is the click and Shift+Space the Shift-click. While that
+quote is on screen a pick is only marked, with a track-colour outline, the way a `QUEUED`
+item is lined up: Go live, Enter or a double-click shows it, Escape drops it, so the
+congregation never watches a range being built. `Whole paragraph` follows the same rule.
+The hint sits under the hero label (`SENTENCE_HINT`, `SermonCenter.tsx`). A part keeps its
+paragraph's key, so `sameFlow` reads it as that paragraph; LIVE and QUEUED compare the
+words with the live slide (`MessageMode.tsx` `onScreen`), so a **schedule row** filed as a
+part only queues while its tape is live, even when its own paragraph is the one on screen.
 
 Message **search results** answer the keyboard the way the Scripture results do: while a
 query is up, the arrows move a highlight (never the cursor), Enter is a click on the
 highlighted row and Shift+Enter its double-click (`MessageSearchRail.tsx` `onQKeyDown`).
+Enter on the quote that is already cued or queued takes it, so Enter, Enter goes from a
+typed query to the screen; it is a take, so it can never black the projector. The
+highlight rests on the first quote, moves with the pointer only when the pointer moves,
+and Enter and the arrows wait while the rows still answer the previous query.
 
 **Enforced by**
 - `src/shared/presentation/core.ts:46-51` `applyCue`; `:52-58` `goLive` (toggle branch); `:59-75` `takeLive` (identity return so `stateStore.take` skips the broadcast); `:76-98` `showLive` (`sameKind` guard); `:108-129` `invalidate`; `:99-107` `setOutput` refuses `'live'` with no key.
@@ -136,7 +143,7 @@ highlighted row and Shift+Enter its double-click (`MessageSearchRail.tsx` `onQKe
 - `src/renderer/operator/PreServiceMode.tsx:41-44` — `PRE_HINT` and the BUG-018 promise.
 - `src/shared/presentation/core.test.ts` — `takeLive` idempotent on the live key; `isQueuedBehind`; `SongsMode.test.tsx:1273` — Enter is a no-op, not a take-down, when the cue is already live.
 - `SermonMode.test.tsx` "a schedule click while scripture is live queues it (decision 3)" and "a quote row in the tape on screen only queues (2026-10-12 default)".
-- `SermonMode.test.tsx` "showing part of a quote" (a sentence click cues the part under the paragraph key; a filed part of the paragraph on screen queues) and "quote search from the keyboard"; `MessageSearchRail.test.tsx` "results from the keyboard".
+- `SermonMode.test.tsx` "showing part of a quote" (a sentence click cues the part under the paragraph key; a filed part of the paragraph on screen queues), "picking a part while the quote is on screen" and "quote search from the keyboard"; `MessageSearchRail.test.tsx` "results from the keyboard".
 - `src/renderer/operator/railHints.ts` — `railHint()`, the one rail hint sentence; used by `SectionRail.tsx:187`, `ChapterRail.tsx:38`, `ParagraphRail.tsx:23`, `SlidesTrack.tsx:602` and `PreServiceMode.tsx:327`; `railHints.test.ts`.
 - `src/renderer/operator/PreServiceMode.tsx:194` — `onGoLive` runs `verbs.primary` behind its `enabled` flag; `PreServiceMode.test.tsx:536` — "Enter does exactly what clicking the primary slot does" across five screen states.
 

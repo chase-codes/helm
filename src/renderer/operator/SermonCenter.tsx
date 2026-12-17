@@ -1,4 +1,5 @@
-import type { CSSProperties, JSX } from 'react';
+import { useEffect, useRef, type CSSProperties, type JSX, type KeyboardEvent } from 'react';
+import { highlightTokens } from '../../shared/search/highlight';
 import type { Theme } from '../../shared/theme';
 import type { OutputMode, Slide, SlideColumn } from '../../shared/types';
 import { SlideCanvas } from '../shared/SlideCanvas';
@@ -67,6 +68,13 @@ export interface SermonCenterProps {
   quoteSentences?: string[];
   /** The sentences currently chosen, both ends inclusive; null shows the whole paragraph. */
   quotePart?: { from: number; to: number } | null;
+  /** A pick marked while this quote is on screen, not yet shown: the sentences it covers,
+   * or 'whole' for a pending Whole paragraph. Go live commits it. */
+  quotePending?: { from: number; to: number } | 'whole';
+  /** The words being searched for: bolded in the quote, and the first sentence holding one
+   * is scrolled into view when a new quote arrives, so a hit deep in a long paragraph is
+   * not five screens down and unmarked. */
+  quoteHitTokens?: string[];
   /** Click a sentence (Shift-click extends from the last plain click). */
   onPickSentence?: (index: number, shift: boolean) => void;
   /** Double-click a sentence: take just that sentence live. */
@@ -82,7 +90,7 @@ export interface SermonCenterProps {
 }
 
 /** The sentence picker's gestures, in the one rail hint sentence (docs/ux-vocabulary.md). */
-export const SENTENCE_HINT = railHint('sentence', { range: 'build a range' });
+export const SENTENCE_HINT = railHint('sentence', { follows: false, range: 'build a range' });
 
 /** The slide hero's width: the largest 16:9 rectangle that fits the hero card in BOTH
  * dimensions (#56) — full card width in a wide window, clamped by the card's height
@@ -106,6 +114,8 @@ export function SermonCenter({
   quoteSource,
   quoteSentences,
   quotePart = null,
+  quotePending,
+  quoteHitTokens,
   onPickSentence,
   onTakeSentence,
   onWholeParagraph,
@@ -196,17 +206,24 @@ export function SermonCenter({
   // lines); global.css gives `[data-sentence]` the same hover wash buttons get. Chosen
   // sentences wear the track tint, the rest of the paragraph steps back to faint: the hero
   // shows what the screen will show without the text reflowing under the pointer.
+  const inPending = (i: number): boolean =>
+    quotePending !== undefined && (quotePending === 'whole' || (i >= quotePending.from && i <= quotePending.to));
   const sentenceStyle = (i: number): CSSProperties => ({
     cursor: 'pointer',
     userSelect: 'none',
     borderRadius: '4px',
-    color: quotePart === null || inPart(i) ? T.text : T.faint,
+    color: quotePart === null || inPart(i) || inPending(i) ? T.text : T.faint,
     background: inPart(i) ? `${accent}22` : 'transparent',
+    // Marked, not yet on screen: an outline in the track colour, the way a QUEUED item is
+    // lined up behind what is live.
+    boxShadow: inPending(i) ? `inset 0 0 0 1.5px ${accent}` : 'none',
     boxDecorationBreak: 'clone',
     WebkitBoxDecorationBreak: 'clone'
   });
   // Fixed footprint (rule 5): always drawn beside the label, ghosted while the whole
   // paragraph is already what is cued.
+  // Nothing for the button to do while the whole paragraph is cued, or already marked.
+  const wholeIdle = quotePending === 'whole' || (quotePart === null && quotePending === undefined);
   const wholeBtnStyle: CSSProperties = {
     flexShrink: 0,
     height: '24px',
@@ -217,9 +234,54 @@ export function SermonCenter({
     whiteSpace: 'nowrap',
     color: accent,
     background: `${accent}22`,
-    opacity: quotePart === null ? 0.45 : 1,
-    cursor: quotePart === null ? 'default' : 'pointer'
+    opacity: wholeIdle ? 0.45 : 1,
+    cursor: wholeIdle ? 'default' : 'pointer'
   };
+  // The sentence the Tab key lands on (one tab stop for the whole picker): the start of
+  // the marked or cued part, else the first sentence.
+  const tabStop = quotePending && quotePending !== 'whole' ? quotePending.from : (quotePart?.from ?? 0);
+  // The picker from the keyboard: Left/Right walk the sentences, Space is a click and
+  // Shift+Space a Shift-click. Enter is left to the page, where it is Go live.
+  const onSentenceKey = (e: KeyboardEvent<HTMLElement>, i: number): void => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
+      e.preventDefault();
+      e.stopPropagation();
+      const next = i + (e.key === 'ArrowRight' ? 1 : -1);
+      quoteRef.current?.querySelector<HTMLElement>(`[data-sentence="${next}"]`)?.focus();
+    } else if (e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      onPickSentence?.(i, e.shiftKey);
+    }
+  };
+  const quoteRef = useRef<HTMLDivElement | null>(null);
+  // On arrival at a new quote from a search, bring the first sentence holding a searched
+  // word into view. Keyed on the label alone: typing on must not scroll the hero about.
+  const hitTokensRef = useRef(quoteHitTokens);
+  useEffect(() => {
+    hitTokensRef.current = quoteHitTokens;
+  });
+  useEffect(() => {
+    if (variant !== 'quote' || !hitTokensRef.current?.length) return;
+    quoteRef.current?.querySelector('[data-hit]')?.scrollIntoView?.({ block: 'center' });
+  }, [heroLabel, variant]);
+  const sentenceBody = (sentence: string): JSX.Element | string =>
+    quoteHitTokens?.length ? (
+      <>
+        {highlightTokens(sentence, quoteHitTokens, { modern: false, strict: true }).map((seg, k) =>
+          seg.hit ? (
+            <b key={k} data-hit style={{ fontWeight: 700 }}>
+              {seg.text}
+            </b>
+          ) : (
+            seg.text
+          )
+        )}
+      </>
+    ) : (
+      sentence
+    );
   const ondeckStyle: CSSProperties = { flexShrink: 0, padding: '12px 15px', borderRadius: '12px', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.hairline}` };
   const ondeckTagStyle: CSSProperties = {
     display: 'inline-flex',
@@ -253,7 +315,7 @@ export function SermonCenter({
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={heroCardStyle} data-hero-card>
-          {cuedIsLive && (
+          {cuedIsLive && variant !== 'quote' && (
             <LiveBadge theme={T} chip style={{ position: 'absolute', top: '12px', right: '14px', zIndex: 1 }} />
           )}
           {variant === 'verse' ? (
@@ -273,30 +335,38 @@ export function SermonCenter({
               )}
             </div>
           ) : variant === 'quote' ? (
-            <div style={{ margin: 'auto', width: '100%', maxWidth: '720px', padding: '26px 36px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+            <div style={{ margin: 'auto', width: '100%', maxWidth: '720px', padding: '0 36px 26px' }}>
+              {/* Sticky: in a long paragraph the label, the LIVE badge and Whole paragraph
+                  stay in reach however far the quote is scrolled. */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'sticky', top: 0, zIndex: 1, background: T.panel, padding: '22px 0 10px' }}>
                 <div style={{ ...heroLabelStyle, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {heroLabel}
                 </div>
+                {cuedIsLive && <LiveBadge theme={T} chip style={{ flexShrink: 0 }} />}
                 {sentences && onWholeParagraph && (
                   <button
                     style={wholeBtnStyle}
                     onClick={onWholeParagraph}
-                    disabled={quotePart === null}
-                    title={quotePart === null ? 'The whole paragraph is cued' : 'Show the whole paragraph again'}
+                    disabled={wholeIdle}
+                    title={wholeIdle ? 'The whole paragraph is cued' : 'Show the whole paragraph again'}
                   >
                     Whole paragraph
                   </button>
                 )}
               </div>
-              <div style={quoteTextStyle} data-quote-text>
+              {sentences && <div style={{ fontSize: '11.5px', color: T.faint, lineHeight: 1.45 }}>{SENTENCE_HINT}</div>}
+              <div ref={quoteRef} style={quoteTextStyle} data-quote-text>
                 {sentences
                   ? sentences.map((sentence, i) => (
                       <span key={i}>
                         <span
                           role="button"
+                          tabIndex={i === tabStop ? 0 : -1}
+                          aria-pressed={inPart(i)}
                           data-sentence={i}
                           data-in-part={inPart(i) || undefined}
+                          data-pending={inPending(i) || undefined}
+                          onKeyDown={(e) => onSentenceKey(e, i)}
                           style={sentenceStyle(i)}
                           onClick={(e) => onPickSentence?.(i, e.shiftKey)}
                           // Shift-double-click is two range clicks landing fast, not a take.
@@ -304,14 +374,14 @@ export function SermonCenter({
                             if (!e.shiftKey) onTakeSentence?.(i);
                           }}
                         >
-                          {sentence}
+                          {sentenceBody(sentence)}
                         </span>{' '}
                       </span>
                     ))
                   : quoteText}
               </div>
               <div style={quoteSourceStyle}>{quoteSource}</div>
-              {sentences && <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '14px', lineHeight: 1.45 }}>{SENTENCE_HINT}</div>}
+
             </div>
           ) : (
             <div

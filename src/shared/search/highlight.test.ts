@@ -59,3 +59,23 @@ test('snippetAround prefers the typed word over an earlier near-miss', () => {
   expect(s).toContain('trump of God.');
   expect(s).not.toContain('trust');
 });
+
+test('strict bolds the typed word and its forms, and a typo match only when nothing else hit', () => {
+  const hits = (text: string, q: string[]): string[] =>
+    highlightTokens(text, q, { modern: false, strict: true }).filter((x) => x.hit).map((x) => x.text);
+  expect(hits('I trust the trump and the trumpets', ['trump'])).toEqual(['trump', 'trumpets']);
+  expect(hits('I trust the Lord', ['trusy'])).toEqual(['trust']);
+  expect(hits('his house is here', ['is'])).toEqual(['is']);
+});
+
+test('centres a preview on the phrase, not on the first small word', () => {
+  const text = `${'This is one of the sentences he spoke that night. '.repeat(4)}For the trump of God shall sound.`;
+  const snip = snippetAround(text, ['trump', 'of', 'god'], 36, { modern: false });
+  expect(snip.startsWith('… ')).toBe(true);
+  expect(snip.indexOf('trump')).toBeLessThan(40);
+});
+
+test('bolds a small word only beside another bold word', () => {
+  const segs = highlightTokens('One of them heard the trump of God.', ['trump', 'of', 'god'], { strict: true, modern: false });
+  expect(segs.filter((x) => x.hit).map((x) => x.text)).toEqual(['trump', 'of', 'God']);
+});

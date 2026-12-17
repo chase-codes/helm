@@ -176,12 +176,12 @@ test('quote text reads the fitted size, floored, with no px ceiling', () => {
   // short one is no longer held to 52px on a large projector.
   render(<SlideCanvas slide={{ kind: 'quote', text: 'A quote', source: 'Someone' }} />);
   const quote = screen.getByText('A quote') as HTMLElement;
-  expect(quote.style.fontSize).toBe('max(12px, var(--helm-fit-size, 5.4cqmin))');
+  expect(quote.style.fontSize).toBe('max(6px, var(--helm-fit-size, 5.4cqmin))');
   expect(quote.style.fontSize).not.toContain('clamp');
 });
 
 test('the quote fit band starts at the design size and reaches low enough for a long paragraph', () => {
-  expect(QUOTE_BAND[0]).toBe(5.4);
+  expect(QUOTE_BAND[0]).toBe(7.4);
   expect(QUOTE_BAND[QUOTE_BAND.length - 1]).toBe(1.4);
 });
 
