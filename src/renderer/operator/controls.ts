@@ -154,3 +154,60 @@ export function railSecondaryStyle(T: Theme): CSSProperties {
     boxShadow: `inset 0 0 0 1px ${T.border}`
   };
 }
+
+/** `solid` does what a Settings section is for; `outline` is every other button there;
+ *  `danger` is an outline that has turned red (an armed `Really delete?`, a `Retry`). */
+export type SettingsBtnLook = 'solid' | 'outline' | 'danger';
+
+const SETTINGS_BTN = {
+  md: { height: '30px', radius: '8px', font: '12.5px', padX: '12px' },
+  sm: { height: '26px', radius: '7px', font: '11.5px', padX: '10px' }
+} as const;
+
+/**
+ * A button inside Settings (grammar rule 11). A section has at most one solid button, the
+ * amber one: the action the section is there for, which brings something into Helm
+ * (`Install`, `Install the tapes`, `+ Import a song library`, `Back up now`). Everything
+ * else is outlined: a second way to do the same thing, anything that takes away or turns
+ * back (`Delete`, `Restore`, `Reset`), and utilities. Red is an outline too, never a fill.
+ * A button that can do nothing ghosts in place, as the modal primary does. `sm` is for a
+ * button inside a dense row or the section list's foot.
+ */
+export function settingsBtnStyle(
+  T: Theme,
+  look: SettingsBtnLook = 'outline',
+  opts: { enabled?: boolean; size?: 'md' | 'sm' } = {}
+): CSSProperties {
+  const { enabled = true, size = 'md' } = opts;
+  const s = SETTINGS_BTN[size];
+  const solid = look === 'solid' && enabled;
+  const danger = look === 'danger' && enabled;
+  return {
+    height: s.height,
+    padding: `0 ${s.padX}`,
+    borderRadius: s.radius,
+    fontSize: s.font,
+    fontWeight: solid ? 700 : 600,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '7px',
+    whiteSpace: 'nowrap',
+    flexShrink: 0,
+    background: solid ? T.accent : T.panel2,
+    color: solid ? T.accentInk : danger ? T.live : enabled ? T.dim : T.faint,
+    boxShadow: solid ? 'none' : `inset 0 0 0 1px ${danger ? `${T.live}66` : T.border}`,
+    cursor: enabled ? 'pointer' : 'default'
+  };
+}
+
+/** A Settings section's title, and the title of a second part of one (`sub`), which
+ *  stands clear of the controls above it. */
+export function settingsTitleStyle(sub = false): CSSProperties {
+  return { fontSize: '15px', fontWeight: 700, margin: sub ? '26px 0 4px' : '0 0 4px' };
+}
+
+/** The quiet lines under a Settings title: two at most (`SETTINGS_HINT`). */
+export function settingsHintStyle(T: Theme): CSSProperties {
+  return { fontSize: '12.5px', color: T.dim, lineHeight: 1.4, marginBottom: '16px' };
+}

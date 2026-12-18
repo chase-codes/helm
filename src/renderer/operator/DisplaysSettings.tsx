@@ -5,6 +5,8 @@ import { OUTPUT_ROLES, OUTPUT_VIEWS } from '../../shared/displays/roles'
 import type { OutputRole, OutputViewMode } from '../../shared/types'
 import { MONO } from '../shared/fonts'
 import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor } from './controls'
+import { SettingsHead } from './SettingsHead'
+import { SETTINGS_HINT, SETTINGS_TIP } from './settingsCopy'
 
 const VIEW_LABEL: Record<OutputViewMode, string> = {
   slides: 'Slides',
@@ -16,17 +18,6 @@ export function DisplaysSettings(): JSX.Element {
   const T = useContext(ThemeCtx)
   const { displays } = useDisplayStatus()
 
-  const sectionTitleStyle: CSSProperties = {
-    fontSize: '15px',
-    fontWeight: 700,
-    marginBottom: '4px'
-  }
-  const sectionHintStyle: CSSProperties = {
-    fontSize: '12.5px',
-    color: T.dim,
-    lineHeight: 1.4,
-    marginBottom: '16px'
-  }
   const rowStyle: CSSProperties = {
     display: 'flex',
     alignItems: 'center',
@@ -64,13 +55,7 @@ export function DisplaysSettings(): JSX.Element {
 
   return (
     <>
-      <div style={sectionTitleStyle}>Displays</div>
-      <div style={sectionHintStyle}>
-        Each screen Helm drives has a role (what feed it gets) and a view (how it shows it). Mirror
-        shows this operator screen; Leader shows a clean song view for the pulpit. Off leaves a
-        screen entirely alone — note two identical unlabeled monitors share one identity, so
-        marking one off marks both.
-      </div>
+      <SettingsHead title="Displays" hint={SETTINGS_HINT.displays} />
       {displays.map((d) => {
         const name = d.label || `${d.width}×${d.height}`
         return (
@@ -85,6 +70,7 @@ export function DisplaysSettings(): JSX.Element {
               <>
                 <select
                   style={roleSelectStyle}
+                  title={SETTINGS_TIP.role}
                   value={d.role ?? 'audience'}
                   data-testid={`role-${d.fingerprint}`}
                   onChange={(e) =>
@@ -103,6 +89,7 @@ export function DisplaysSettings(): JSX.Element {
                       <button
                         key={v}
                         style={segStyle(d.view === v)}
+                        title={SETTINGS_TIP.view[v]}
                         data-testid={`view-${d.fingerprint}-${v}`}
                         onClick={() => window.helm.displays.setView(d.fingerprint, v)}
                       >

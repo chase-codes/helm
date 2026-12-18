@@ -250,6 +250,8 @@ Enter in the title, is its key. Items it makes list as `N slides · Made in Helm
 - Settings → Bibles: an installed translation has `Delete`, then `Really delete?` in place,
   the same two clicks as `Delete from library`. Retired: `Remove`, `Remove — sure?`.
 - Empty lists name the control that fills them in bold (grammar rule 7).
+- Settings: the two lines under each section title are fixed in `SETTINGS_HINT`, and the
+  tooltips that carry the rest in `SETTINGS_TIP` (`settingsCopy.ts`; grammar rule 11).
 
 ## Allowed per-page differences
 

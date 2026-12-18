@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { useDisplayStatus, useUpdateStatus } from '../shared/useHelm'
+import { settingsBtnStyle } from './controls'
 
 const SITE_URL = 'https://chase-codes.github.io/helm/'
 
@@ -42,16 +43,12 @@ export function UpdateFooter(): JSX.Element {
     lineHeight: 1.35,
     padding: '0 12px'
   }
+  // An outlined Settings button (grammar rule 11), a step lighter because it sits on the
+  // section list's own ground.
   const btnStyle: CSSProperties = {
+    ...settingsBtnStyle(T, 'outline', { size: 'sm' }),
     margin: '0 12px',
-    height: '26px',
-    borderRadius: '7px',
-    background: T.panel3,
-    boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '11.5px',
-    fontWeight: 600,
-    color: T.dim,
-    whiteSpace: 'nowrap'
+    background: T.panel3
   }
   const linkStyle: CSSProperties = { ...noteStyle, color: T.accent, textDecoration: 'underline' }
 

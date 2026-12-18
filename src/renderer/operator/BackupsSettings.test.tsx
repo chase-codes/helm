@@ -48,4 +48,17 @@ describe('BackupsSettings', () => {
     expect(now).toHaveBeenCalled()
     expect(await r.findByText('Backed up by hand · 42 MB')).toBeTruthy()
   })
+
+  it('Back up now is the solid button; Restore is outlined (grammar rule 11)', async () => {
+    stub([DAILY])
+    const r = render(<BackupsSettings />)
+    const restore = await r.findByText('Restore')
+    // Solid carries no outline; every other button in the section does.
+    expect(r.getByText('Back up now').style.boxShadow).toBe('none')
+    expect(restore.style.boxShadow).toContain('inset')
+    expect(r.getByText('Open backups folder').style.boxShadow).toContain('inset')
+    // What the two lines no longer say is on the control it is about.
+    expect(restore.title).toMatch(/can be undone/)
+    expect(r.getByText('Back up now').title).toMatch(/not in a backup/)
+  })
 })

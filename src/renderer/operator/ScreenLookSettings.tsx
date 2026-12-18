@@ -16,7 +16,9 @@ import {
   type LookColor,
   type ScreenLook
 } from '../../shared/screenLook'
-import { segBtnStyle, segWrapStyle } from './controls'
+import { segBtnStyle, segWrapStyle, settingsBtnStyle } from './controls'
+import { SettingsHead } from './SettingsHead'
+import { SETTINGS_HINT, SETTINGS_TIP } from './settingsCopy'
 
 // What the two previews show. Fixed words, so the only thing that moves while the
 // operator tries looks is the look.
@@ -44,8 +46,6 @@ export function ScreenLookSettings(): JSX.Element {
   }
   const onPicture = look.background === LOOK_PICTURE
 
-  const titleStyle: CSSProperties = { fontSize: '15px', fontWeight: 700, marginBottom: '4px' }
-  const hintStyle: CSSProperties = { fontSize: '12.5px', color: T.dim, lineHeight: 1.4, marginBottom: '14px' }
   const groupLabelStyle: CSSProperties = {
     fontSize: '11px',
     fontWeight: 700,
@@ -101,17 +101,9 @@ export function ScreenLookSettings(): JSX.Element {
     ...(family ? { fontFamily: family } : null)
   })
   const pictureRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '12px' }
-  const importBtnStyle: CSSProperties = {
-    height: '30px',
-    padding: '0 12px',
-    borderRadius: '8px',
-    fontSize: '12.5px',
-    fontWeight: 600,
-    color: T.text,
-    background: T.panel2,
-    boxShadow: `inset 0 0 0 1px ${T.border}`,
-    whiteSpace: 'nowrap'
-  }
+  // Grammar rule 11: this section is a set of choices, so it has no solid button. A
+  // picture is one more background to choose from, and Back to Helm's look turns back.
+  const importBtnStyle = settingsBtnStyle(T)
   const dotRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '10px' }
   const dotStyle = (color: string, on: boolean): CSSProperties => ({
     width: '24px',
@@ -124,11 +116,8 @@ export function ScreenLookSettings(): JSX.Element {
   const colourRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '14px', marginBottom: '12px' }
   const colourLabelStyle: CSSProperties = { ...rowLabelStyle, marginBottom: 0, width: '52px' }
   const resetStyle = (on: boolean): CSSProperties => ({
-    ...importBtnStyle,
-    marginTop: '20px',
-    color: on ? T.text : T.faint,
-    opacity: on ? 1 : 0.6,
-    cursor: on ? 'pointer' : 'default'
+    ...settingsBtnStyle(T, 'outline', { enabled: on }),
+    marginTop: '20px'
   })
 
   const fontPills = (label: string, value: string, field: 'songFont' | 'scriptureFont'): JSX.Element => (
@@ -172,13 +161,8 @@ export function ScreenLookSettings(): JSX.Element {
 
   return (
     <>
-      <div style={titleStyle}>Screen look</div>
-      <div style={hintStyle}>
-        The background, fonts and colours for songs, scripture, quotes and announcements. A
-        change shows on the screen at once, so set this up before the service. Slides made in
-        Helm keep their own look.
-      </div>
-      <div style={previewRowStyle} data-testid="look-preview">
+      <SettingsHead title="Screen look" hint={SETTINGS_HINT.screenLook} gap="18px" />
+      <div style={previewRowStyle} data-testid="look-preview" title={SETTINGS_TIP.lookPreview}>
         <div style={previewStyle}>
           <SlideCanvas slide={SAMPLE_SONG} />
         </div>

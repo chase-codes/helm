@@ -255,3 +255,38 @@ describe('SettingsModal: Song schedule', () => {
     expect(onSongScheduleChange).toHaveBeenCalledWith(true)
   })
 })
+
+describe('SettingsModal: one solid button per section (grammar rule 11)', () => {
+  const solid = (name: string): boolean => screen.getByRole('button', { name }).style.boxShadow === 'none'
+
+  it('Message: Install the tapes is solid, + Import a transcript outlined', async () => {
+    renderModal({ initialSection: 'message' })
+    await screen.findByText('0 tapes in library')
+    expect(solid('Install the tapes')).toBe(true)
+    expect(solid('+ Import a transcript')).toBe(false)
+    expect(screen.getByRole('button', { name: '+ Import a transcript' }).title).toMatch(/review it/)
+  })
+
+  it('Songs: + Import a song library is solid, and the schedule switch is the shared one', async () => {
+    renderModal({ initialSection: 'songs' })
+    await act(async () => {})
+    expect(solid('+ Import a song library')).toBe(true)
+    const [off, on] = [...screen.getByRole('group', { name: 'Song schedule' }).querySelectorAll('button')]
+    expect(off.style.height).toBe('30px')
+    expect(on.title).toMatch(/Schedule and Library/)
+    expect(off.title).toMatch(/schedule is kept/)
+  })
+
+  it('every section opens with a title and one hint', async () => {
+    for (const section of ['bibles', 'message', 'shortcuts'] as SettingsSection[]) {
+      renderModal({ initialSection: section })
+      await act(async () => {})
+      expect(document.querySelectorAll('[data-settings-hint]').length, section).toBe(1)
+      cleanup()
+    }
+    // Two parts, two hints.
+    renderModal({ initialSection: 'songs' })
+    await act(async () => {})
+    expect(document.querySelectorAll('[data-settings-hint]').length).toBe(2)
+  })
+})

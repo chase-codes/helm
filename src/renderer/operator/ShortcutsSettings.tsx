@@ -8,6 +8,9 @@ import {
 } from '../../shared/hotkeys/actions'
 import { bindingConflict, eventToBinding, formatBinding } from '../../shared/hotkeys/match'
 import { MONO } from '../shared/fonts'
+import { settingsBtnStyle } from './controls'
+import { SettingsHead } from './SettingsHead'
+import { SETTINGS_HINT } from './settingsCopy'
 
 export interface ShortcutsSettingsProps {
   overrides: HotkeyOverrides
@@ -97,24 +100,13 @@ export function ShortcutsSettings({ overrides, onChange }: ShortcutsSettingsProp
     fontWeight: 700,
     margin: '18px 0 4px'
   }
-  const resetBtnStyle: CSSProperties = {
-    height: '26px',
-    padding: '0 10px',
-    borderRadius: '7px',
-    background: 'transparent',
-    boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '11.5px',
-    fontWeight: 600,
-    color: T.dim
-  }
+  // Reset turns a key back, so it is outlined (grammar rule 11); the small size keeps a
+  // row its height when its Reset appears.
+  const resetBtnStyle = settingsBtnStyle(T, 'outline', { size: 'sm' })
 
   return (
     <div>
-      <div style={{ fontSize: '15px', fontWeight: 700, marginBottom: '4px' }}>Shortcuts</div>
-      <div style={{ fontSize: '12.5px', color: T.dim, lineHeight: 1.4, marginBottom: '4px' }}>
-        Click a key to rebind it, then press the new key. Single-letter keys never fire while
-        you&rsquo;re typing in a field.
-      </div>
+      <SettingsHead title="Shortcuts" hint={SETTINGS_HINT.shortcuts} gap="4px" />
       {GROUPS.filter((g) => HOTKEY_ACTIONS.some((a) => a.scope === g.scope)).map((g) => (
         <div key={g.scope}>
           <div style={groupTitleStyle}>{g.title}</div>

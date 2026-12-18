@@ -8,7 +8,9 @@ import {
 } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { ModalShell } from './ModalShell'
-import { modalDoneStyle, modalFooterStyle } from './controls'
+import { modalDoneStyle, modalFooterStyle, segBtnStyle, segWrapStyle, settingsBtnStyle } from './controls'
+import { SettingsHead } from './SettingsHead'
+import { SETTINGS_HINT, SETTINGS_TIP } from './settingsCopy'
 import { MessageImport } from './MessageImport'
 import { SongImport } from './SongImport'
 import { useEscapeToClose } from './useEscapeToClose'
@@ -257,17 +259,6 @@ export function SettingsModal({
     overflowY: 'auto',
     padding: '18px 22px'
   }
-  const sectionTitleStyle: CSSProperties = {
-    fontSize: '15px',
-    fontWeight: 700,
-    marginBottom: '4px'
-  }
-  const sectionHintStyle: CSSProperties = {
-    fontSize: '12.5px',
-    color: T.dim,
-    lineHeight: 1.4,
-    marginBottom: '16px'
-  }
   const rowStyle: CSSProperties = {
     display: 'flex',
     alignItems: 'center',
@@ -308,38 +299,11 @@ export function SettingsModal({
   }
   const progressLabelStyle: CSSProperties = { fontSize: '12.5px', color: T.dim }
   const errorLabelStyle: CSSProperties = { fontSize: '12.5px', color: T.live, maxWidth: '220px' }
-  const ghostBtnStyle = (armed: boolean): CSSProperties => ({
-    height: '30px',
-    padding: '0 12px',
-    borderRadius: '8px',
-    background: T.panel2,
-    boxShadow: `inset 0 0 0 1px ${armed ? T.live + '66' : T.border}`,
-    fontSize: '12.5px',
-    fontWeight: 600,
-    color: armed ? T.live : T.dim,
-    whiteSpace: 'nowrap'
-  })
-  const retryBtnStyle: CSSProperties = {
-    height: '30px',
-    padding: '0 12px',
-    borderRadius: '8px',
-    background: 'transparent',
-    boxShadow: `inset 0 0 0 1px ${T.live}55`,
-    fontSize: '12.5px',
-    fontWeight: 600,
-    color: T.live,
-    whiteSpace: 'nowrap'
-  }
-  const installBtnStyle: CSSProperties = {
-    height: '30px',
-    padding: '0 14px',
-    borderRadius: '8px',
-    background: T.accent,
-    color: T.accentInk,
-    fontWeight: 700,
-    fontSize: '12.5px',
-    whiteSpace: 'nowrap'
-  }
+  // Grammar rule 11: the solid button is the one a section is there for (Install, Install
+  // the tapes, + Import a song library); the rest are outlined, and red is an outline too.
+  const ghostBtnStyle = (armed: boolean): CSSProperties => settingsBtnStyle(T, armed ? 'danger' : 'outline')
+  const retryBtnStyle = settingsBtnStyle(T, 'danger')
+  const installBtnStyle = settingsBtnStyle(T, 'solid')
 
   const installMessageCorpus = (): void => {
     window.helm.message.installCorpus()
@@ -374,7 +338,7 @@ export function SettingsModal({
       )
     }
     return (
-      <button style={installBtnStyle} onClick={installMessageCorpus}>
+      <button style={installBtnStyle} title={SETTINGS_TIP.installTapes} onClick={installMessageCorpus}>
         Install the tapes
       </button>
     )
@@ -477,11 +441,7 @@ export function SettingsModal({
             )}
             {section === 'bibles' && (
               <>
-                <div style={sectionTitleStyle}>Bibles</div>
-                <div style={sectionHintStyle}>
-                  Installed translations appear in the translation picker on the Sermon page. KJV ships with
-                  Helm and can&rsquo;t be removed.
-                </div>
+                <SettingsHead title="Bibles" hint={SETTINGS_HINT.bibles} />
                 <div>
                   {manifest.map((entry) => (
                     <div key={entry.id} style={rowStyle}>
@@ -495,42 +455,24 @@ export function SettingsModal({
             )}
             {section === 'songs' && (
               <>
-                <div style={sectionTitleStyle}>Songs</div>
-                <div style={sectionHintStyle}>
-                  Bring your song library over from another program, such as EasyWorship. You
-                  review the songs before anything is added, and a song already in Helm is
-                  never added twice.
-                </div>
+                <SettingsHead title="Songs" hint={SETTINGS_HINT.songs} />
                 <div>
-                  <button style={ghostBtnStyle(false)} onClick={() => setSongImportOpen(true)}>
+                  <button
+                    style={installBtnStyle}
+                    title={SETTINGS_TIP.importSongs}
+                    onClick={() => setSongImportOpen(true)}
+                  >
                     + Import a song library
                   </button>
                 </div>
-                <div style={{ ...sectionTitleStyle, marginTop: '26px' }}>Song schedule</div>
-                <div style={sectionHintStyle}>
-                  Line up this Sunday&rsquo;s songs ahead of time and run the song service from
-                  that list. The Songs page gets two tabs, Schedule and Library, and every
-                  library song gets a <b>+</b> to add it. Turn it off and the page goes back to
-                  the library alone; the schedule is kept.
-                </div>
+                <SettingsHead sub title="Song schedule" hint={SETTINGS_HINT.songSchedule} />
                 <div>
-                  <div
-                    role="group"
-                    aria-label="Song schedule"
-                    style={{ display: 'inline-flex', gap: '4px', background: T.panel2, padding: '4px', borderRadius: '10px' }}
-                  >
+                  <div role="group" aria-label="Song schedule" style={segWrapStyle(T)}>
                     {[false, true].map((on) => (
                       <button
                         key={String(on)}
-                        // The Appearance section's segmented control, value for value.
-                        style={{
-                          padding: '7px 16px',
-                          borderRadius: '7px',
-                          fontSize: '13px',
-                          fontWeight: songSchedule === on ? 700 : 600,
-                          color: songSchedule === on ? T.accentInk : T.dim,
-                          background: songSchedule === on ? T.accent : 'transparent'
-                        }}
+                        style={segBtnStyle(T, songSchedule === on)}
+                        title={on ? SETTINGS_TIP.scheduleOn : SETTINGS_TIP.scheduleOff}
                         aria-pressed={songSchedule === on}
                         onClick={() => onSongScheduleChange(on)}
                       >
@@ -543,13 +485,7 @@ export function SettingsModal({
             )}
             {section === 'message' && (
               <>
-                <div style={sectionTitleStyle}>Message</div>
-                <div style={sectionHintStyle}>
-                  Install the tapes to download every sermon transcript from Voice of God
-                  Recordings (branham.org) into the library, about 1,200 tapes. It takes a while.
-                  If it stops, Retry picks up where it stopped, and tapes already in the library
-                  are skipped.
-                </div>
+                <SettingsHead title="Message" hint={SETTINGS_HINT.message} />
                 <div style={rowStyle}>
                   <span style={nameStyle}>
                     {messageCount === null
@@ -558,12 +494,10 @@ export function SettingsModal({
                   </span>
                   {renderMessageInstallStatus()}
                 </div>
-                <div style={sectionHintStyle}>
-                  Or import one transcript file by hand and review it before it&rsquo;s added.
-                </div>
-                <div>
+                <div style={{ marginTop: '14px' }}>
                   <button
-                    style={{ ...ghostBtnStyle(false), display: 'inline-flex', alignItems: 'center', gap: '7px' }}
+                    style={ghostBtnStyle(false)}
+                    title={SETTINGS_TIP.importTranscript}
                     onClick={() => setMessageImportOpen(true)}
                   >
                     + Import a transcript
