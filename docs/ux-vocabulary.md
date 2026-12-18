@@ -34,6 +34,10 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
 
 ## Supporting words
 
+- **Back up now**, **Restore** and **Really restore?** (Settings → Backups): a backup is a
+  copy of the library; Restore puts one back and restarts Helm, after the same two-click
+  confirm as `Delete from library`. The library in use is kept as a backup first, so the
+  way to undo a restore is another restore.
 - **‹ Previous** and **Next ›**: the step buttons, identical on every page. The unit goes in
   the tooltip only: "Previous section", "Next verse", "Next paragraph", "Next slide",
   "Next card". Retired: `‹ Back`, `‹ Prev`, `Cue next ›`, `Next verse ›`, bare `‹` and `›`.

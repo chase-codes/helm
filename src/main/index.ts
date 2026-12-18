@@ -6,6 +6,8 @@ import icon from '../../resources/icon.png?asset'
 import { CH } from '../shared/types'
 import { broadcastAll } from './broadcast'
 import { openDb } from './db'
+import { openDbAtStartup, type OpenFailure, type OpenFailureChoice } from './dbStartup'
+import { backupLive, type BackupPaths } from './dbBackup'
 import { createSongsRepo } from './songsRepo'
 import { createSongUsageRecorder } from './songUsage'
 import { createBiblesRepo } from './biblesRepo'
@@ -159,6 +161,50 @@ if (!isPrimaryInstance) {
   installWindowGuards(app, (url) => void shell.openExternal(url))
 }
 
+// helm.db wouldn't open: say so, and offer the newest backup. Runs before any window
+// exists, so it is a plain system dialog.
+function askAboutBrokenLibrary(f: OpenFailure): OpenFailureChoice {
+  const detail = String(f.error instanceof Error ? f.error.message : f.error).slice(0, 300)
+  const kept = 'The file that wouldn’t open is kept in the backups folder.'
+  if (!f.canStartFresh) {
+    dialog.showMessageBoxSync({
+      type: 'error',
+      title: 'Helm',
+      message: 'Helm couldn’t open its library.',
+      detail: `Helm may not be allowed to write to its data folder, or the disk may be full.\n\nDetails: ${detail}`,
+      buttons: ['Quit']
+    })
+    return 'quit'
+  }
+  if (f.backup) {
+    const when = new Date(f.backup.at).toLocaleString(undefined, {
+      weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+    })
+    const i = dialog.showMessageBoxSync({
+      type: 'error',
+      title: 'Helm',
+      message: 'Helm couldn’t open its library.',
+      detail: `The library file may be damaged. Helm has a backup from ${when}. Restoring it brings back your songs, schedules and settings as they were then.\n\n${kept}\n\nDetails: ${detail}`,
+      buttons: ['Restore the backup', 'Start with an empty library', 'Quit'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true
+    })
+    return (['restore', 'fresh', 'quit'] as const)[i] ?? 'quit'
+  }
+  const i = dialog.showMessageBoxSync({
+    type: 'error',
+    title: 'Helm',
+    message: 'Helm couldn’t open its library.',
+    detail: `The library file may be damaged, and there is no backup to restore. Starting with an empty library lets you keep working.\n\n${kept}\n\nDetails: ${detail}`,
+    buttons: ['Start with an empty library', 'Quit'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true
+  })
+  return i === 0 ? 'fresh' : 'quit'
+}
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
@@ -179,7 +225,31 @@ app.whenReady().then(() => {
     if (details.reason !== 'clean-exit') console.warn('[recovery] child process gone:', details.type, details.reason)
   })
 
-  const db = openDb(join(app.getPath('userData'), 'helm.db'))
+  const backupPaths: BackupPaths = {
+    dbPath: join(app.getPath('userData'), 'helm.db'),
+    dir: join(app.getPath('userData'), 'backups')
+  }
+  const opened = openDbAtStartup({
+    paths: backupPaths,
+    version: app.getVersion(),
+    open: openDb,
+    ask: askAboutBrokenLibrary
+  })
+  if (!opened) {
+    app.quit()
+    return
+  }
+  const db = opened
+  // One copy a day, in the background: SQLite's online backup copies a slice at a time,
+  // so live control never waits on it. Checked again hourly for a Helm left open overnight.
+  const dailyBackup = (): void => {
+    backupLive(backupPaths, 'daily', (dest) => db.backup(dest)).then(
+      (made) => made && console.log(`[backup] saved ${made}`),
+      (err) => console.error('[backup] daily copy failed', err)
+    )
+  }
+  setTimeout(dailyBackup, 20_000)
+  setInterval(dailyBackup, 60 * 60 * 1000)
   const libRoot = libraryRoot()
   registerMediaProtocol(libRoot)
   const repo = createSongsRepo(db)
@@ -278,7 +348,11 @@ app.whenReady().then(() => {
     songImport,
     keySheetFiles,
     songSources,
-    updater
+    updater,
+    backups: {
+      paths: backupPaths,
+      copyLive: (dest) => db.backup(dest)
+    }
   })
 
   buildMenu()

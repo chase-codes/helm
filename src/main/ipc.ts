@@ -1,4 +1,4 @@
-import { app, ipcMain, screen } from 'electron';
+import { app, ipcMain, screen, shell } from 'electron';
 import os from 'node:os';
 import { CH, type HelmApi, type FeedbackContext } from '../shared/types';
 import { feedbackUrl, osLabel, sendFeedback } from './feedback';
@@ -19,6 +19,7 @@ import type { SongImport } from './songImport';
 import type { KeySheetFiles } from './keySheetFiles';
 import type { SongSources } from './songSources';
 import type { Updater } from './updater';
+import { backupLive, listBackups, requestRestore, type BackupPaths } from './dbBackup';
 import { parseMessageText } from '../shared/message/parseImport';
 import { presentation } from './stateStore';
 import { FADE_SETTING } from '../shared/presentation/fade';
@@ -77,6 +78,7 @@ export interface IpcDeps {
   keySheetFiles: KeySheetFiles;
   songSources: SongSources;
   updater: Updater;
+  backups: { paths: BackupPaths; copyLive: (dest: string) => Promise<unknown> };
 }
 
 export function registerIpc(deps: IpcDeps): void {
@@ -235,6 +237,24 @@ export function registerIpc(deps: IpcDeps): void {
   handleApi<HelmApi['updates']['check']>(CH.updatesCheck, () => updater.check());
   handleApi<HelmApi['updates']['install']>(CH.updatesInstall, () => updater.install());
   handleApi<HelmApi['app']['version']>(CH.appGetVersion, () => app.getVersion());
+
+  const shownBackups = (): ReturnType<typeof listBackups> =>
+    listBackups(deps.backups.paths.dir).filter((b) => b.kind !== 'damaged');
+  handleApi<HelmApi['backups']['list']>(CH.backupsList, () => shownBackups());
+  handleApi<HelmApi['backups']['now']>(CH.backupsNow, async () => {
+    await backupLive(deps.backups.paths, 'manual', deps.backups.copyLive);
+    return shownBackups();
+  });
+  // The swap happens on the next launch, before the database is open (dbStartup).
+  handleApi<HelmApi['backups']['restore']>(CH.backupsRestore, (file) => {
+    if (!shownBackups().some((b) => b.file === file)) throw new Error('No such backup');
+    requestRestore(deps.backups.paths, file);
+    app.relaunch();
+    app.quit();
+  });
+  onApi<HelmApi['backups']['openFolder']>(CH.backupsOpenFolder, () => {
+    void shell.openPath(deps.backups.paths.dir);
+  });
 
   const feedbackContext = (): FeedbackContext => ({
     version: app.getVersion(),
