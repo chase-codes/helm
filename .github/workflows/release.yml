@@ -3,7 +3,8 @@ on:
   push:
     tags: ['v*']
   # Release from the browser: Actions → Release → Run workflow on main. The version
-  # comes from package.json; the draft release targets the commit that was built, and
+  # comes from package.json and the notes from docs/releases/<version>.md; the draft
+  # release targets the commit that was built, and
   # publishing the draft creates the v<version> tag there. Refuses a version whose tag
   # already exists (bump package.json first).
   workflow_dispatch:
@@ -76,8 +77,12 @@ jobs:
           if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
             TAG="v$(node -p "require('./package.json').version")"
           fi
+          # The notes come from docs/releases/<version>.md when that file exists, so
+          # publishing the draft is the only step left to do by hand.
+          NOTES="docs/releases/${TAG#v}.md"
+          [ -f "$NOTES" ] || { NOTES="$RUNNER_TEMP/empty-notes.md"; : > "$NOTES"; }
           gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "${TAG#v}" --notes ""
+            gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "${TAG#v}" --notes-file "$NOTES"
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Build installer and publish draft release
