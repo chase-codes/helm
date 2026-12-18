@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SchedulePanel, type ScheduleRow } from './SchedulePanel'
+import { SCHEDULE_HINT, SchedulePanel, type ScheduleRow } from './SchedulePanel'
 import { themeFor } from '../../shared/theme'
 import { railHint } from './railHints'
 
@@ -165,6 +165,13 @@ describe('SchedulePanel', () => {
     render(<SchedulePanel {...baseProps} />)
     expect(screen.getByText(railHint('reading', { follows: false, range: 'select a range' }))).toBeTruthy()
     expect(screen.queryByText(/screen follows/)).toBeNull()
+  })
+
+  it('gives a long schedule the room: the hint stays in the label tooltip', () => {
+    const many: ScheduleRow[] = Array.from({ length: 4 }, (_, i) => ({ ...rows()[0], id: `r${i + 1}`, title: `John 3:${i + 1}` }))
+    render(<SchedulePanel {...baseProps} rows={many} />)
+    expect(document.querySelector('[data-rail-hint]')).toBeNull()
+    expect(screen.getByText('SCRIPTURE SCHEDULE').getAttribute('title')).toBe(SCHEDULE_HINT)
   })
 
   it('leaves the hint to the empty state when there are no readings', () => {

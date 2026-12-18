@@ -173,7 +173,8 @@ describe('song schedule: a mode the operator turns on', () => {
     installStub(['s1', 's2', 's3', 's4']);
     renderMode();
     await waitFor(() => expect(scheduleRows()).toHaveLength(4));
-    expect(document.querySelector('[data-schedule-hint]')).toBeNull();
+    // The section rail has its own hint, so look for this sentence, not for any hint.
+    expect(screen.queryByText(SONG_SCHEDULE_HINT)).toBeNull();
     expect(screen.getByText('SONG SCHEDULE').getAttribute('title')).toBe(SONG_SCHEDULE_HINT);
   });
 

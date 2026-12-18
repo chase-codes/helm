@@ -2,6 +2,8 @@ import { useState, type CSSProperties, type JSX, type KeyboardEvent, type MouseE
 import type { Theme } from '../../shared/theme';
 import { norm } from '../../shared/search/fuzzy';
 import { ListEmpty } from './ListEmpty';
+import { railHint } from './railHints';
+import { RailHint } from './RailHint';
 import { DangerGhostButton } from './DangerGhostButton';
 import { UndoToast } from './UndoToast';
 import { MONO } from '../shared/fonts';
@@ -92,6 +94,10 @@ export interface MessageSearchRailProps {
   /** Identifies the query the rows were fetched for; the highlight resets when it changes. */
   resultsFor?: string;
 }
+
+/** The quote schedule's hint. A click never moves the screen here (the 2026-10-12 default),
+ * so it has no follow clause, like the Scripture schedule's. */
+export const QUOTE_SCHEDULE_HINT = railHint('quote', { follows: false, range: 'select a range' });
 
 /** The one line that teaches the results' keys while they are up (docs/ux-vocabulary.md). */
 export const RESULT_KEYS_HINT = '↑ ↓ move · Enter cues · again goes live';
@@ -368,7 +374,7 @@ export function MessageSearchRail({
       ) : (
         <>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 14px 8px', flexShrink: 0 }}>
-            <div style={{ ...sectionHeaderStyle(''), minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title="Quote schedule">
+            <div style={{ ...sectionHeaderStyle(''), minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={QUOTE_SCHEDULE_HINT}>
               QUOTE SCHEDULE
             </div>
             {onClearAll && scheduleRows.length > 0 && (
@@ -379,6 +385,7 @@ export function MessageSearchRail({
               />
             )}
           </div>
+          <RailHint theme={T} text={QUOTE_SCHEDULE_HINT} rows={scheduleRows.length} style={{ padding: '0 14px 8px' }} />
           <div style={scrollWrapStyle}>
             {scheduleRows.length === 0 &&
               (hasTapes ? (

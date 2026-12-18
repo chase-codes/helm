@@ -27,4 +27,24 @@ describe('ParagraphRail', () => {
     expect(screen.getByText(railHint('paragraph'))).toBeTruthy()
     expect(screen.queryByText(/[Tt]ap /)).toBeNull()
   })
+
+  it('gives a long tape the room: the hint stays in the heading tooltip', () => {
+    render(
+      <ParagraphRail
+        theme={themeFor('classic', 'dark')}
+        dark
+        width={330}
+        title="TAPE 65-1204"
+        plannedCount={0}
+        paragraphs={[1, 2, 3, 4].map((ord) => ({ ord, label: String(ord), text: `Paragraph ${ord}` }))}
+        cuedOrd={1}
+        isLive={() => false}
+        plannedSet={new Set<number>()}
+        onSelect={vi.fn()}
+        onActivate={vi.fn()}
+      />
+    )
+    expect(document.querySelector('[data-rail-hint]')).toBeNull()
+    expect(screen.getByText('TAPE 65-1204').getAttribute('title')).toBe(railHint('paragraph'))
+  })
 })

@@ -31,9 +31,12 @@ import type { PanelWidthControl } from './usePanelWidth';
 import { Z_POPOVER, Z_POPOVER_SCRIM } from './zLayers';
 import { MONO } from '../shared/fonts';
 import { railHint } from './railHints';
+import { RailHint } from './RailHint';
 import { scheduleRowStyle } from './railTint';
 import { LiveBadge, RowStateMark } from './StateBadge';
 import type { ResolvedHotkey } from '../../shared/hotkeys/match';
+
+const SLIDE_HINT = railHint('slide');
 
 /**
  * Delegate this mode populates on `slidesKeyRef` while active — mirrors MessageMode's
@@ -708,13 +711,12 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
       {selected && isMultiSlide(selected) && (
         <div style={comingPanelStyle}>
           <div style={{ padding: '14px 15px 10px', flexShrink: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+            {/* The hint's tooltip sits on the heading row; the name keeps its own (it clips). */}
+            <div title={SLIDE_HINT} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
               <div data-deck-title title={selected.title} style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selected.title}</div>
               <div style={{ fontFamily: MONO, fontSize: '10px', color: T.sermon, flexShrink: 0, whiteSpace: 'nowrap' }}>{countLabel(slides.length)}</div>
             </div>
-            <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '6px', lineHeight: 1.45 }}>
-              {railHint('slide')}
-            </div>
+            <RailHint theme={T} text={SLIDE_HINT} rows={slides.length} style={{ marginTop: '6px' }} />
           </div>
           <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 12px 14px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
             {slides.map((sl, i) => {

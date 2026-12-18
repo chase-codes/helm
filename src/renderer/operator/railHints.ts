@@ -15,3 +15,12 @@ export function railHint(noun: string, { follows = true, range }: RailHintOpts =
   if (range) parts.push(`Shift-click to ${range}.`);
   return parts.join(' ');
 }
+
+/** A hint shows on the surface while its list has this many rows or fewer; past it the
+ * rows get the room and the sentence lives in the heading's tooltip. An empty list shows
+ * its invitation instead (rule 7). One number for every rail and schedule. */
+export const HINT_MAX_ROWS = 3;
+
+export function railHintShows(rows: number): boolean {
+  return rows > 0 && rows <= HINT_MAX_ROWS;
+}

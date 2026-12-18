@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { MessageSearchRail, type MsgScheduleRow } from './MessageSearchRail'
+import { MessageSearchRail, QUOTE_SCHEDULE_HINT, type MsgScheduleRow } from './MessageSearchRail'
 import { themeFor } from '../../shared/theme'
 
 afterEach(cleanup)
@@ -175,13 +175,30 @@ describe('MessageSearchRail — quote schedule list kit (#90, #88, #86)', () => 
   })
 })
 
+describe('MessageSearchRail: the quote schedule hint', () => {
+  it('explains the gestures while the schedule is short, without a follow clause', () => {
+    render(<MessageSearchRail {...baseProps} scheduleRows={[scheduleRow()]} />)
+    expect(screen.getByText(QUOTE_SCHEDULE_HINT)).toBeTruthy()
+    expect(QUOTE_SCHEDULE_HINT).not.toMatch(/screen follows/)
+  })
+
+  it('keeps it in the label tooltip once the schedule is long, and leaves an empty one to its invitation', () => {
+    const many = ['q1', 'q2', 'q3', 'q4'].map((id) => scheduleRow({ id, title: `Quote ${id}` }))
+    const { rerender } = render(<MessageSearchRail {...baseProps} scheduleRows={many} />)
+    expect(document.querySelector('[data-rail-hint]')).toBeNull()
+    expect(screen.getByText('QUOTE SCHEDULE').getAttribute('title')).toBe(QUOTE_SCHEDULE_HINT)
+    rerender(<MessageSearchRail {...baseProps} scheduleRows={[]} />)
+    expect(document.querySelector('[data-rail-hint]')).toBeNull()
+  })
+})
+
 describe('MessageSearchRail: + Add files the cued paragraph', () => {
   it('renders the add chip at the top of the rail and fires onAdd', () => {
     const onAdd = vi.fn()
     render(<MessageSearchRail {...baseProps} add={{ label: '+ Add ¶3', onAdd, planned: false }} />)
     const chip = screen.getByRole('button', { name: '+ Add ¶3' })
     // Above the list header: one add chip, top of every rail.
-    expect(chip.compareDocumentPosition(screen.getByTitle('Quote schedule')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(chip.compareDocumentPosition(screen.getByText('QUOTE SCHEDULE')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     fireEvent.click(chip)
     expect(onAdd).toHaveBeenCalledTimes(1)
   })

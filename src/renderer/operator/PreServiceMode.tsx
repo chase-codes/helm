@@ -30,6 +30,7 @@ import { liveRing } from './railTint';
 import { CuedBadge, LiveBadge } from './StateBadge';
 import { MONO } from '../shared/fonts';
 import { railHint } from './railHints';
+import { RailHint } from './RailHint';
 import { PageHeaderRow } from './PageHeaderRow';
 import { railAddStyle } from './controls';
 import { RowNumber } from './RowNumber';
@@ -54,10 +55,10 @@ interface RemovedCard {
 // rail's: at the 1200px minimum window the shared row has to fit in what the rail leaves.
 const PRE_RAIL = { def: 320, min: 240, max: 360, anchor: 'left' } as const;
 
-// Must keep the engine's promise exactly (BUG-018): a click is navigation, so it switches the
-// screen only while pre-service is already projecting, and never starts projecting.
-const PRE_HINT =
-  'The loop rotates through the cards on the left while people arrive. Click a card to cue it; "Start loop" or "Show this card" puts it on the screen. Once pre-service is live, a click switches cards straight away. Move to Songs when the music starts.';
+// The rail's one hint (rule 6). Its follow clause must keep the engine's promise exactly
+// (BUG-018): a click is navigation, so it switches the screen only while pre-service is
+// already projecting, and never starts projecting.
+export const PRE_RAIL_HINT = `${railHint('card', { range: 'select a range' })} Drag a card to move it. Toggle cards in or out of the rotation.`;
 
 // The add chip says only `+ Add a card`, like every rail's (`+ Add a song`, `+ Add a slide`).
 // The kinds of card it used to list in its label ride in the tooltip, in the editor's words.
@@ -389,17 +390,6 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
   // ‹ › and this page's extras left of the spacer, then Take down and the primary slot.
   // It never wraps, so Take down can't land on an orphan second line.
   const transportStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '14px', flexShrink: 0 };
-  const hintStyle: CSSProperties = {
-    width: '100%',
-    maxWidth: '680px',
-    alignSelf: 'center',
-    flexShrink: 0,
-    textAlign: 'center',
-    fontSize: '13px',
-    color: T.dim,
-    marginTop: '12px',
-    lineHeight: 1.5
-  };
 
   const rootStyle: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', gap: '1px', background: T.hairline };
   const centerStyle: CSSProperties = {
@@ -419,12 +409,10 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
       <div style={preRailStyle} data-pre-rail>
         <div style={{ padding: '13px 13px 3px', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600 }}>PRE-SERVICE LOOP</span>
+            <span title={PRE_RAIL_HINT} style={{ fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600 }}>PRE-SERVICE LOOP</span>
             <span style={loopCountTag}>{`${enabledCount} IN LOOP`}</span>
           </div>
-          <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '5px', lineHeight: 1.4 }}>
-            {`${railHint('card', { range: 'select a range' })} Drag a card to move it. Toggle cards in or out of the rotation.`}
-          </div>
+          <RailHint theme={T} text={PRE_RAIL_HINT} rows={cards.length} style={{ marginTop: '5px' }} />
           <button style={addChipStyle} onClick={() => openEditor('new')} title={ADD_CARD_TITLE}>
             + Add a card
           </button>
@@ -708,7 +696,6 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
           {selectedIsLive && <LiveBadge theme={T} chip style={{ position: 'absolute', top: '12px', right: '14px', zIndex: 1 }} />}
           <SlideHero slide={preSlideFor(cardForSlide)} />
         </div>
-        <div style={hintStyle}>{PRE_HINT}</div>
         <div style={transportStyle} data-transport-bar>
           <button style={ghostBtn} onClick={() => window.helm.preservice.step(-1)} title="Previous card">
             ‹ Previous

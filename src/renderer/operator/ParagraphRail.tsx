@@ -5,6 +5,7 @@ import { CuedBadge, LiveBadge } from './StateBadge';
 import type { MessageParagraph } from '../../shared/types';
 import { MONO } from '../shared/fonts';
 import { railHint } from './railHints';
+import { RailHint } from './RailHint';
 import { paragraphScreens } from '../../shared/message/screens';
 
 export interface ParagraphRailProps {
@@ -57,10 +58,10 @@ export function ParagraphRail({
     <div style={panelStyle}>
       <div style={{ padding: '14px 15px 10px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>{title}</div>
+          <div title={HINT} style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>{title}</div>
           <div style={{ fontFamily: MONO, fontSize: '10px', color: T.message }}>{plannedCount ? `${plannedCount} planned` : 'none planned'}</div>
         </div>
-        <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '6px', lineHeight: 1.45 }}>{HINT}</div>
+        <RailHint theme={T} text={HINT} rows={paragraphs.length} style={{ marginTop: '6px' }} />
       </div>
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 12px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {paragraphs.map((p, i) => {
