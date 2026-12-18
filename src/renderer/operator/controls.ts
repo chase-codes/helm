@@ -212,5 +212,5 @@ export function settingsTitleStyle(sub = false): CSSProperties {
 
 /** The quiet lines under a Settings title: two at most (`SETTINGS_HINT`). */
 export function settingsHintStyle(T: Theme): CSSProperties {
-  return { fontSize: TYPE.body, color: T.dim, lineHeight: 1.4, marginBottom: '16px' };
+  return { fontSize: TYPE.small, color: T.dim, lineHeight: 1.4, marginBottom: '16px' };
 }
