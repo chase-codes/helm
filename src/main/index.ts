@@ -42,6 +42,7 @@ import {
 import { registerMediaProtocol, libraryRoot } from './library'
 import { presentation } from './stateStore'
 import { watchForRecovery } from './windowRecovery'
+import { installWindowGuards } from './windowGuards'
 import { DEFAULT_FADE_MS, FADE_SETTING } from '../shared/presentation/fade'
 
 protocol.registerSchemesAsPrivileged([
@@ -105,11 +106,6 @@ function createWindow(): void {
     closeAllOutputs()
   })
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
-    return { action: 'deny' }
-  })
-
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
@@ -140,10 +136,34 @@ function buildMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
+// One Helm per profile. A second copy would put its own always-on-top screens over the
+// projector and write to the same database, leaving the operator driving screens nobody
+// sees. Opening Helm again brings the running one forward instead.
+const isPrimaryInstance = app.requestSingleInstanceLock()
+if (!isPrimaryInstance) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (!app.isReady()) return
+    if (operatorWindow === null || operatorWindow.isDestroyed()) {
+      createWindow()
+      resyncDisplays()
+      return
+    }
+    if (operatorWindow.isMinimized()) operatorWindow.restore()
+    operatorWindow.show()
+    operatorWindow.focus()
+  })
+  // Every window, outputs included: no navigation away from its page (a dropped file
+  // would replace it), and only web and mail links open outside Helm.
+  installWindowGuards(app, (url) => void shell.openExternal(url))
+}
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  if (!isPrimaryInstance) return
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.helm.app')
 
