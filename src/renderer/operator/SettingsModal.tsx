@@ -43,7 +43,7 @@ export interface SettingsModalProps {
   open: boolean
   onClose: () => void
   // The section showing when the dialog opens. A control that sends the operator here for
-  // one thing (the translation picker's Install… row, the Message rail's no-tapes line)
+  // one thing (the translation picker's Install… row, the Message rail's + Import)
   // names its section; the header gear names none and gets the first.
   initialSection?: SettingsSection
   // Uninstall has no IPC progress broadcast to piggyback on the way install's
