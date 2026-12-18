@@ -23,7 +23,10 @@ export function indexBlock(text: string): Block {
   // Word by word, so every token knows where it came from. `norm` can make two tokens of
   // one word ("him;and"): both keep the word's offset.
   for (const m of text.matchAll(/\S+/g)) {
-    for (const t of wordsOf(m[0])) {
+    // A verse number stuck to its first word ("35Jesus wept", as a superscript comes out
+    // of Word or a PDF) is a number and a word. "1st" and "2nd" are left whole.
+    const word = m[0].replace(/^(\W{0,2})(\d{1,3})(?=[A-Za-z])(?!(?:st|nd|rd|th)\b)/i, '$1$2 ')
+    for (const t of wordsOf(word)) {
       tokens.push(t)
       pos.push(m.index ?? 0)
     }

@@ -40,6 +40,13 @@ test('exact-duplicate add is a no-op', () => {
   expect(list).toHaveLength(1)
 })
 
+test('a repeat that is meant is added a second time, with its own id', () => {
+  repo.add({ book: 'Genesis', ch: 1, from: 1, to: 2 })
+  const list = repo.add({ book: 'Genesis', ch: 1, from: 1, to: 2 }, { repeat: true })
+  expect(list).toHaveLength(2)
+  expect(list[0].id).not.toBe(list[1].id)
+})
+
 test('list round-trips after reopening a repo on the same db handle', () => {
   repo.add({ book: 'Genesis', ch: 1, from: 1, to: 2 })
   const repo2 = createScheduleRepo(db)

@@ -4,7 +4,9 @@ import { createServiceItemsStore } from './serviceItemsStore'
 
 export interface ScheduleRepo {
   list(): ScriptureReading[]
-  add(r: Omit<ScriptureReading, 'id'>): ScriptureReading[]
+  /** A reading already in the schedule is not added twice, unless `repeat` says the
+   * second one is meant: notes that come back to a verse later file it again. */
+  add(r: Omit<ScriptureReading, 'id'>, opts?: { repeat?: boolean }): ScriptureReading[]
   remove(id: string): ScriptureReading[]
   removeMany(ids: string[]): ScriptureReading[]
 }
@@ -27,8 +29,9 @@ export function createScheduleRepo(db: Database.Database): ScheduleRepo {
 
   return {
     list,
-    add(r) {
+    add(r, opts) {
       store.addRow(JSON.stringify(r), (existingRefJson) => {
+        if (opts?.repeat) return false
         const x = JSON.parse(existingRefJson) as RefJson
         return x.book === r.book && x.ch === r.ch && x.from === r.from && x.to === r.to
       })

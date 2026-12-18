@@ -57,11 +57,19 @@ export function docxXmlToText(xml: string): string {
   return out
 }
 
+const DOCX_PARTS = ['word/document.xml', 'word/footnotes.xml', 'word/endnotes.xml']
+
 function docxToText(data: Uint8Array): string {
-  const files = unzipSync(data, { filter: (f) => f.name === 'word/document.xml' })
+  const files = unzipSync(data, { filter: (f) => DOCX_PARTS.includes(f.name) })
   const doc = files['word/document.xml']
   if (!doc) throw new Error('not a Word document')
-  return docxXmlToText(strFromU8(doc))
+  // Footnotes and endnotes hold references too ("See also 1 Peter 1:18-19"). They are
+  // read after the notes themselves, as they sit at the foot of the page.
+  return DOCX_PARTS.map((name) =>
+    files[name] ? docxXmlToText(strFromU8(files[name])).replace(/\n+$/, '') : ''
+  )
+    .filter((t) => t.trim() !== '')
+    .join('\n\n')
 }
 
 function decodeText(data: Uint8Array): string {
@@ -134,6 +142,40 @@ export function pdfRunsToText(runs: PdfRun[]): string {
   return lines.join('\n')
 }
 
+/** A line that tops or foots most of the pages (a running header with the sermon's
+ * title, a page number) is the page's furniture, not the notes: with a reference in it,
+ * it would be listed once a page, and it cuts a quote that runs over the page in two.
+ * The first one stays, so nothing in the file goes unread. */
+export function dropRunningLines(pages: string[]): string[] {
+  if (pages.length < 2) return pages
+  const split = pages.map((p) => p.split('\n'))
+  const same = (line: string): string => line.trim().replace(/\d+/g, '#')
+  const edge = (lines: string[], top: boolean): number => {
+    if (top) return lines.findIndex((l) => l.trim() !== '')
+    for (let i = lines.length - 1; i >= 0; i--) if (lines[i].trim() !== '') return i
+    return -1
+  }
+  for (const top of [true, false]) {
+    const count = new Map<string, number>()
+    for (const lines of split) {
+      const i = edge(lines, top)
+      if (i >= 0) count.set(same(lines[i]), (count.get(same(lines[i])) ?? 0) + 1)
+    }
+    const need = Math.max(2, Math.ceil(pages.length * 0.6))
+    const seen = new Set<string>()
+    for (const lines of split) {
+      const i = edge(lines, top)
+      if (i < 0) continue
+      const key = same(lines[i])
+      if ((count.get(key) ?? 0) < need) continue
+      // A page number alone goes every time; a line with words is kept once.
+      if (seen.has(key) || key === '#') lines.splice(i, 1)
+      seen.add(key)
+    }
+  }
+  return split.map((lines) => lines.join('\n'))
+}
+
 async function pdfToText(data: Uint8Array): Promise<string> {
   const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
   const doc = await pdfjs.getDocument({ data, useSystemFonts: true, verbosity: 0 }).promise
@@ -154,7 +196,7 @@ async function pdfToText(data: Uint8Array): Promise<string> {
       }
       pages.push(pdfRunsToText(runs))
     }
-    return pages.join('\n\n')
+    return dropRunningLines(pages).join('\n\n')
   } finally {
     await doc.destroy()
   }

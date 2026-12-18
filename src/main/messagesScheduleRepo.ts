@@ -9,7 +9,9 @@ export interface MessagesScheduleRepo {
   list(): QuoteScheduleItem[];
   /** `part` files only some of the paragraph's sentences. The same paragraph can be filed
    * more than once with different parts; an identical (paragraph, part) pair is not. */
-  add(msgId: string, ord: number, part?: QuotePart | null): QuoteScheduleItem[];
+  /** `repeat` files a quote that is already there a second time: notes that come back to
+   * a quote later mean it twice. */
+  add(msgId: string, ord: number, part?: QuotePart | null, opts?: { repeat?: boolean }): QuoteScheduleItem[];
   remove(id: string): QuoteScheduleItem[];
   /** One transaction for a whole batch — a shift-click range delete is one round trip,
    * mirroring scheduleRepo.removeMany. */
@@ -44,7 +46,7 @@ export function createMessagesScheduleRepo(db: Database.Database): MessagesSched
 
   return {
     list,
-    add(msgId, ord, part) {
+    add(msgId, ord, part, opts) {
       // Dedupe against the *visible* list, not raw rows — preserves the
       // drop-missing behavior: a stored quote whose paragraph no longer exists
       // never blocks an add.
@@ -58,6 +60,7 @@ export function createMessagesScheduleRepo(db: Database.Database): MessagesSched
           ? clampPart({ from: part.from, to: part.to }, splitSentences(para.text).length)
           : null;
       store.addRow(JSON.stringify(wanted ? { msgId, ord, part: wanted } : { msgId, ord }), (existingRefJson) => {
+        if (opts?.repeat) return false;
         const ref = JSON.parse(existingRefJson) as RefJson;
         return ref.msgId === msgId && ref.ord === ord && samePart(ref.part, wanted) && visible.has(refKey(msgId, ord, wanted));
       });

@@ -317,14 +317,72 @@ describe('lines in quotation marks with no reference', () => {
 })
 
 describe('filing', () => {
-  test('rows already in the schedule, or repeated in the notes, start unticked', async () => {
+  test('rows already in the schedule, or said twice in one spot, start unticked', async () => {
     schedule.add({ book: 'Romans', ch: 8, from: 28, to: 28 })
     const got = await rows('Romans 8:28, John 1:1, then John 1:1 again')
     expect(got.map((r) => [r.checked, r.flag?.text ?? null])).toEqual([
       [false, 'Already in the schedule.'],
       [true, null],
-      [false, 'Same as an earlier line.']
+      [false, 'Same as the one just above.']
     ])
+  })
+
+  test('a verse he comes back to later in the notes is filed again', async () => {
+    const between =
+      'He walks through what this means for the church today, point by point. '.repeat(12)
+    const got = await rows(
+      `John 1:1\n${JOHN1[0]}\n\n${between}\n\nRomans 8:28\n\nNow back to John 1:1 to close.`
+    )
+    expect(got.map((r) => [titles(r)[0], r.checked, r.flag?.text ?? null])).toEqual([
+      ['|John 1:1', true, null],
+      ['|Romans 8:28', true, null],
+      ['|John 1:1', true, 'Also on line 1. Filed again here.']
+    ])
+  })
+
+  test('the same verse far further down counts as coming back, even with nothing between', async () => {
+    const between =
+      'He walks through what this means for the church today, point by point. '.repeat(12)
+    const got = await rows(`John 1:1\n${JOHN1[0]}\n\n${between}\n\nJohn 1:1`)
+    expect(got.map((r) => r.checked)).toEqual([true, true])
+  })
+
+  test('a quote he comes back to later is filed again', async () => {
+    const got = await rows(`65-1204 ¶76\n\nRomans 8:28\n\n65-1204 ¶76`)
+    expect(got.map((r) => [r.kind, r.checked])).toEqual([
+      ['quote', true],
+      ['verse', true],
+      ['quote', true]
+    ])
+  })
+
+  test('a header and the same verses right under it, each with its own reference, are one row', async () => {
+    const got = await rows(
+      `John 1:1-3\nJohn 1:1 ${JOHN1[0]}\nJohn 1:2 ${JOHN1[1]}\nJohn 1:3 ${JOHN1[2]}\n\nMy first point.`
+    )
+    expect(got).toHaveLength(1)
+    expect(titles(got[0])).toEqual(['|John 1:1–3'])
+    expect(got[0]).toMatchObject({ flag: null, checked: true, source: 'John 1:1-3' })
+  })
+
+  test('...and an extra verse printed that way is still flagged against the header', async () => {
+    const got = await rows(
+      `John 1:1-2\nJohn 1:1 ${JOHN1[0]}\nJohn 1:2 ${JOHN1[1]}\nJohn 1:3 ${JOHN1[2]}`
+    )
+    expect(got).toHaveLength(1)
+    expect(titles(got[0])).toEqual(['As printed|John 1:1–3', 'As headed|John 1:1–2'])
+    expect(got[0].flag?.text).toBe('The header says John 1:1–2. Printed under it: John 1:1–3.')
+  })
+
+  test('a bare chapter over verses printed with their own references means those verses', async () => {
+    const got = await rows(`John 1\nJohn 1:1 ${JOHN1[0]}\nJohn 1:2 ${JOHN1[1]}`)
+    expect(got).toHaveLength(1)
+    expect(titles(got[0])).toEqual(['|John 1:1–2'])
+  })
+
+  test('a header followed by a different reading keeps both rows', async () => {
+    const got = await rows(`John 1:1-3\nGenesis 1:1 ${GEN1[0]}`)
+    expect(got.map((r) => titles(r))).toEqual([['|John 1:1–3'], ['|Genesis 1:1']])
   })
 
   test('file adds to both schedules in order and reports what it made', () => {
@@ -337,14 +395,32 @@ describe('filing', () => {
       ],
       quotes: [{ msgId: 'rapture', ord: 1, part: { from: 0, to: 1 } }]
     })
+    // Romans 8:28 was there already and was ticked all the same: it files again.
     expect(schedule.list().map((r) => `${r.book} ${r.ch}:${r.from}-${r.to}`)).toEqual([
       'Romans 8:28-28',
       'John 1:1-4',
+      'Romans 8:28-28',
       'Genesis 1:1-1'
     ])
-    expect(filed.readingIds).toHaveLength(2)
+    expect(filed.readingIds).toHaveLength(3)
     expect(filed.quoteIds).toEqual(quoteSchedule.list().map((q) => q.id))
     expect(quoteSchedule.list()[0]).toMatchObject({ label: '76', part: { from: 0, to: 1 } })
+  })
+
+  test('file adds a reading and a quote named twice in the picks twice', () => {
+    const filed = notes.file({
+      readings: [
+        { book: 'John', ch: 1, from: 1, to: 1 },
+        { book: 'Genesis', ch: 1, from: 1, to: 1 },
+        { book: 'John', ch: 1, from: 1, to: 1 }
+      ],
+      quotes: [
+        { msgId: 'rapture', ord: 1, part: null },
+        { msgId: 'rapture', ord: 1, part: null }
+      ]
+    })
+    expect(filed.readingIds).toHaveLength(3)
+    expect(filed.quoteIds).toHaveLength(2)
   })
 
   test('file ignores malformed rows', () => {
@@ -410,8 +486,12 @@ describe('found in review', () => {
       `John 1:1-2\n${JOHN1.slice(0, 3).join(' ')}\n\nAs we saw in John 1:1, the Word.`
     )
     expect(titles(all[0])).toEqual(['As printed|John 1:1–3', 'As headed|John 1:1–2'])
-    expect(all[1].flag).toBeNull()
+    // Not read as its own text a second time; and, named again in the same spot, unticked.
     expect(titles(all[1])).toEqual(['|John 1:1'])
+    expect(all[1]).toMatchObject({
+      checked: false,
+      flag: { tone: 'info', text: 'Part of the one just above.' }
+    })
   })
 
   test('words that belong to the reference after them are not a slip under the one before', async () => {
@@ -568,5 +648,98 @@ describe('found in review', () => {
     )
     expect(all).toHaveLength(1)
     expect(all[0].kind).toBe('quote')
+  })
+})
+
+describe('found in the second review', () => {
+  test('a chapter announced in a sentence, then given as a header, files once, ticked', async () => {
+    const got = await rows('Now John 1 tells us where it all began.\nJohn 1\n\nMy first point.')
+    expect(got.map((r) => [r.checked, r.flag?.text])).toEqual([
+      [false, 'A whole chapter, named in passing. Tick it to add.'],
+      [true, 'The whole chapter: the notes name no verses.']
+    ])
+  })
+
+  test('verses written first, each with its reference after it, are read once', async () => {
+    const got = await rows(`${JOHN1[0]} (John 1:1)\n${JOHN1[1]} (John 1:2)\n${JOHN1[2]} (John 1:3)`)
+    expect(got.map((r) => [titles(r), r.flag, r.checked])).toEqual([[['|John 1:1–3'], null, true]])
+  })
+
+  test('a header, then its verses each with a reference hung on the end, is one ticked row', async () => {
+    const got = await rows(`John 1:1-2\n${JOHN1[0]} (John 1:1)\n${JOHN1[1]} (John 1:2)`)
+    expect(got.map((r) => [titles(r), r.checked, r.flag?.text ?? null])).toEqual([
+      [['|John 1:1–2'], true, null],
+      [['|John 1:1–2'], false, 'Same as the one just above.']
+    ])
+  })
+
+  test("words that run up to the next reference are that reference's, not an extra verse", async () => {
+    const got = await rows(`John 1:1\n\nHe goes on. ${JOHN1[2]} (John 1:3)`)
+    expect(got.map((r) => [titles(r), r.flag])).toEqual([
+      [['|John 1:1'], null],
+      [['|John 1:3'], null]
+    ])
+  })
+
+  test('quotes written first, the tape number after each, are both read', async () => {
+    const got = await rows(`76 ${P76}\n65-1204 - The Rapture\n\n77 ${P77}\n65-1204 - The Rapture`)
+    expect(got.map((r) => [r.kind, titles(r)])).toEqual([
+      ['quote', ['|¶76']],
+      ['quote', ['|¶77']]
+    ])
+  })
+
+  test("the pastor's list numbers are not paragraph numbers", async () => {
+    const got = await rows(`1. He said in 65-1204:\n"${P76}"\n2. My next point is the trump.`)
+    expect(got.map((r) => titles(r))).toEqual([['|¶76']])
+  })
+
+  test('two references on a line, then each printed beneath under its own, do not double', async () => {
+    const got = await rows(
+      `Reading: John 1:1-2; Romans 8:28\nJohn 1:1 ${JOHN1[0]}\nJohn 1:2 ${JOHN1[1]}\nRomans 8:28 ${ROM8_28}`
+    )
+    expect(got.map((r) => [titles(r)[0], r.checked])).toEqual([
+      ['|John 1:1–2', true],
+      ['|Romans 8:28', true],
+      ['|John 1:1–2', false],
+      ['|Romans 8:28', false]
+    ])
+  })
+
+  test('sub-points citing verses of the reading just above start unticked', async () => {
+    const got = await rows(
+      `John 1:1-3\n${JOHN1.slice(0, 3).join(' ')}\na. Notice John 1:3 here.\nb. And the Word (John 1:1).`
+    )
+    expect(got.map((r) => [titles(r)[0], r.checked, r.flag?.text ?? null])).toEqual([
+      ['|John 1:1–3', true, null],
+      ['|John 1:3', false, 'Part of the one just above.'],
+      ['|John 1:1', false, 'Part of the one just above.']
+    ])
+  })
+
+  test('a verse number stuck to its first word is still a verse number', async () => {
+    const stuck = JOHN1.slice(0, 3)
+      .map((t, i) => `${i + 1}${t}`)
+      .join(' ')
+    const [r] = await rows(`John 1:1-3\n${stuck}`)
+    expect(r.flag).toBeNull()
+    expect(titles(r)).toEqual(['|John 1:1–3'])
+  })
+
+  test('single verses far apart are two readings', async () => {
+    const between =
+      'He walks through what this means for the church today, point by point. '.repeat(12)
+    const got = await rows(`John 1:1 ${JOHN1[0]}\n${between}\nJohn 1:2 ${JOHN1[1]}`)
+    expect(got.map((r) => titles(r))).toEqual([['|John 1:1'], ['|John 1:2']])
+  })
+
+  test('why a row is unticked is said even when it has a flag already', async () => {
+    const got = await rows(
+      `John 1:1-2\n${JOHN1.slice(0, 3).join(' ')}\n\nJohn 1:1-2\n${JOHN1.slice(0, 3).join(' ')}`
+    )
+    expect(got[1].checked).toBe(false)
+    expect(got[1].flag?.text).toMatch(
+      /Printed under it: John 1:1–3\. Same as the one just above\.$/
+    )
   })
 })
