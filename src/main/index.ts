@@ -21,6 +21,8 @@ import { createMessageSource } from './messageSource'
 import { createPdfReader } from './messagePdfPool'
 import { transcriptFromPdf } from './messagePdf'
 import spawnPdfWorker from './messagePdfWorker?nodeWorker'
+import spawnSearchWorker from './messageSearchWorker?nodeWorker'
+import { createSearchRunner } from './messageSearchPool'
 import { createPreCardsRepo } from './preCardsRepo'
 import { createPreserviceEngine } from './preserviceEngine'
 import { createMediaRepo } from './mediaRepo'
@@ -150,7 +152,8 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  const db = openDb(join(app.getPath('userData'), 'helm.db'))
+  const dbPath = join(app.getPath('userData'), 'helm.db')
+  const db = openDb(dbPath)
   const libRoot = libraryRoot()
   registerMediaProtocol(libRoot)
   const repo = createSongsRepo(db)
@@ -165,6 +168,7 @@ app.whenReady().then(() => {
   const installer = createBibleInstaller(biblesRepo, broadcastAll(CH.biblesProgress))
 
   const messagesRepo = createMessagesRepo(db)
+  const searchMessages = createSearchRunner(() => spawnSearchWorker({ workerData: { dbPath } }), messagesRepo.search)
   const messagesScheduleRepo = createMessagesScheduleRepo(db)
   const songScheduleRepo = createSongScheduleRepo(db)
   const broadcastMessageInstallProgress = broadcastAll(CH.messageInstallProgress)
@@ -240,6 +244,7 @@ app.whenReady().then(() => {
     screenLook,
     installer,
     messagesRepo,
+    searchMessages,
     messagesScheduleRepo,
     songScheduleRepo,
     messageInstaller,

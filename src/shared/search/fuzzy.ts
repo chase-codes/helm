@@ -189,6 +189,10 @@ export interface TextSignals {
                        // song scorer withholds the full band's per-token credit from
                        // them, so a song holding the exact or prefix form still outranks
                        // one that only holds a sibling inflection.
+  wordMask: Map<string, number>; // per word: bitmask of the query tokens it matches within
+                                 // tolerance (first PHRASE_MAX_TOKENS tokens). Lets a caller
+                                 // walk positions without a second fuzzy pass (quote search's
+                                 // phrase pieces). Additive: other consumers ignore it.
 }
 
 // Shared relevance pass for the song and message scorers. One fuzzy pass over the
@@ -245,5 +249,5 @@ export function textSignals(segs: string[][], qts: string[]): TextSignals {
       const swap = prev; prev = cur; cur = swap;
     }
   }
-  return { matched, strong, strongSolid, covWeight, tf, phrase, dist, bestDist, stemRescued };
+  return { matched, strong, strongSolid, covWeight, tf, phrase, dist, bestDist, stemRescued, wordMask };
 }

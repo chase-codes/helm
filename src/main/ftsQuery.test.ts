@@ -1,5 +1,5 @@
-import { expect, test } from 'vitest';
-import { andGroupsMatch, anyTwoOfMatch, ftsTerm, orPrefixMatch, FTS_CANDIDATE_LIMIT } from './ftsQuery';
+import { describe, expect, it, test } from 'vitest';
+import { andGroupsMatch, anyTwoOfMatch, ftsTerm, orPrefixMatch, piecesMatch, FTS_CANDIDATE_LIMIT } from './ftsQuery';
 
 test('ftsTerm quotes, escapes embedded quotes, and appends * for prefix', () => {
   expect(ftsTerm('love', true)).toBe('"love"*');
@@ -24,3 +24,14 @@ test('anyTwoOfMatch ORs every pair of groups', () => {
     '(("loved"*) AND ("earth"*)) OR (("loved"*) AND ("god"*)) OR (("earth"*) AND ("god"*))'
   );
 });
+
+describe('piecesMatch', () => {
+  it('makes a phrase of each neighbouring pair and run of three, skipping pairs of common words', () => {
+    expect(piecesMatch(['the', 'seed', 'of', 'the', 'serpent'])).toBe(
+      '"the seed" OR "seed of" OR "the serpent" OR "the seed of" OR "seed of the" OR "of the serpent"'
+    )
+  })
+  it('has nothing to offer a single word', () => {
+    expect(piecesMatch(['seed'])).toBeNull()
+  })
+})

@@ -52,3 +52,22 @@ export function phrasePrefixMatch(tokens: string[]): string {
 export function andMatch(tokens: string[]): string {
   return tokens.map((t, i) => ftsTerm(t, i === tokens.length - 1)).join(' AND ');
 }
+
+// Words too common to anchor a phrase piece on their own: "of the" or "and i" is in most
+// paragraphs of a sermon library, so a piece made only of these would rank noise first.
+const PIECE_STOP = new Set(
+  'a an and are as at be but by for from had has have he her him his i if in is it its me my no not of on or our she so that the them then there they this to was we were what when with you your'.split(' ')
+);
+
+/** The forgiving quote gate (see scoreQuoteLoose): any piece of the typed phrase, each pair
+ * of neighbouring words that is not two common words, and each run of three, as exact
+ * phrases. A remembered quote with one word wrong still holds most of its pieces, where
+ * the all-words gate holds none. Null when the phrase has no usable piece. */
+export function piecesMatch(tokens: string[]): string | null {
+  const pieces: string[] = [];
+  const q = (ws: string[]): string => `"${ws.map((t) => t.replace(/"/g, '""')).join(' ')}"`;
+  for (let i = 0; i + 1 < tokens.length; i++)
+    if (!PIECE_STOP.has(tokens[i]) || !PIECE_STOP.has(tokens[i + 1])) pieces.push(q(tokens.slice(i, i + 2)));
+  for (let i = 0; i + 2 < tokens.length; i++) pieces.push(q(tokens.slice(i, i + 3)));
+  return pieces.length ? pieces.join(' OR ') : null;
+}

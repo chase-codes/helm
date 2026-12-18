@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rankQuotes, rankTapes, scoreTape, type QuoteRow } from './messageScore';
+import { rankQuotes, rankQuotesLoose, rankTapes, scoreQuoteLoose, scoreTape, type QuoteRow } from './messageScore';
 
 const TAPES = [
   { id: 'rapture', tapeNo: '65-1204', title: 'The Rapture', date: 'December 4, 1965' },
@@ -91,3 +91,19 @@ describe('messageScore relevance', () => {
     expect(scoreTape('65-12', TAPES[0])).toBeGreaterThan(0);
   });
 });
+
+describe('forgiving quote ranking (three or more words)', () => {
+  const row = (ord: number, text: string): QuoteRow => ({ msgId: 'm', tapeNo: '65-1204', title: 'T', ord, label: String(ord), text })
+  it('puts the word-perfect phrase first, then the one with a word off, and drops scattered words', () => {
+    const rows = [
+      row(1, 'the seed of the woman shall bruise the serpent'),
+      row(2, 'the seed shall not be heir with the shuck'),
+      row(3, 'the seeds shall not be heir with the shuck'),
+      row(4, 'not heir but seed of shuck shall be')
+    ]
+    expect(rankQuotesLoose('the seed shall not be heir', rows).map((r) => r.ord)).toEqual([2, 3])
+  })
+  it('needs three words', () => {
+    expect(scoreQuoteLoose('seed heir', { title: '', tapeNo: '', text: 'seed heir' }).score).toBe(0)
+  })
+})

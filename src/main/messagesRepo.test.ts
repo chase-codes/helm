@@ -69,6 +69,16 @@ describe('messagesRepo', () => {
     expect(r.search('zzzzqq', null).quotes).toEqual([]);
   });
 
+  it('inside a tape, a quote typed with a typo and a word off is still found first', () => {
+    r.installIndex([{ id: 'a', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 }]);
+    r.installSermon('a', [
+      { label: '1', text: 'Now, the Rapture is made up of three things.' },
+      { label: '2', text: 'A shout, a voice, a trumpet must take place before Jesus appears.' },
+      { label: '3', text: 'The trumpet is the feast of trumpets.' }
+    ], []);
+    expect(r.search('a shuot a voice and trumpet must take', 'a').quotes[0].label).toBe('2');
+  });
+
   it('scopes quote search to one tape', () => {
     r.installIndex([
       { id: 'a', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 },
@@ -182,6 +192,21 @@ describe('messagesRepo', () => {
     it('finds a half-remembered quote with one word wrong', () => {
       big({ 77: 'as the eagle stirreth her nest and fluttereth over her young' });
       expect(r.search('the eagle stirreth her bed', null).quotes.map((q) => q.label)).toEqual(['78']);
+    });
+
+    it('finds a remembered quote with a wrong word ending and a word left out', () => {
+      big({ 300: 'for the seed of the serpent shall not be heir with the seed of the woman' });
+      expect(r.search('seeds of serpent shall not be heir', null).quotes[0].label).toBe('301');
+    });
+
+    it('finds a remembered quote with one word wrong in the middle of it', () => {
+      big({ 512: 'god is bringing his sons into manifestation in these last days' });
+      expect(r.search('god is bringing his children into manifestation', null).quotes[0].label).toBe('513');
+    });
+
+    it('still puts the words as typed, in a row, above the same words spread out', () => {
+      big({ 40: 'faith is the substance of things hoped for', 41: 'the substance of faith is things hoped for' });
+      expect(r.search('faith is the substance', null).quotes[0].label).toBe('41');
     });
 
     it('returns no quotes for the first letters, but still finds tapes', () => {

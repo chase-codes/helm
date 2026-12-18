@@ -1,11 +1,11 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'crypto';
 import { norm } from '../shared/search/fuzzy';
-import { QUOTE_ROWS, rankQuotes, rankTapes, type QuoteRow, type TapeRow } from '../shared/search/messageScore';
+import { QUOTE_ROWS, rankQuotes, rankQuotesLoose, rankTapes, type QuoteRow, type TapeRow } from '../shared/search/messageScore';
 import { parseTapeNo } from '../shared/message/tapeNo';
 import type { Message, MessageMeta, TimingMap } from '../shared/types';
 import type { MessageImportResult } from '../shared/message/parseImport';
-import { andMatch, anyTwoOfMatch, phrasePrefixMatch } from './ftsQuery';
+import { andMatch, anyTwoOfMatch, phrasePrefixMatch, piecesMatch } from './ftsQuery';
 
 /** Largest library an unscoped search will scan paragraph by paragraph for typo rescue. */
 export const UNSCOPED_SCAN_MAX = 5000;
@@ -17,6 +17,8 @@ export const QUOTE_CANDIDATES = 200;
  *  taken spread evenly across the library instead of the first ones in install order
  *  (which were all from the late 1940s). */
 export const RANK_MAX_HITS = 4000;
+/** Candidates taken from the pieces gate (see `search`). */
+export const PIECE_CANDIDATES = 300;
 const SPREAD_BUCKETS = 20;
 const SPREAD_PER_BUCKET = 3;
 const SPREAD_MIN_TOKEN = 4;
@@ -88,9 +90,19 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
   `);
   const countMessages = db.prepare('SELECT COUNT(*) AS n FROM messages');
   const countParagraphs = db.prepare('SELECT COUNT(*) AS n FROM paragraphs');
-  // Cached because search asks on every keystroke; every write below clears it.
+  // Cached because search asks on every keystroke; every write below clears it, and so does
+  // a write through ANOTHER connection (the search worker reads through its own), which
+  // SQLite reports as a change of data_version.
   let paragraphTotal: number | null = null;
-  const paragraphCount = (): number => (paragraphTotal ??= (countParagraphs.get() as { n: number }).n);
+  let seenDataVersion = -1;
+  const paragraphCount = (): number => {
+    const v = db.pragma('data_version', { simple: true }) as number;
+    if (v !== seenDataVersion) {
+      seenDataVersion = v;
+      paragraphTotal = null;
+    }
+    return (paragraphTotal ??= (countParagraphs.get() as { n: number }).n);
+  };
 
   // Search statements are prepared once here, not per keystroke (P8, as songsRepo
   // does): better-sqlite3 does not cache prepared statements, and search re-runs
@@ -115,6 +127,9 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     ${ranked ? 'ORDER BY rel DESC' : ''} LIMIT ${QUOTE_CANDIDATES}
   `;
   const ftsRanked = db.prepare(ftsSql(true));
+  // The pieces gate reaches wider than the others (any piece of the phrase), so it takes
+  // more candidates: the paragraph that holds most of the pieces is rarely bm25's first.
+  const ftsPieces = db.prepare(ftsSql(true).replace(`LIMIT ${QUOTE_CANDIDATES}`, `LIMIT ${PIECE_CANDIDATES}`));
   const ftsFirst = db.prepare(ftsSql(false));
   // How many hits a gate has, counting no further than RANK_MAX_HITS (cheap: it stops early).
   const ftsCappedCount = db.prepare(`
@@ -202,6 +217,9 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     // tolerance comes with it. The close-match tier fills in when nothing matches outright.
     if (scope !== null || paragraphCount() <= UNSCOPED_SCAN_MAX) {
       const all = allParagraphCandidates(scope);
+      // Three or more words: the forgiving ranking, which puts the word-perfect phrase first
+      // and still finds the quote with a word or two off (see scoreQuoteLoose).
+      if (tokens.length >= 3) return { tapes, quotes: rankQuotesLoose(q, all) };
       const exact = rankQuotes(q, all);
       return { tapes, quotes: exact.length ? exact : rankQuotes(q, all, undefined, { allowMiss: 1 }) };
     }
@@ -247,12 +265,17 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
         return []; // a MATCH string FTS5 rejects is no hits, never a failed search
       }
     };
-    if (tokens.length > 1) take(gate(phrasePrefixMatch(tokens)));
+    const phraseHits = tokens.length > 1 ? gate(phrasePrefixMatch(tokens)) : [];
+    take(phraseHits);
     if (seen.size < QUOTE_ROWS) take(tokens.length > 1 ? run(ftsRanked, andMatch(tokens)) : gate(andMatch(tokens)));
+    //   4. pieces of the phrase, when it was not found word for word: the half-remembered
+    //      quote. Ranked by bm25, so the rarer pieces bring their paragraphs in first.
+    const pieces = tokens.length >= 3 && !phraseHits.length ? piecesMatch(tokens) : null;
+    if (pieces) take(run(ftsPieces, pieces));
     const rank = (opts?: { allowMiss: number }): QuoteRow[] => {
       const rows = [...seen.values()];
       const rel = new Map(rows.map((h) => [`${h.msgId}:${h.ord}`, h.rel]));
-      return rankQuotes(q, rows, rel, opts);
+      return tokens.length >= 3 ? rankQuotesLoose(q, rows, rel) : rankQuotes(q, rows, rel, opts);
     };
     let quotes = rank();
     if (!quotes.length && tokens.length >= 3) {
