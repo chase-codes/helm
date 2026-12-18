@@ -21,7 +21,10 @@ never reports state. Every page's status chip takes its words and tone from one 
 `screenStatus()` (`src/shared/presentation/screenOwner.ts`), and its colour from
 `screenToneColor()` (`src/renderer/operator/transport.ts`): own content `T.live`
 (`LIVE ON SCREEN`), another page's content `T.faint` (`LIVE FROM SONGS` / `SERMON` /
-`PRE-SERVICE`), logo `T.accent`, black `T.dim` (`NOTHING ON SCREEN`). The Header chip
+`PRE-SERVICE`), logo `T.accent`, black `T.dim` (`NOTHING ON SCREEN`). On the Sermon page
+"own" means the track the chip sits on: a verse that is live reads `LIVE ON SCREEN` on
+Scripture and `LIVE FROM SCRIPTURE`, faint, on Message and Slides (`MESSAGE` and `SLIDES`
+likewise), so the chip is never red over a hero that is not what the congregation sees. The Header chip
 keeps its own resolver (`Header.tsx:52`) because it is global.
 
 On rows and heroes the signal is one ring and one word: whatever is on the audience
@@ -42,11 +45,11 @@ its left truncates; the chip keeps its footprint.
 
 **Enforced by**
 - `src/shared/theme.ts:4` — `live` token on the `Theme` interface; every one of the ten palettes (`theme.ts:18-31`) defines it as a red, and `go` as a green.
-- `src/shared/presentation/screenOwner.ts` — `pageOfKey` maps each live-key kind to its Header tab; `screenStatus` returns the chip's words and tone. `src/renderer/operator/transport.ts:95` `screenToneColor` turns the tone into a theme colour.
+- `src/shared/presentation/screenOwner.ts` — `pageOfKey` maps each live-key kind to its Header tab and `trackOfKey` to its Sermon track; `screenStatus` returns the chip's words and tone, and takes the track from `SermonCenter` (`TRACK_OF_VARIANT`). `src/renderer/operator/transport.ts:95` `screenToneColor` turns the tone into a theme colour.
 - `src/renderer/operator/SongsMode.tsx:733`, `SermonCenter.tsx:101`, `PreServiceMode.tsx:273` — every page chip calls `screenStatus`; the Pre-service comment records the hard-coded green this replaced (#87).
 - `src/renderer/operator/Header.tsx:52` — the global chip's own resolver.
 - `src/renderer/operator/transport.ts:11-13` — `go` documented as "the only colour that ever means put this on screen".
-- `src/renderer/operator/PreServiceMode.test.tsx:506` — "paints LIVE ON SCREEN with %s live" pins the chip to `T.live` across two families and asserts `#3fb950` never renders; `src/shared/presentation/screenOwner.test.ts`, `SermonCenter.test.tsx:169` and `SongsMode.test.tsx:1375` pin the `LIVE FROM <PAGE>` words and the faint tone.
+- `src/renderer/operator/PreServiceMode.test.tsx:506` — "paints LIVE ON SCREEN with %s live" pins the chip to `T.live` across two families and asserts `#3fb950` never renders; `src/shared/presentation/screenOwner.test.ts`, `SermonCenter.test.tsx:169` and `SongsMode.test.tsx:1375` pin the `LIVE FROM <PAGE>` words and the faint tone; the first two also pin `LIVE FROM <TRACK>`.
 - `src/renderer/operator/railTint.ts:135` `liveRing`, `:166` `scheduleRowStyle` (live outranks the selection), `:61` `railRowStyle` (live ring is red, outranks a range).
 - `src/renderer/operator/StateBadge.tsx` — `LiveBadge`, `CuedBadge`, `QueuedBadge`, `RowStateMark` (LIVE over QUEUED over CUED). `CuedBadge` is the only place `CUED` is drawn in the operator window: the three rails (`SectionRail.tsx`, `ChapterRail.tsx`, `ParagraphRail.tsx`), the Songs rail (`SongSearchRail.tsx`), the schedules and the media library through `RowStateMark`, and the Pre-service rail and preview header (`PreServiceMode.tsx`, with the ring order in its `rowStyle`; `PreServiceMode.test.tsx` "a picked card wears a quieter ring than the cued one").
 - `src/renderer/operator/SermonCenter.tsx:191`, `SongsMode.tsx:956` — `data-hero-card`: red ring and LIVE badge only while the hero is on screen.
@@ -400,7 +403,6 @@ Facts as of 2026-10-12, not tasks:
 - `T.live` doubles as the danger/error colour (`ContextMenu.tsx:200`, `DangerGhostButton.tsx:34`, `SettingsModal.tsx:275-295`, `QuickAdd.tsx:287`, and others), so rule 1's "only red" holds for on-air state but red does not mean *only* on-air.
 - There is no `goInk` token alongside `accentInk`; `'#fff'` is hard-coded on the green verb at `transport.ts:37` and `TrackTabs.tsx:37`.
 - `src/renderer/output/LeaderView.tsx:209` and `:225` hard-code `#221d10` and `#b4b1aa`, which are `CLASSIC_DARK.selBg` and `CLASSIC_DARK.lineDim`.
-- The status chip is page-level (decision 6): on the Sermon page a live slide from the Slides track reads `LIVE ON SCREEN` on the Scripture track too.
 - Message's `+ Import` opens Settings (`MessageMode.tsx:585` `onOpenSettings`) rather than the import modal itself; Slides imports in place. Songs imports from Settings → Songs, except on an empty library, where the rail's invitation opens the wizard in place (#5).
 - The Message import over Settings has no Escape guard of its own: Escape closes Settings, and the import with it. The song import wizard over Settings does have one (`SettingsModal.tsx:132`).
 - The `Header` live chip changes height with state (`Header.tsx:102`, 28 → 32 px), a documented exception (`transport.ts:64-67`).

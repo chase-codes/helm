@@ -13,7 +13,9 @@ import { railAddStyle } from './controls';
 import { RowNumber } from './RowNumber';
 import { ScriptureEntry } from './ScriptureEntry';
 
-export type SermonTrack = 'scripture' | 'message' | 'slides';
+import type { SermonTrack } from '../../shared/presentation/screenOwner';
+
+export type { SermonTrack };
 
 export interface ScheduleRow {
   id: string;

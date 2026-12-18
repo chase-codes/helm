@@ -13,7 +13,7 @@ the "Status" line under the table says which change delivers it.
 
 | Word | Means | Where it appears | Retired |
 |---|---|---|---|
-| **Live** | The congregation sees this now. Always red (`T.live`). When another page owns the screen, the page chip says `LIVE FROM SONGS`, `LIVE FROM SERMON` or `LIVE FROM PRE-SERVICE`, in faint (`T.faint`), never red: the Header already carries the red. | Row badges (`LIVE`), page status chip (`LIVE ON SCREEN`), Header chip | PROJECTING, ON SCREEN as a badge, ANOTHER FLOW LIVE |
+| **Live** | The congregation sees this now. Always red (`T.live`). When another page owns the screen, the page chip says `LIVE FROM SONGS`, `LIVE FROM SERMON` or `LIVE FROM PRE-SERVICE`, in faint (`T.faint`), never red: the Header already carries the red. On the Sermon page the chip belongs to the track, so a sibling track's content reads `LIVE FROM SCRIPTURE`, `LIVE FROM MESSAGE` or `LIVE FROM SLIDES` the same way. | Row badges (`LIVE`), page status chip (`LIVE ON SCREEN`), Header chip | PROJECTING, ON SCREEN as a badge, ANOTHER FLOW LIVE |
 | **Cued** | Selected and previewed: what Go live would put up. | Row badges (`CUED`, one grey badge on every rail, schedule and library: `CuedBadge`), hero ring | ARMED, a bare dot, a track-colour `CUED` |
 | **Queued** | Something lined up behind what is live, waiting for Go live. | `QUEUED` badge on Songs, Slides, Message and the Scripture schedule | NEXT and NEXT? as badges |
 | **Up next** | The item after the cued one, in sequence. | The on-deck strip (`UP NEXT`) | "Cue next", "TAP OR PRESS" |
@@ -87,7 +87,8 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
 - **Release / take back screens**: hand every output to other apps and back
   (Shortcuts label; the button says "Take the screens back").
 - **Page names** are the Header tab names: Pre-service, Songs, Sermon. Tracks are named
-  after the page: "Sermon page · Scripture track". Status chips use them in capitals.
+  after the page: "Sermon page · Scripture track". Status chips use page and track names
+  in capitals.
 
 ## Song keys
 
