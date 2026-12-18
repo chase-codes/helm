@@ -8,7 +8,15 @@ import { ScreenLookCtx } from '../shared/ScreenLookCtx';
 
 export function OutputApp({ _forceCrashViewForTest = false }: { _forceCrashViewForTest?: boolean }): JSX.Element {
   const [payload, setPayload] = useState<OutputPayload>({ slide: { kind: 'black' }, variant: 'audience', view: 'slides' });
-  useEffect(() => window.helm.output.onSlide(setPayload), []);
+  useEffect(() => {
+    // Subscribe, then pull: the did-finish-load push can land before this effect runs
+    // (a reloaded window, or one opened while a slide is already live), and would be lost.
+    // A push that arrives first wins over the pulled payload, which may be older.
+    let pushed = false;
+    const off = window.helm.output.onSlide((p) => { pushed = true; setPayload(p); });
+    window.helm.output.get().then((p) => { if (p && !pushed) setPayload(p); }).catch(console.error);
+    return off;
+  }, []);
   useEffect(() => {
     document.body.style.cursor = 'none';
     document.body.style.background = '#000';

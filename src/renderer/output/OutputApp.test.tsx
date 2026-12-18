@@ -7,10 +7,10 @@ import { DEFAULT_SCREEN_LOOK } from '../../shared/screenLook';
 
 afterEach(cleanup);
 
-function installHelmStub(): (p: OutputPayload) => void {
+function installHelmStub(pulled: Promise<OutputPayload | null> = Promise.resolve(null)): (p: OutputPayload) => void {
   let push: (p: OutputPayload) => void = () => {};
   (window as unknown as { helm: unknown }).helm = {
-    output: { onSlide: (cb: (p: OutputPayload) => void) => { push = cb; return () => {}; } },
+    output: { onSlide: (cb: (p: OutputPayload) => void) => { push = cb; return () => {}; }, get: () => pulled },
     presentation: { get: () => Promise.resolve({ output: 'black', liveKey: null, liveSnap: null, cuedKey: null, cuedSnap: null }), onState: () => () => {} },
     songs: { get: () => Promise.resolve(null) },
   };
@@ -79,5 +79,23 @@ describe('OutputApp view branching', () => {
     expect(r.getByText('Amazing grace')).toBeTruthy();                     // re-armed, healthy slides render
     expect(boundaryCatchCount(spy)).toBe(1);                               // still exactly one catch — no same-commit double fire
     spy.mockRestore();
+  });
+});
+
+describe('OutputApp pulls its payload on mount', () => {
+  it('shows the live slide when the did-finish-load push was missed', async () => {
+    installHelmStub(Promise.resolve({ slide: LYRICS, variant: 'audience', view: 'slides' }));
+    const r = render(<OutputApp />);
+    expect(await r.findByText('Amazing grace')).toBeTruthy();
+  });
+
+  it('keeps a push that arrives before the pull answers', async () => {
+    let answer: (p: OutputPayload) => void = () => {};
+    const push = installHelmStub(new Promise((res) => { answer = res; }));
+    const r = render(<OutputApp />);
+    push({ slide: { ...LYRICS, lines: ['Newer slide'] }, variant: 'audience', view: 'slides' });
+    await act(async () => answer({ slide: LYRICS, variant: 'audience', view: 'slides' }));
+    expect(r.getByText('Newer slide')).toBeTruthy();
+    expect(r.queryByText('Amazing grace')).toBeNull();
   });
 });

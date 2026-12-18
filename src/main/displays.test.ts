@@ -8,7 +8,7 @@ vi.mock('electron', () => {
   const instances: FakeBrowserWindow[] = [];
 
   class FakeBrowserWindow {
-    webContents = { send: vi.fn(), on: vi.fn() };
+    webContents = { send: vi.fn(), on: vi.fn(), isLoading: () => false, isDestroyed: () => false, executeJavaScript: () => Promise.resolve(0) };
     private listeners = new Map<string, Array<() => void>>();
     private destroyed = false;
 

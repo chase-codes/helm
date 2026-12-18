@@ -41,6 +41,7 @@ import {
 } from './displays'
 import { registerMediaProtocol, libraryRoot } from './library'
 import { presentation } from './stateStore'
+import { watchForRecovery } from './windowRecovery'
 import { DEFAULT_FADE_MS, FADE_SETTING } from '../shared/presentation/fade'
 
 protocol.registerSchemesAsPrivileged([
@@ -72,6 +73,9 @@ function createWindow(): void {
     }
   })
   operatorWindow = mainWindow
+  // A crashed operator screen reloads; live state lives in main, so nothing on air changes.
+  // A longer hang grace than outputs: the operator page does more work of its own.
+  watchForRecovery(mainWindow, { label: 'operator', hangGraceMs: 10_000 })
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
@@ -148,6 +152,11 @@ app.whenReady().then(() => {
   // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
   app.on('browser-window-created', (_, window) => {
     optimizer.watchWindowShortcuts(window)
+  })
+
+  // The GPU process restarts itself; log its exits so a crash report has the trail.
+  app.on('child-process-gone', (_e, details) => {
+    if (details.reason !== 'clean-exit') console.warn('[recovery] child process gone:', details.type, details.reason)
   })
 
   const db = openDb(join(app.getPath('userData'), 'helm.db'))

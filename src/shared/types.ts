@@ -344,6 +344,7 @@ export const CH = {
   presInvalidate: 'presentation:invalidate',
   presState: 'presentation:state',           // main → all windows
   outputSlide: 'output:slide',               // main → output windows
+  outputGet: 'output:get',                   // output window pulls its payload on mount
   displaysGet: 'displays:get', displaysStatus: 'displays:status',
   displaysOpenTest: 'displays:openTest', displaysSetRole: 'displays:setRole',
   displaysSetView: 'displays:setView',
@@ -526,7 +527,11 @@ export interface HelmApi {
     invalidate(key: string): void;
     onState(cb: (s: PresentationState) => void): () => void;
   };
-  output: { onSlide(cb: (p: OutputPayload) => void): () => void };
+  output: {
+    onSlide(cb: (p: OutputPayload) => void): () => void;
+    /** This window's current payload, or null if main doesn't know the window. */
+    get(): Promise<OutputPayload | null>;
+  };
   displays: {
     get(): Promise<DisplayStatus>;
     onStatus(cb: (d: DisplayStatus) => void): () => void;

@@ -9,7 +9,7 @@ afterEach(cleanup);
 function installHelmStub(): (p: OutputPayload) => void {
   let push: (p: OutputPayload) => void = () => {};
   (window as unknown as { helm: unknown }).helm = {
-    output: { onSlide: (cb: (p: OutputPayload) => void) => { push = cb; return () => {}; } },
+    output: { onSlide: (cb: (p: OutputPayload) => void) => { push = cb; return () => {}; }, get: () => Promise.resolve(null) },
     presentation: { get: () => Promise.resolve({ output: 'black', liveKey: null, liveSnap: null, cuedKey: null, cuedSnap: null }), onState: () => () => {} },
     songs: { get: () => Promise.resolve(null) },
   };

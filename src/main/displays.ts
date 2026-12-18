@@ -17,6 +17,7 @@ import {
 import type { SettingsRepo } from './settingsRepo';
 import { broadcastAll } from './broadcast';
 import { presentation } from './stateStore';
+import { watchForRecovery } from './windowRecovery';
 
 const ROLES_KEY = 'displays:roles';
 const VIEWS_KEY = 'displays:views';
@@ -49,6 +50,8 @@ export function createOutputWindow(bounds: Electron.Rectangle, frameless = true,
   if (frameless) { win.setAlwaysOnTop(true, 'screen-saver'); win.setSkipTaskbar(true); win.setBounds(bounds); }
   loadOutput(win);
   presentation.registerOutput(win, variant, view, leaderSplit);
+  // A crashed or hung output reloads in place; did-finish-load then resends the live slide.
+  watchForRecovery(win, { label: `output (${variant})`, hangGraceMs: 10_000, heartbeatMs: 5_000 });
   return win;
 }
 
