@@ -188,7 +188,10 @@ describe('PreServiceMode', () => {
       installHelmStub({ ...baseState, engaged: true }, cardLive('a'))
       renderMode()
       expect(await screen.findByText('LIVE ON SCREEN')).toBeTruthy()
-      expect(screen.getByText('LIVE')).toBeTruthy()
+      // The card's row and the hero card both say so, as on Songs and Sermon.
+      const rail = document.querySelector('[data-pre-rail]') as HTMLElement
+      expect(within(rail).getByText('LIVE')).toBeTruthy()
+      expect(within(document.querySelector('[data-hero-card]') as HTMLElement).getByText('LIVE')).toBeTruthy()
       expect(screen.queryByText('CUED')).toBeNull()
     })
 

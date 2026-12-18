@@ -484,6 +484,11 @@ export function SermonMode({
   // to verse 1 on the first arrow press with no bible installed (#19a).
   const verseCount = liveChapter?.verseCount ?? 0;
   const liveCols = verseCols(liveChapter?.verses[scrV] ?? {}, versions, abbrOf);
+  // The hero is the cued verse's own slide (rule 10), the one `verseSlide` sends. No columns
+  // means no Bible is installed, or the chapter is still loading: the hero says so in words
+  // instead of drawing the install hint as if it were a slide.
+  const heroRef = formatRef({ book: scrBook, ch: scrCh, from: scrV, to: scrV });
+  const heroSlide = liveCols.length ? buildScriptureSlide(heroRef, liveCols) : undefined;
 
   const stepVerse = (dir: 1 | -1): void => {
     // Same stale-chapter guard as `goLive` and the show effect. While `liveChapter` is
@@ -1212,8 +1217,8 @@ export function SermonMode({
             output={output}
             liveKey={liveKey}
             cuedIsLive={cuedIsLive}
-            cols={liveCols}
-            headerTitle={formatRef({ book: scrBook, ch: scrCh, from: scrV, to: scrV })}
+            slide={heroSlide}
+            headerTitle={heroRef}
             headerMeta={liveCols.map((c) => c.version).filter(Boolean).join(' · ')}
             ondeckTag={ondeckTag}
             ondeckTagColor={ondeckTagColor}

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, cleanup, act, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HERO_LINE_FONT, NOW_SINGING, SongsMode } from './SongsMode';
+import { NOW_SINGING, SongsMode } from './SongsMode';
 import { LIBRARY_DELETE, LIBRARY_DELETE_ARMED } from './useLibraryDelete';
 import { ThemeCtx } from './ThemeCtx';
 import { themeFor } from '../../shared/theme';
@@ -1490,19 +1490,20 @@ describe('SongsMode — the rail forecasts what a click will do (#89)', () => {
   });
 });
 
-describe('SongsMode hero — auto-fit confidence monitor', () => {
-  it('hero lines carry the projector contract: nowrap + the fitted font formula', async () => {
+describe('SongsMode hero: the real slide (rule 10)', () => {
+  it('draws the cued section as its slide, one authored line to a line', async () => {
     installHelmStubWith(SONGS, NOTHING_LIVE);
     renderMode({ current: null });
     await screen.findAllByText('Amazing grace');
 
     const hero = screen.getByTestId('song-hero');
-    const line = within(hero).getByText('Amazing grace') as HTMLElement;
-    // nowrap distinguishes the hero copy from the rail copy, which wraps freely.
+    // The 16:9 box, in the hero card every page shares.
+    const box = hero.querySelector('[data-slide-box]') as HTMLElement;
+    expect(box.style.aspectRatio).toBe('16/9');
+    expect(hero.closest('[data-hero-card]')).toBeTruthy();
+    const line = within(box).getByText('Amazing grace') as HTMLElement;
+    // nowrap is the projector's contract, and distinguishes the slide from the rail copy.
     expect(line.style.whiteSpace).toBe('nowrap');
-    // jsdom's cssstyle drops declarations with container-query units, so the font
-    // formula is pinned via the exported constant (same pattern as SLIDE_HERO_WIDTH).
-    expect(HERO_LINE_FONT).toBe('max(14px, var(--helm-fit-size, 7.4cqmin))');
   });
 
   it('the rail copy of the same line does NOT get nowrap (cards keep wrapping)', async () => {

@@ -504,6 +504,14 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
       .catch(console.error);
   };
 
+  // The small slide under the picker (rule 10): what Go live would put up. A pick marked
+  // while the quote is on screen is what the button commits, so it shows that.
+  const heroSlide = !liveMsg
+    ? undefined
+    : pending
+      ? quoteSlideFor(liveMsg, msgIdx, pending.part, !pending.part)
+      : buildQuoteSlide(liveMsg, msgIdx, shownPart, screenOf);
+
   const goLive = (): void => {
     if (pending) {
       // The cue effect hot-updates the screen with the committed part.
@@ -927,7 +935,8 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
         cuedIsLive={cuedIsLive}
         heroLabel={heroLabel}
         headerTitle={liveMsg?.title ?? ''}
-        headerMeta={liveMsg ? `Tape ${liveMsg.tapeNo} · ${liveMsg.date}` : ''}
+        headerMeta={liveMsg ? [`Tape ${liveMsg.tapeNo}`, liveMsg.date].filter(Boolean).join(' · ') : ''}
+        slide={heroSlide}
         quoteText={quoteText}
         quoteSentences={curSentences}
         quotePart={shownPart}

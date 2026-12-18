@@ -54,6 +54,11 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   Pre-service: the card's title and `CUED`, over its kind in the editor's words and
   `In loop` or `Skipped` (`Big message · In loop`; `PRE_KIND`). Retired:
   `PREVIEW — CURRENT CARD`, and the reference inside the Scripture hero.
+- **THE SLIDE** (Message): the label beside the small slide under the sentence picker
+  (docs/ux-grammar.md, rule 10). The line under it reads `On the screen now.` while that
+  quote is live with nothing marked, and `What Go live puts on the screen.` otherwise
+  (`SLIDE_ON_SCREEN`, `SLIDE_ON_GO_LIVE`, `SermonCenter.tsx`). No other page labels its
+  preview: there the slide is the hero.
 - **Done**, and **Cancel** beside the commit: the two ways a dialog closes. A dialog that
   writes when you commit (Add a song, the card editor, the slide maker, an import, Send
   feedback) has `Cancel` and its commit button. A dialog with nothing left to commit has

@@ -1,6 +1,6 @@
 # Helm UX interaction grammar
 
-Nine rules the operator UI follows. The code already encodes them — mostly as comments
+Ten rules the operator UI follows. The code already encodes them — mostly as comments
 beside the guard that enforces each one — and this file consolidates them so a new
 surface inherits the rules instead of re-deciding them. Each rule cites the code and tests
 that enforce it. The rules came out of the 2026-08-15 operator UX eval and the issue cluster
@@ -56,7 +56,7 @@ under the row names only the part: the section on Songs, the paragraph on Messag
 - `src/renderer/operator/PreServiceMode.test.tsx:506` — "paints LIVE ON SCREEN with %s live" pins the chip to `T.live` across two families and asserts `#3fb950` never renders; `src/shared/presentation/screenOwner.test.ts`, `SermonCenter.test.tsx:169` and `SongsMode.test.tsx:1375` pin the `LIVE FROM <PAGE>` words and the faint tone; the first two also pin `LIVE FROM <TRACK>`.
 - `src/renderer/operator/railTint.ts:135` `liveRing`, `:166` `scheduleRowStyle` (live outranks the selection), `:61` `railRowStyle` (live ring is red, outranks a range).
 - `src/renderer/operator/StateBadge.tsx` — `LiveBadge`, `CuedBadge`, `QueuedBadge`, `RowStateMark` (LIVE over QUEUED over CUED). `CuedBadge` is the only place `CUED` is drawn in the operator window: the three rails (`SectionRail.tsx`, `ChapterRail.tsx`, `ParagraphRail.tsx`), the Songs rail (`SongSearchRail.tsx`), the schedules and the media library through `RowStateMark`, and the Pre-service rail and preview header (`PreServiceMode.tsx`, with the ring order in its `rowStyle`; `PreServiceMode.test.tsx` "a picked card wears a quieter ring than the cued one").
-- `src/renderer/operator/SermonCenter.tsx:191`, `SongsMode.tsx:956` — `data-hero-card`: red ring and LIVE badge only while the hero is on screen.
+- `data-hero-card` on every page (`SongsMode.tsx`, `SermonCenter.tsx`, `PreServiceMode.tsx`), styled by `heroCardStyle` (`heroCard.ts`): red ring and LIVE badge only while the hero is on screen.
 - Tests: `railTint.test.ts` and `StateBadge.test.tsx` "live and queued signals"; the "live and queued signals" describes in `SchedulePanel.test.tsx`, `SlidesTrack.test.tsx`, `MessageSearchRail.test.tsx`, `SongSearchRail.test.tsx`; `theme.test.ts` "the Slides track colour is not a second green".
 - `src/renderer/operator/PageHeaderRow.tsx` — the one header row (`data-page-header`, ending in `data-status-chip`), drawn by `SongsMode.tsx`, `SermonCenter.tsx` (all three tracks, `headerTitle` / `headerMeta`) and `PreServiceMode.tsx`. Pinned by `PageHeaderRow.test.tsx`, "the status chip sits top right" in `SongsMode.test.tsx` and `SermonCenter.test.tsx`, and "centre pane layout matches Songs and Sermon" in `PreServiceMode.test.tsx`.
 
@@ -398,6 +398,32 @@ pass through the entry untouched, so paste and the registry's shortcuts work in 
 - Mode tests: "Escape backs out progressively" (`SermonMode.test.tsx:1274`) and the quote schedule list kit (`:2284`), "SongsMode escape chain" (`SongsMode.test.tsx:680`), "the Escape ladder" (`PreServiceMode.test.tsx:570`).
 
 **Why:** an operator moving between pages must not have to remember which page blacks the screen on the first Escape, or which page ignores the number keys.
+
+## 10. The preview is the slide.
+
+The big preview in the centre pane shows what Go live would put up, drawn as the audience
+will see it: the cued item's own slide through `SlideCanvas`, so the Screen look, the fit
+and the line breaks are the projector's. It is the same slide literal the page sends
+(`slideFor` on Songs, `buildScriptureSlide` on Scripture, `slidesOf` on Slides,
+`preSlideFor` on Pre-service), never a second rendering in the operator's own type. One
+frame holds it on every page: the hero card (`heroCardStyle`), and inside it the largest
+16:9 box that fits (`SlideHero`). The slide keeps its own colours in a light theme, as the
+output does (rule 8's carve-out).
+
+Message is the one working surface: its hero stays the sentence picker (rule 3), and the
+slide sits small in a strip under it, outside the picker's scroll, with one line saying
+whether it is on the screen now or what Go live will put there. A pick marked while the
+quote is live shows in the strip before it is committed.
+
+When there is no slide to show, the hero says why in words rather than drawing a stand-in:
+no Bible installed reads `INSTALL_HINT`; no song leaves the stage empty.
+
+**Enforced by**
+- `src/renderer/operator/heroCard.ts` `heroCardStyle`; `SlideHero.tsx` — `SlideHero` (`data-slide-box`, `SLIDE_HERO_WIDTH`), `SlideThumb`.
+- `SongsMode.tsx` `heroSlide`, `SermonMode.tsx` `heroSlide`, `MessageMode.tsx` `heroSlide`, `SlidesTrack.tsx` `curSlide`, `PreServiceMode.tsx` `preSlideFor(cardForSlide)`.
+- `SongsMode.test.tsx` "SongsMode hero: the real slide"; `SermonCenter.test.tsx` "the verse hero is the real slide in the same box", "a verse hero with no slide says how to install a Bible, in words", "the quote hero keeps its picker and scroll, with the slide small under it".
+
+**Why:** the operator should never have to guess what the congregation is about to see.
 
 ## Known gaps
 

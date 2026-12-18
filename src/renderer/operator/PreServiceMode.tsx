@@ -2,7 +2,8 @@ import { useContext, useEffect, useLayoutEffect, useState, type CSSProperties, t
 import { ThemeCtx } from './ThemeCtx';
 import { usePreState, usePresentationState } from '../shared/useHelm';
 import { PRE_KIND, preSlideFor } from '../../shared/preservice/cards';
-import { SlideCanvas } from '../shared/SlideCanvas';
+import { SlideHero } from './SlideHero';
+import { heroCardStyle } from './heroCard';
 import { GoLiveIcon, ScreenBlackIcon } from '../shared/icons';
 import { PreCardEditor } from './PreCardEditor';
 import { ListEmpty } from './ListEmpty';
@@ -391,10 +392,12 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
   const hintStyle: CSSProperties = {
     width: '100%',
     maxWidth: '680px',
+    alignSelf: 'center',
+    flexShrink: 0,
     textAlign: 'center',
     fontSize: '13px',
     color: T.dim,
-    marginTop: '18px',
+    marginTop: '12px',
     lineHeight: 1.5
   };
 
@@ -407,14 +410,6 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
     flexDirection: 'column',
     padding: '16px 12px',
     background: T.appBg
-  };
-  const stageStyle: CSSProperties = {
-    flex: 1,
-    minHeight: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    justifyContent: 'center'
   };
 
   const cardForSlide: PreCard = current ?? { id: '', type: 'logo', title: '', enabled: true };
@@ -708,24 +703,12 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
           badge={armed ? <CuedBadge theme={T} /> : undefined}
           status={status}
         />
-        <div style={stageStyle}>
-          <div style={{ width: '100%', maxWidth: '680px' }}>
-            <div
-              data-pre-preview
-              style={{
-                width: '100%',
-                aspectRatio: '16/9',
-                borderRadius: '14px',
-                overflow: 'hidden',
-                position: 'relative',
-                boxShadow: selectedIsLive ? `0 0 0 2px ${T.live}, 0 18px 50px rgba(0,0,0,.3)` : '0 18px 50px rgba(0,0,0,.3)'
-              }}
-            >
-              <SlideCanvas slide={preSlideFor(cardForSlide)} fill />
-            </div>
-          </div>
-          <div style={hintStyle}>{PRE_HINT}</div>
+        {/* The same hero card as Songs and Sermon (rule 10): the cued card's real slide. */}
+        <div style={heroCardStyle(T, selectedIsLive)} data-hero-card data-pre-preview>
+          {selectedIsLive && <LiveBadge theme={T} chip style={{ position: 'absolute', top: '12px', right: '14px', zIndex: 1 }} />}
+          <SlideHero slide={preSlideFor(cardForSlide)} />
         </div>
+        <div style={hintStyle}>{PRE_HINT}</div>
         <div style={transportStyle} data-transport-bar>
           <button style={ghostBtn} onClick={() => window.helm.preservice.step(-1)} title="Previous card">
             ‹ Previous

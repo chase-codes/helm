@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { render, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SermonCenter, SLIDE_HERO_WIDTH, type SermonCenterProps } from './SermonCenter'
+import { SermonCenter, SLIDE_HERO_WIDTH, SLIDE_ON_GO_LIVE, SLIDE_ON_SCREEN, type SermonCenterProps } from './SermonCenter'
+import { INSTALL_HINT } from '../../shared/scripture/labels'
 import { themeFor } from '../../shared/theme'
 
 // This project's vitest config does not set `globals: true`, so
@@ -27,8 +28,12 @@ const baseProps = (variant: SermonCenterProps['variant']): SermonCenterProps => 
   onGoLive: () => {},
   onTakeDown: () => {},
   variant,
-  slide: variant === 'slide' ? { kind: 'image', src: 'helm-media://d1/1.png' } : undefined,
-  cols: variant === 'verse' ? [{ version: 'KJV', text: 'In the beginning' }] : undefined
+  slide:
+    variant === 'slide'
+      ? { kind: 'image', src: 'helm-media://d1/1.png' }
+      : variant === 'verse'
+        ? { kind: 'scripture', ref: 'Genesis 1:1', columns: [{ version: 'KJV', text: 'In the beginning' }] }
+        : undefined
 })
 
 // jsdom does no layout, so these pin the sizing contract through the inline styles: the
@@ -53,26 +58,46 @@ describe('SermonCenter — slide hero fills the card (#56)', () => {
     expect(SLIDE_HERO_WIDTH).toContain('100cqh * 16 / 9')
   })
 
-  it('the hero card never scrolls a slide — it is a size container that clips', () => {
+  it('a slide never scrolls: its stage is a size container that clips', () => {
     render(<SermonCenter {...baseProps('slide')} />)
-    const card = heroBox().parentElement as HTMLElement
-    expect(card.style.overflowY).toBe('hidden')
-    // cqh above resolves against the card, so the card must be the query container.
-    expect(card.style.containerType).toBe('size')
+    const stage = heroBox().parentElement as HTMLElement
+    expect(stage.style.overflow).toBe('hidden')
+    // cqh above resolves against the stage, so the stage must be the query container.
+    expect(stage.style.containerType).toBe('size')
   })
 
-  it('the verse hero keeps its scroll — long stacked versions genuinely overflow', () => {
+  it('the verse hero is the real slide in the same box (rule 10)', () => {
     render(<SermonCenter {...baseProps('verse')} />)
-    const card = screen.getByText('In the beginning').closest('div[style*="overflow"]') as HTMLElement
-    expect(card).toBeTruthy()
-    expect(card.style.overflowY).toBe('auto')
+    const box = screen.getByText('In the beginning').closest('[data-slide-box]') as HTMLElement
+    expect(box.style.aspectRatio).toBe('16/9')
+    expect(box.closest('[data-hero-card]')).toBeTruthy()
+  })
+
+  it('a verse hero with no slide says how to install a Bible, in words', () => {
+    render(<SermonCenter {...baseProps('verse')} slide={undefined} />)
+    expect(document.querySelector('[data-slide-box]')).toBeNull()
+    expect(screen.getByText(INSTALL_HINT)).toBeTruthy()
+  })
+
+  it('the quote hero keeps its picker and scroll, with the slide small under it', () => {
+    const slide = { kind: 'quote' as const, text: 'One. Two.', source: 'Tape' }
+    const { rerender } = render(<SermonCenter {...baseProps('quote')} quoteText="One. Two." slide={slide} />)
+    expect((document.querySelector('[data-quote-scroll]') as HTMLElement).style.overflowY).toBe('auto')
+    const strip = (): HTMLElement => document.querySelector('[data-slide-strip]') as HTMLElement
+    // Outside the scroll, so a long quote never pushes it out of view.
+    expect(strip().closest('[data-quote-scroll]')).toBeNull()
+    expect(strip().querySelector('[data-slide-thumb]')).toBeTruthy()
+    expect(within(strip()).getByText(SLIDE_ON_GO_LIVE)).toBeTruthy()
+    rerender(<SermonCenter {...baseProps('quote')} quoteText="One. Two." slide={slide} output="live" cuedIsLive />)
+    expect(within(strip()).getByText(SLIDE_ON_SCREEN)).toBeTruthy()
+    // A pick marked while live is what Go live will show, not what is on screen.
+    rerender(
+      <SermonCenter {...baseProps('quote')} quoteText="One. Two." slide={slide} output="live" cuedIsLive quotePending="whole" />
+    )
+    expect(within(strip()).getByText(SLIDE_ON_GO_LIVE)).toBeTruthy()
   })
 })
 
-// #85. The transport is the one row an operator must be able to hit without looking, so
-// every control keeps its coordinates in every state: Take down is always rendered (ghosted
-// when there is nothing to take down), the primary slot only ever means "put this on
-// screen", and nothing variable-width sits to the right of either verb.
 describe('SermonCenter — the transport is stable ground (#85)', () => {
   const btn = (name: RegExp): HTMLButtonElement =>
     screen.getByRole('button', { name }) as HTMLButtonElement
@@ -147,13 +172,6 @@ describe('SermonCenter — hero labels readable when cued but not live (#47)', (
     const n = parseInt(hex.slice(1), 16)
     return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
   }
-
-  it('verse version tag uses dim, not faint', () => {
-    render(<SermonCenter {...baseProps('verse')} />)
-    // The reference is the header row's title now; the hero keeps the version tag.
-    expect(screen.queryByText('Label')).toBeNull()
-    expect(screen.getByText('KJV').style.color).toBe(rgb(T.dim))
-  })
 
   it('quote label uses dim, not faint', () => {
     render(<SermonCenter {...baseProps('quote')} quoteText="Grace abounds" />)

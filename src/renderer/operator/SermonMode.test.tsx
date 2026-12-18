@@ -386,7 +386,7 @@ describe('SermonMode — direct preview to live', () => {
     await waitFor(() => expect(screen.getByText('Verse 3')).toBeTruthy())
 
     fireEvent.click(verseCard(3))
-    await waitFor(() => expect(screen.getByText('Genesis 1:3')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:3').length).toBeGreaterThan(0))
     // No pushState: the broadcast is still in flight.
     const scripture = within(trackPanel('scripture'))
     expect((scripture.getByRole('button', { name: /Go live/ }) as HTMLButtonElement).disabled).toBe(true)
@@ -400,13 +400,13 @@ describe('SermonMode — direct preview to live', () => {
 
     // Cursor to verse 3, so the hero and the projector (Genesis 1:1) disagree.
     fireEvent.click(verseCard(3))
-    await waitFor(() => expect(screen.getByText('Genesis 1:3')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:3').length).toBeGreaterThan(0))
 
     // Name the reference that is already live. The early return must not skip the jump,
     // or the hero would keep reading Genesis 1:3 while Genesis 1:1 is on the projector.
     typeInEntry('Genesis 1:1')
     fireEvent.keyDown(entry(), { key: 'Enter', shiftKey: true })
-    await waitFor(() => expect(screen.getByText('Genesis 1:1')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:1').length).toBeGreaterThan(0))
     expect(screen.queryByText('Genesis 1:3')).toBeNull()
     expect(goLive).not.toHaveBeenCalled()
   })
@@ -449,7 +449,7 @@ describe('SermonMode — direct preview to live', () => {
     resolveChapter()
     await waitFor(() => expect(screen.getByText('Verse 3')).toBeTruthy())
     fireEvent.click(verseCard(3))
-    await waitFor(() => expect(screen.getByText('Genesis 1:3')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:3').length).toBeGreaterThan(0))
 
     fireEvent.keyDown(entry(), { key: 'Enter', shiftKey: true })
     await waitFor(() => expect(take).toHaveBeenCalledWith('scr:Genesis:1:3', expect.anything()))
@@ -463,7 +463,7 @@ describe('SermonMode — direct preview to live', () => {
     await waitFor(() => expect(screen.getByText('Verse 3')).toBeTruthy())
     const scripture = within(trackPanel('scripture'))
     fireEvent.click(verseCard(3))
-    await waitFor(() => expect(scripture.getByText('Genesis 1:3')).toBeTruthy())
+    await waitFor(() => expect(scripture.getAllByText('Genesis 1:3').length).toBeGreaterThan(0))
 
     fireEvent.click(scripture.getByRole('button', { name: /Go live/ }))
     expect(take).toHaveBeenCalledWith('scr:Genesis:1:3', expect.anything())
@@ -615,7 +615,7 @@ describe('SermonMode — double-click a verse goes live (#58)', () => {
 
     // Cursor to verse 4, then shift-click verse 2 — a BACKWARD range, 2-4.
     fireEvent.click(verseCard(4))
-    await waitFor(() => expect(screen.getByText('Genesis 1:4')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:4').length).toBeGreaterThan(0))
     fireEvent.click(verseCard(2), { shiftKey: true })
     await waitFor(() => expect(verseCard(2).dataset.selected).toBe('true'))
 
@@ -642,14 +642,14 @@ describe('SermonMode — double-click a verse goes live (#58)', () => {
     await waitFor(() => expect(screen.getByText('Verse 4')).toBeTruthy())
 
     fireEvent.click(verseCard(4))
-    await waitFor(() => expect(screen.getByText('Genesis 1:4')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:4').length).toBeGreaterThan(0))
     fireEvent.click(verseCard(2), { shiftKey: true })
     await waitFor(() => expect(verseCard(2).dataset.selected).toBe('true'))
 
     fireEvent.doubleClick(verseCard(2), { shiftKey: true })
     await waitFor(() => expect(take).toHaveBeenCalledWith('scr:Genesis:1:2', expect.anything()))
     // The hero (and with it the cursor the arrows step) now names what is on the projector.
-    await waitFor(() => expect(screen.getByText('Genesis 1:2')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:2').length).toBeGreaterThan(0))
     expect(screen.queryByText('Genesis 1:4')).toBeNull()
   })
 
@@ -663,7 +663,7 @@ describe('SermonMode — double-click a verse goes live (#58)', () => {
     await waitFor(() => expect(screen.getByText('Verse 4')).toBeTruthy())
 
     fireEvent.click(verseCard(4))
-    await waitFor(() => expect(screen.getByText('Genesis 1:4')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:4').length).toBeGreaterThan(0))
     fireEvent.click(verseCard(2), { shiftKey: true })
     await waitFor(() => expect(screen.getByText('+ Add Genesis 1:2–4')).toBeTruthy())
 
@@ -959,7 +959,7 @@ describe('SermonMode — the Go live button does what its label says', () => {
     // Go live.
     const scripture = within(trackPanel('scripture'))
     fireEvent.click(verseCard(3))
-    await waitFor(() => expect(scripture.getByText('Genesis 1:3')).toBeTruthy())
+    await waitFor(() => expect(scripture.getAllByText('Genesis 1:3').length).toBeGreaterThan(0))
 
     fireEvent.click(scripture.getByRole('button', { name: /Go live/ }))
     expect(take).toHaveBeenCalled()
@@ -990,7 +990,7 @@ describe('SermonMode — Go live takes the reference in the entry', () => {
     expect(add).not.toHaveBeenCalled()
     // Same path as Shift+Enter: the entry clears and the hero lands on what went up.
     expect(entryValue()).toBe('')
-    await waitFor(() => expect(within(trackPanel('scripture')).getByText('Genesis 1:4')).toBeTruthy())
+    await waitFor(() => expect(within(trackPanel('scripture')).getAllByText('Genesis 1:4').length).toBeGreaterThan(0))
   })
 
   it('arms while scripture is live, so a typed reference can replace the live verse', async () => {
@@ -1023,7 +1023,7 @@ describe('SermonMode — Go live takes the reference in the entry', () => {
     resolveChapter()
     await waitFor(() => expect(screen.getByText('Verse 3')).toBeTruthy())
     fireEvent.click(verseCard(3))
-    await waitFor(() => expect(within(trackPanel('scripture')).getByText('Genesis 1:3')).toBeTruthy())
+    await waitFor(() => expect(within(trackPanel('scripture')).getAllByText('Genesis 1:3').length).toBeGreaterThan(0))
 
     typeInEntry('Gen')
     expect(goLiveBtn().title).not.toMatch(/Go live with/)
@@ -1336,10 +1336,10 @@ describe('SermonMode — onAction wiring (scripture track hotkeys)', () => {
     // not the jump fired. The hero label is the second occurrence: one match = rail only,
     // two = rail + hero. Waiting for 1:1 to reach two is also the real "chapter resolved
     // and reading 1 is cued" precondition this jump needs.
-    await waitFor(() => expect(screen.getAllByText('Genesis 1:1')).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:1')).toHaveLength(3))
 
     act(() => keyHandlerRef.current?.onAction?.({ id: 'item.jump', digit: 2 }))
-    await waitFor(() => expect(screen.getAllByText('Genesis 1:3')).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:3')).toHaveLength(3))
     expect(screen.getAllByText('Genesis 1:1')).toHaveLength(1) // hero left reading 1
   })
 
@@ -1390,7 +1390,7 @@ describe('SermonMode — onAction wiring (scripture track hotkeys)', () => {
     // reading 1 ("Genesis 1:3") stays on screen regardless, so asserting the hero still
     // reads the untouched cursor is the unambiguous check that the action was swallowed.
     clickTab('Scripture')
-    await waitFor(() => expect(screen.getByText('Genesis 1:1')).toBeTruthy())
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:1').length).toBeGreaterThan(0))
   })
 })
 
@@ -3107,7 +3107,7 @@ describe('SermonMode: a schedule click while scripture is live queues it (decisi
     await act(async () => {})
     expect(show).not.toHaveBeenCalledWith('scr:Genesis:1:3', expect.anything())
     expect(take).not.toHaveBeenCalled()
-    expect(screen.getAllByText('Genesis 1:1')).toHaveLength(2) // row + hero: the hero stayed on the live verse
+    expect(screen.getAllByText('Genesis 1:1')).toHaveLength(3) // row, header and slide: the hero stayed on the live verse
   })
 
   it('clicking the queued row again clears it; clicking the live reading clears it too', async () => {
@@ -3158,11 +3158,11 @@ describe('SermonMode: a schedule click while scripture is live queues it (decisi
     const { resolveChapter } = installHelmStub(NOTHING_LIVE, TWO)
     render(<Harness />)
     resolveChapter()
-    await waitFor(() => expect(screen.getAllByText('Genesis 1:1')).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:1')).toHaveLength(3))
 
     fireEvent.click(rowButton('Genesis 1:3'))
 
-    await waitFor(() => expect(screen.getAllByText('Genesis 1:3')).toHaveLength(2))
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:3')).toHaveLength(3))
     expect(screen.queryByText('QUEUED')).toBeNull()
   })
 
@@ -3220,7 +3220,7 @@ describe('SermonMode: a schedule click while scripture is live queues it (decisi
     fireEvent.click(rowButton('Genesis 1:3'))
     pushState(NOTHING_LIVE)
 
-    await waitFor(() => expect(screen.getAllByText('Genesis 1:3')).toHaveLength(2)) // row + hero
+    await waitFor(() => expect(screen.getAllByText('Genesis 1:3')).toHaveLength(3)) // row + hero
     expect(screen.queryByText('QUEUED')).toBeNull()
   })
 
@@ -3235,7 +3235,7 @@ describe('SermonMode: a schedule click while scripture is live queues it (decisi
     pushState(GEN_1_1_LIVE)
 
     expect(screen.queryByText('QUEUED')).toBeNull()
-    expect(screen.getAllByText('Genesis 1:1')).toHaveLength(2)
+    expect(screen.getAllByText('Genesis 1:1')).toHaveLength(3)
   })
 })
 

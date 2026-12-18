@@ -1,8 +1,9 @@
 import { useEffect, useRef, type CSSProperties, type JSX, type KeyboardEvent } from 'react';
 import { highlightTokens } from '../../shared/search/highlight';
 import type { Theme } from '../../shared/theme';
-import type { OutputMode, Slide, SlideColumn } from '../../shared/types';
-import { SlideCanvas } from '../shared/SlideCanvas';
+import type { OutputMode, Slide } from '../../shared/types';
+import { SlideHero, SlideThumb } from './SlideHero';
+import { heroCardStyle as heroCard } from './heroCard';
 import { INSTALL_HINT } from '../../shared/scripture/labels';
 import { logoSlide } from '../../shared/presentation/core';
 import { GoLiveIcon, ScreenBlackIcon } from '../shared/icons';
@@ -13,7 +14,6 @@ import {
 } from './transport';
 import { screenStatus, type SermonTrack } from '../../shared/presentation/screenOwner';
 import { MONO } from '../shared/fonts';
-import { liveRing } from './railTint';
 import { LiveBadge } from './StateBadge';
 import { railHint } from './railHints';
 import { PageHeaderRow } from './PageHeaderRow';
@@ -57,8 +57,6 @@ export interface SermonCenterProps {
    * the primary button — see the transport comment below (#85). */
   onTakeDown: () => void;
   variant: 'verse' | 'quote' | 'slide';
-  /** verse-only */
-  cols?: SlideColumn[];
   /** The version-picker button + popover (Task 6's VersionPicker), rendered in the
    * transport row where the design's static version button used to sit — verse-only,
    * omitted entirely for the quote variant (Lectern.pretty.html:361: `trackIsScripture`). */
@@ -88,8 +86,9 @@ export interface SermonCenterProps {
   onTakeSentence?: (index: number) => void;
   /** Back to the whole paragraph. */
   onWholeParagraph?: () => void;
-  /** slide-only: the cued deck/image/video slide, full-bleed (Lectern.dc.html:244-246
-   * `liveIsSlide` branch — no heroLabel is shown alongside it, unlike verse/quote). */
+  /** What Go live would put up, drawn as the audience will see it (rule 10). The verse and
+   * slide heroes are this slide; the quote hero keeps its sentence picker and shows the
+   * slide small under it. A verse hero without one shows the install hint. */
   slide?: Slide;
   /** slide-only: when provided, replaces the hero's SlideCanvas — used to mount a
    * synced <video> (VideoCanvas) for video items instead of a static poster. */
@@ -103,15 +102,14 @@ const TRACK_OF_VARIANT: Record<SermonCenterProps['variant'], SermonTrack> = {
   slide: 'slides'
 };
 
+/** The line beside the Message hero's small slide (docs/ux-vocabulary.md, Supporting words). */
+export const SLIDE_ON_SCREEN = 'On the screen now.';
+export const SLIDE_ON_GO_LIVE = 'What Go live puts on the screen.';
+
 /** The sentence picker's gestures, in the one rail hint sentence (docs/ux-vocabulary.md). */
 export const SENTENCE_HINT = railHint('sentence', { follows: false, range: 'build a range' });
 
-/** The slide hero's width: the largest 16:9 rectangle that fits the hero card in BOTH
- * dimensions (#56) — full card width in a wide window, clamped by the card's height
- * (100cqh resolves against heroCardStyle's containerType) in a short one. Named and
- * exported because jsdom can't hold it (cssstyle drops declarations with container-query
- * units), so SermonCenter.test pins the formula here instead of through the DOM. */
-export const SLIDE_HERO_WIDTH = 'min(100%, calc(100cqh * 16 / 9))';
+export { SLIDE_HERO_WIDTH } from './SlideHero';
 
 /** Now-bar, hero card (verse columns or a message quote), on-deck preview, and
  * transport — shared shell for the Scripture and Message tracks (Lectern.pretty.html
@@ -125,7 +123,6 @@ export function SermonCenter({
   heroLabel,
   headerTitle,
   headerMeta,
-  cols,
   quoteText,
   quoteSentences,
   quotePart = null,
@@ -154,24 +151,9 @@ export function SermonCenter({
   const status = screenStatus({ output, liveKey }, 'sermon', TRACK_OF_VARIANT[variant]);
 
   const centerStyle: CSSProperties = { flex: 1, minWidth: 0, background: T.appBg, display: 'flex', flexDirection: 'column', padding: '16px 22px', minHeight: 0 };
-  const heroCardStyle: CSSProperties = {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    // The verse/quote heroes hold text that can genuinely overflow (long stacked
-    // versions), so they scroll. A slide preview must never scroll — it shrinks to fit
-    // instead (#56) — and the slide variant doubles as the size container the hero box's
-    // cqh width formula below resolves against.
-    ...(variant === 'slide'
-      ? ({ overflowY: 'hidden', containerType: 'size' } as CSSProperties)
-      : { overflowY: 'auto' }),
-    position: 'relative',
-    borderRadius: '14px',
-    background: T.panel,
-    boxShadow: cuedIsLive ? liveRing(T) : `inset 0 0 0 1px ${T.hairline}`
-  };
+  // The quote hero holds text that can genuinely run long, so its picker scrolls inside
+  // the card; a slide never scrolls, it shrinks to fit (#56, `SlideHero`).
+  const heroCardStyle: CSSProperties = heroCard(T, cuedIsLive);
   const heroLabelStyle: CSSProperties = {
     fontFamily: MONO,
     fontSize: '12px',
@@ -180,15 +162,8 @@ export function SermonCenter({
     color: cuedIsLive ? accent : T.dim,
     fontWeight: 500
   };
-  const verseCols = cols ?? [];
-  const verseVerStyle: CSSProperties = { fontFamily: MONO, fontSize: '11px', letterSpacing: '0.14em', color: T.dim, marginBottom: '8px' };
-  const verseTextStyle: CSSProperties = {
-    fontFamily: "'Newsreader', Georgia, serif",
-    fontSize: 'clamp(26.0px, 2.70vw, 38.0px)',
-    lineHeight: 1.4,
-    color: T.text,
-    fontWeight: 400
-  };
+  // Under the picker, outside its scroll, so the slide is in view however long the quote.
+  const thumbStripStyle: CSSProperties = { flexShrink: 0, display: 'flex', alignItems: 'center', gap: '14px', margin: '0 2px 2px', padding: '10px 12px', borderTop: `1px solid ${T.hairline}` };
   const quoteTextStyle: CSSProperties = {
     fontFamily: "'Newsreader', Georgia, serif",
     fontSize: 'clamp(22.0px, 2.10vw, 30.0px)',
@@ -334,21 +309,16 @@ export function SermonCenter({
             <LiveBadge theme={T} chip style={{ position: 'absolute', top: '12px', right: '14px', zIndex: 1 }} />
           )}
           {variant === 'verse' ? (
-            <div style={{ margin: 'auto', width: '100%', maxWidth: '92%', textAlign: 'center', padding: '22px 30px' }}>
-              {verseCols.length ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '26px', textAlign: 'left' }}>
-                  {verseCols.map((c, i) => (
-                    <div key={i} style={{ width: '100%' }}>
-                      <div style={verseVerStyle}>{c.version}</div>
-                      <div style={verseTextStyle}>{c.text}</div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div style={{ fontSize: '13px', color: T.dim }}>{INSTALL_HINT}</div>
-              )}
-            </div>
+            slide ? (
+              <SlideHero slide={slide} />
+            ) : (
+              <div style={{ margin: 'auto', padding: '22px 30px', textAlign: 'center', fontSize: '13px', color: T.dim }}>{INSTALL_HINT}</div>
+            )
           ) : variant === 'quote' ? (
+            <>
+            {/* Inset by the ring's width and rounded to match, so the sticky label's panel
+                background never paints over the card's ring. */}
+            <div style={{ flex: 1, minHeight: 0, margin: '2px 2px 0', borderRadius: '12px 12px 0 0', overflowY: 'auto', display: 'flex', flexDirection: 'column' }} data-quote-scroll>
             <div style={{ margin: 'auto', width: '100%', maxWidth: '720px', padding: '0 36px 26px' }}>
               {/* Sticky: in a long paragraph the label, the LIVE badge and Whole paragraph
                   stay in reach however far the quote is scrolled. */}
@@ -401,23 +371,21 @@ export function SermonCenter({
                   : quoteText}
               </div>
             </div>
-          ) : (
-            <div
-              style={{
-                margin: 'auto',
-                // So the slide grows into all the space the operator has and shrinks
-                // instead of scrolling — which matters most for imported decks, whose
-                // text is baked into the image at a fixed pixel size.
-                width: SLIDE_HERO_WIDTH,
-                aspectRatio: '16/9',
-                borderRadius: '10px',
-                overflow: 'hidden',
-                position: 'relative',
-                boxShadow: '0 10px 30px rgba(0,0,0,.28)'
-              }}
-            >
-              {heroMedia ?? <SlideCanvas slide={slide ?? logoSlide()} variant="audience" fill />}
             </div>
+            {slide && (
+              <div style={thumbStripStyle} data-slide-strip>
+                <SlideThumb slide={slide} />
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontFamily: MONO, fontSize: '10px', letterSpacing: '0.12em', color: T.faint }}>THE SLIDE</div>
+                  <div style={{ marginTop: '4px', fontSize: '12px', color: T.dim, lineHeight: 1.4 }}>
+                    {cuedIsLive && quotePending === undefined ? SLIDE_ON_SCREEN : SLIDE_ON_GO_LIVE}
+                  </div>
+                </div>
+              </div>
+            )}
+            </>
+          ) : (
+            <SlideHero slide={heroMedia ? null : (slide ?? logoSlide())} media={heroMedia} />
           )}
         </div>
       </div>
