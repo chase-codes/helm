@@ -1,7 +1,7 @@
 import { useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type JSX } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { usePreState, usePresentationState } from '../shared/useHelm';
-import { preSlideFor } from '../../shared/preservice/cards';
+import { PRE_KIND, preSlideFor } from '../../shared/preservice/cards';
 import { SlideCanvas } from '../shared/SlideCanvas';
 import { GoLiveIcon, ScreenBlackIcon } from '../shared/icons';
 import { PreCardEditor } from './PreCardEditor';
@@ -19,10 +19,7 @@ import type { PreCard } from '../../shared/types';
 import type { ResolvedHotkey } from '../../shared/hotkeys/match';
 import {
   primaryBtnStyle,
-  screenToneColor,
   secondaryVerbStyle,
-  statusChipStyle,
-  statusDotStyle,
   transportGhostBtn,
   verbDividerStyle
 } from './transport';
@@ -32,6 +29,7 @@ import { liveRing } from './railTint';
 import { CuedBadge, LiveBadge } from './StateBadge';
 import { MONO } from '../shared/fonts';
 import { railHint } from './railHints';
+import { PageHeaderRow } from './PageHeaderRow';
 import { railAddStyle } from './controls';
 import { RowNumber } from './RowNumber';
 import { clearSelectionRung, runEscapeLadder, takeDownWhenLive } from './escapeLadder';
@@ -385,10 +383,6 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
   // red; another page's content reads LIVE FROM <PAGE> in faint, because the header
   // already carries the global on-air red.
   const status = screenStatus({ output, liveKey }, 'pre');
-  const projColor = screenToneColor(T, status.tone);
-  const projBarStyle: CSSProperties = statusChipStyle(projColor);
-  const projDotStyle: CSSProperties = statusDotStyle(projColor, status.tone === 'live');
-  const projText = status.text;
 
   // Full pane width, pinned to the bottom, the same row Songs and Sermon draw (rule 2):
   // ‹ › and this page's extras left of the spacer, then Take down and the primary slot.
@@ -414,9 +408,6 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
     padding: '16px 12px',
     background: T.appBg
   };
-  // Same shape as the Songs title row: page text left and truncating, the status chip
-  // fixed-footprint at the right end.
-  const statusRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '14px', flexShrink: 0 };
   const stageStyle: CSSProperties = {
     flex: 1,
     minHeight: 0,
@@ -710,16 +701,13 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
       <PanelDivider active={railPanel.dragging} onMouseDown={railPanel.startDrag} background={T.appBg} />
 
       <div style={centerStyle}>
-        <div style={statusRowStyle}>
-          <span style={{ flex: 1, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '9px' }}>
-            <span style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>PREVIEW — CURRENT CARD</span>
-            {armed && <CuedBadge theme={T} />}
-          </span>
-          <div style={projBarStyle} data-status-chip>
-            <span style={projDotStyle} />
-            <span style={{ fontFamily: MONO, fontSize: '11.5px', letterSpacing: '0.06em' }}>{projText}</span>
-          </div>
-        </div>
+        <PageHeaderRow
+          theme={T}
+          title={current?.title ?? ''}
+          meta={current ? `${PRE_KIND[current.type]} · ${current.enabled ? 'In loop' : 'Skipped'}` : ''}
+          badge={armed ? <CuedBadge theme={T} /> : undefined}
+          status={status}
+        />
         <div style={stageStyle}>
           <div style={{ width: '100%', maxWidth: '680px' }}>
             <div

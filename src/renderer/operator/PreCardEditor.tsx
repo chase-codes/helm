@@ -13,7 +13,7 @@ import {
   toggleSubLines,
   type ListEdit
 } from '../../shared/preservice/listLines';
-import { preSlideFor } from '../../shared/preservice/cards';
+import { PRE_KIND, preSlideFor } from '../../shared/preservice/cards';
 import { IS_MAC } from '../../shared/hotkeys/match';
 import { mediaSrc } from '../../shared/media/slides';
 import { ListEmpty } from './ListEmpty';
@@ -44,12 +44,12 @@ export interface PreCardEditorProps {
 type EditableType = 'verse' | 'list' | 'message' | 'image' | 'logo';
 
 const TYPE_TABS: { id: EditableType; label: string }[] = [
-  { id: 'verse', label: 'Bible verse' },
-  { id: 'list', label: 'List of items' },
-  { id: 'message', label: 'Big message' },
-  { id: 'image', label: 'Picture' },
+  { id: 'verse', label: PRE_KIND.verse },
+  { id: 'list', label: PRE_KIND.list },
+  { id: 'message', label: PRE_KIND.message },
+  { id: 'image', label: PRE_KIND.image },
   // The way back for a logo card that was deleted: it has nothing to fill in.
-  { id: 'logo', label: 'Church logo' }
+  { id: 'logo', label: PRE_KIND.logo }
 ];
 
 /** The two lists nearly every loop carries. The add chip on the rail promises

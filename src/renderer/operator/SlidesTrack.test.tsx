@@ -550,6 +550,16 @@ describe('SlidesTrack: a library row keeps its name readable at the default widt
     expect(meta.style.minWidth).toBe('0px')
   })
 
+  it('the header row names the cued presentation and the slide it is on', async () => {
+    withLong()
+    renderTrack()
+    await screen.findByText('3 slides · PowerPoint')
+    fireEvent.click(rowOf('long1'))
+    const row = document.querySelector('[data-page-header]') as HTMLElement
+    expect(within(row).getByText(LONG)).toBeTruthy()
+    expect(within(row).getByText('Slide 1 of 3 · PowerPoint')).toBeTruthy()
+  })
+
   it('the count leads the second line, so a narrow rail clips the kind, not the count', async () => {
     withLong()
     renderTrack()

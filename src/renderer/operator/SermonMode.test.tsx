@@ -1789,7 +1789,12 @@ describe('SermonMode — double-clicking a message search row (#58)', () => {
     await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
     clickTab('Message')
     await runSearch()
-    const row = (await screen.findByText('Tape 47-0412 · 47-0412')).closest('button') as HTMLButtonElement
+    // The header row carries the same words for the cued tape, so wait for the rail's row.
+    const row = await waitFor(() => {
+      const btn = screen.getAllByText('Tape 47-0412 · 47-0412').map((el) => el.closest('button')).find(Boolean)
+      if (!btn) throw new Error('no tape row yet')
+      return btn as HTMLButtonElement
+    })
 
     // A tape row click also SCOPES the search, which empties `tapeRows` on its own — so this
     // row has two independent ways to vanish out from under the second click.
@@ -1816,7 +1821,7 @@ describe('SermonMode — double-clicking a message search row (#58)', () => {
 
     fireEvent.click(row)
     // Selection is immediate — the hero names the clicked paragraph on the same commit.
-    await waitFor(() => expect(screen.getByText('Tape 47-0412 — ¶3')).toBeTruthy())
+    await waitFor(() => expect(document.querySelector('[data-hero-label]')?.textContent).toBe('¶3'))
     expect(take).not.toHaveBeenCalled()
     expect(goLive).not.toHaveBeenCalled()
     expect(searchBox().value).toBe('faith')
@@ -1906,7 +1911,9 @@ describe('SermonMode — double-clicking a message search row (#58)', () => {
 
     // Scope to tape m1 — m2's quote must not survive into the scoped view, not even for the
     // one commit before the re-scoped results land.
-    fireEvent.click(screen.getByText('Tape 47-0412 · 47-0412').closest('button') as HTMLButtonElement)
+    fireEvent.click(
+      screen.getAllByText('Tape 47-0412 · 47-0412').map((el) => el.closest('button')).find(Boolean) as HTMLButtonElement
+    )
     expect(screen.queryByText('A different tape entirely')).toBeNull()
     expect(screen.queryByText('¶5')).toBeNull()
 
@@ -1941,14 +1948,20 @@ describe('SermonMode — track state survives switching away (#60)', () => {
     resolveChapter()
     await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
 
+    // One header row on every page: Scripture's names the cued reference, Message's the tape;
+    // the hero under it keeps only the paragraph.
+    const titles = (): (string | null)[] =>
+      Array.from(document.querySelectorAll('[data-page-title]'), (el) => el.textContent)
+    expect(titles().some((t) => /\d+:\d+$/.test(t ?? ''))).toBe(true)
     clickTab('Message')
-    await waitFor(() => expect(screen.getByText('Tape 47-0412 — ¶1')).toBeTruthy())
+    await waitFor(() => expect(document.querySelector('[data-hero-label]')?.textContent).toBe('¶1'))
+    expect(titles()).toContain(TAPE.title)
     fireEvent.click(screen.getByTitle('Next paragraph'))
-    await waitFor(() => expect(screen.getByText('Tape 47-0412 — ¶2')).toBeTruthy())
+    await waitFor(() => expect(document.querySelector('[data-hero-label]')?.textContent).toBe('¶2'))
 
     clickTab('Scripture')
     clickTab('Message')
-    await waitFor(() => expect(screen.getByText('Tape 47-0412 — ¶2')).toBeTruthy())
+    await waitFor(() => expect(document.querySelector('[data-hero-label]')?.textContent).toBe('¶2'))
   })
 
   it('double-clicking a paragraph takes it live', async () => {

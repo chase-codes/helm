@@ -106,6 +106,14 @@ function metaFor(item: MediaItem): string {
   return 'Image';
 }
 
+/** The header row's quiet line: the library row's own line, with the cued slide's place in
+ *  front where the count was (`Slide 2 of 5 · PowerPoint`). */
+function headerMetaFor(item: MediaItem, idx: number): string {
+  const n = item.type === 'created' ? slideCount(item) : item.type === 'deck' ? item.slides.length : 1;
+  if (n < 2) return metaFor(item);
+  return `Slide ${idx + 1} of ${n} · ${item.type === 'created' ? 'Made in Helm' : deckKind(item.title)}`;
+}
+
 function fmtClock(ms: number): string {
   const total = Math.max(0, Math.round(ms / 1000));
   const m = Math.floor(total / 60);
@@ -676,7 +684,8 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
         output={output}
         liveKey={liveKey}
         cuedIsLive={cuedIsLive}
-        heroLabel=""
+        headerTitle={selected?.title ?? ''}
+        headerMeta={selected ? headerMetaFor(selected, curIdx) : ''}
         slide={curSlide}
         heroMedia={heroMedia}
         ondeckTag={ondeckTag}

@@ -39,9 +39,13 @@ are the red `LIVE` and the track-colour `QUEUED`. On Pre-service, where a click 
 ring of a card that is only picked (a right-click, or the card the cue moved on from) is
 quieter than the cued card's ring.
 
-Every page reports the screen in one place: the status chip at the top right of the centre
-pane, the right end of its first row, directly under the header's own chip. Page text to
-its left truncates; the chip keeps its footprint.
+Every page's centre pane opens with the same row, `PageHeaderRow`: what is cued on the
+left, and the status chip at the right end, directly under the header's own chip. The left
+side is a title and one quiet line under it: the song with its author and key, the
+reference with its translations, the tape with its number and date, the presentation with
+`Slide 2 of 5`, the pre-service card with `CUED` and its kind. Both lines keep their height
+when nothing is cued and their text truncates; the chip keeps its footprint. The hero
+under the row names only the part: the section on Songs, the paragraph on Message.
 
 **Enforced by**
 - `src/shared/theme.ts:4` — `live` token on the `Theme` interface; every one of the ten palettes (`theme.ts:18-31`) defines it as a red, and `go` as a green.
@@ -54,7 +58,7 @@ its left truncates; the chip keeps its footprint.
 - `src/renderer/operator/StateBadge.tsx` — `LiveBadge`, `CuedBadge`, `QueuedBadge`, `RowStateMark` (LIVE over QUEUED over CUED). `CuedBadge` is the only place `CUED` is drawn in the operator window: the three rails (`SectionRail.tsx`, `ChapterRail.tsx`, `ParagraphRail.tsx`), the Songs rail (`SongSearchRail.tsx`), the schedules and the media library through `RowStateMark`, and the Pre-service rail and preview header (`PreServiceMode.tsx`, with the ring order in its `rowStyle`; `PreServiceMode.test.tsx` "a picked card wears a quieter ring than the cued one").
 - `src/renderer/operator/SermonCenter.tsx:191`, `SongsMode.tsx:956` — `data-hero-card`: red ring and LIVE badge only while the hero is on screen.
 - Tests: `railTint.test.ts` and `StateBadge.test.tsx` "live and queued signals"; the "live and queued signals" describes in `SchedulePanel.test.tsx`, `SlidesTrack.test.tsx`, `MessageSearchRail.test.tsx`, `SongSearchRail.test.tsx`; `theme.test.ts` "the Slides track colour is not a second green".
-- The three chip sites, all `data-status-chip`: `SongsMode.tsx:938` (end of the title row), `SermonCenter.tsx:94-100` (`nowBarStyle`, `alignSelf: 'flex-end'`), `PreServiceMode.tsx:512` (end of the status row). Pinned by "the status chip sits top right" in `SongsMode.test.tsx` and `SermonCenter.test.tsx`, and "centre pane layout matches Songs and Sermon" in `PreServiceMode.test.tsx`.
+- `src/renderer/operator/PageHeaderRow.tsx` — the one header row (`data-page-header`, ending in `data-status-chip`), drawn by `SongsMode.tsx`, `SermonCenter.tsx` (all three tracks, `headerTitle` / `headerMeta`) and `PreServiceMode.tsx`. Pinned by `PageHeaderRow.test.tsx`, "the status chip sits top right" in `SongsMode.test.tsx` and `SermonCenter.test.tsx`, and "centre pane layout matches Songs and Sermon" in `PreServiceMode.test.tsx`.
 
 **Why:** the operator's most important signal must not change colour with the page they are on.
 
