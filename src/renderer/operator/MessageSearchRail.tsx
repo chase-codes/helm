@@ -7,9 +7,9 @@ import { RailHint } from './RailHint';
 import { DangerGhostButton } from './DangerGhostButton';
 import { UndoToast } from './UndoToast';
 import { MONO } from '../shared/fonts';
-import { scheduleRowStyle } from './railTint';
-import { QueuedBadge, RowStateMark } from './StateBadge';
-import { RowNumber } from './RowNumber';
+import { RowStateMark } from './StateBadge';
+import { RowHits, ScheduleRow } from './ListRow';
+import { LIST_MARK_TOP, listBodyStyle, listHeadingStyle, listMetaStyle, listRowStyle, listScrollStyle, listTitleStyle } from './listRows';
 import { focusRing } from './interactionVars';
 import { railAddStyle, railSecondaryStyle } from './controls';
 
@@ -155,21 +155,6 @@ export function MessageSearchRail({
     cursor: 'pointer'
   };
   const sectionHeaderStyle = (padding: string): CSSProperties => ({ fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, padding, flexShrink: 0 });
-  const scrollWrapStyle: CSSProperties = { flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' };
-  const tapeIconStyle: CSSProperties = {
-    width: '28px',
-    height: '28px',
-    borderRadius: '8px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    fontSize: '13px',
-    color: T.message,
-    background: `${T.message}22`
-  };
-  const scheduleIconStyle: CSSProperties = { ...tapeIconStyle, fontSize: '14px' };
-  const tapeRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '10px 11px', borderRadius: '11px', cursor: 'pointer', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.hairline}`, userSelect: 'none' };
   // The secondary button under the add chip (controls.ts). The list header's right slot is
   // Clear all's, as on Scripture.
   const importRowStyle: CSSProperties = { ...railSecondaryStyle(T), marginTop: '6px' };
@@ -180,26 +165,10 @@ export function MessageSearchRail({
     opacity: planned ? 0.45 : 1,
     cursor: planned ? 'default' : 'pointer'
   });
-  // The keyboard highlight wears the track-colour ring the Scripture results use; it is a
-  // cursor over the results, not a cue, so it never tints the row.
-  const hiRing = (on: boolean): string => (on ? `inset 0 0 0 1.5px ${T.message}` : `inset 0 0 0 1px ${T.hairline}`);
-  const quoteRowStyle: CSSProperties = { display: 'block', width: '100%', textAlign: 'left', padding: '10px 12px', borderRadius: '11px', cursor: 'pointer', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.hairline}`, userSelect: 'none' };
-  const quoteTitleStyle: CSSProperties = { fontWeight: 600, fontSize: '12.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
-  const quotePreviewStyle: CSSProperties = {
-    fontSize: '12px',
-    lineHeight: 1.42,
-    color: T.dim,
-    display: '-webkit-box',
-    // Three lines: enough of the paragraph around the matched words to tell it is the
-    // right one before it is cued. Every row is the same height, matched or not (rule 5).
-    WebkitLineClamp: 3,
-    WebkitBoxOrient: 'vertical',
-    overflow: 'hidden',
-    marginTop: '3px'
-  };
-  const rowTitleStyle: CSSProperties = { fontWeight: 600, fontSize: '13.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
-  const tapeRowTitleStyle: CSSProperties = { ...rowTitleStyle, fontSize: '13px' };
-  const rowMetaStyle: CSSProperties = { fontSize: '11px', color: T.faint, marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
+  // A result row is the one list row (listRows.tsx). The keyboard highlight is its
+  // `selected` tier: a cursor over the results, the same ring the Scripture results wear.
+  const resultStyle = (on: boolean, current = false, queued = false): CSSProperties =>
+    listRowStyle(T, T.message, { live: false, selected: on, current, queued });
   const emptyStyle: CSSProperties = { padding: '12px 8px', color: T.faint, fontSize: '12.5px', lineHeight: 1.5 };
 
   const hasSearch = !!norm(q);
@@ -301,7 +270,7 @@ export function MessageSearchRail({
       </div>
 
       {hasSearch ? (
-        <div style={scrollWrapStyle}>
+        <div style={listScrollStyle()}>
           {resultCount > 0 && (
             <div style={{ fontSize: '11px', color: T.faint, padding: '0 4px 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 0 }}>
               {RESULT_KEYS_HINT}
@@ -309,11 +278,11 @@ export function MessageSearchRail({
           )}
           {hasTapeMatches && (
             <>
-              <div style={sectionHeaderStyle('2px 4px 2px')}>TAPES — SELECT TO SEARCH WITHIN</div>
+              <div style={listHeadingStyle(T)}>TAPES — SELECT TO SEARCH WITHIN</div>
               {tapeRows.map((t, i) => (
                 <button
                   key={t.id}
-                  style={{ ...tapeRowStyle, boxShadow: hiRing(hi === i) }}
+                  style={resultStyle(hi === i)}
                   data-msg-result={i}
                   data-highlighted={hi === i || undefined}
                   // Move, not enter: results that render or scroll under a resting pointer
@@ -322,10 +291,9 @@ export function MessageSearchRail({
                   onClick={t.onClick}
                   onDoubleClick={t.onDoubleClick}
                 >
-                  <div style={tapeIconStyle}>&#9656;</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={tapeRowTitleStyle}>{t.title}</div>
-                    <div style={rowMetaStyle}>{t.meta}</div>
+                    <div style={listTitleStyle(T)}>{t.title}</div>
+                    <div style={listMetaStyle(T)}>{t.meta}</div>
                   </div>
                 </button>
               ))}
@@ -333,37 +301,32 @@ export function MessageSearchRail({
           )}
           {hasQuoteMatches && (
             <>
-              <div style={sectionHeaderStyle('6px 4px 2px')}>{quotesHeader}</div>
+              <div style={listHeadingStyle(T)}>{quotesHeader}</div>
               {quoteRows.map((r, qi) => {
                 const i = tapeRows.length + qi;
                 return (
                   <button
                     key={r.id}
-                    style={{ ...quoteRowStyle, boxShadow: hiRing(hi === i) }}
+                    style={resultStyle(hi === i, !!r.isCued, !!r.isQueued)}
                     data-msg-result={i}
                     data-highlighted={hi === i || undefined}
                     onMouseMove={() => hi !== i && setHiRaw(i)}
                     onClick={r.onClick}
                     onDoubleClick={r.onDoubleClick}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <div style={{ ...quoteTitleStyle, flex: 1, minWidth: 0 }} title={r.title}>{r.title}</div>
-                      {r.tapeNo && <span style={{ fontFamily: MONO, fontSize: '10.5px', color: T.faint, flexShrink: 0, whiteSpace: 'nowrap' }}>{r.tapeNo}</span>}
-                      {r.isQueued && <QueuedBadge accent={T.message} />}
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                        <div style={{ ...listTitleStyle(T), flex: 1, minWidth: 0 }} title={r.title}>{r.title}</div>
+                        {r.tapeNo && <span style={{ fontFamily: MONO, fontSize: '10.5px', color: T.faint, flexShrink: 0, whiteSpace: 'nowrap' }}>{r.tapeNo}</span>}
+                      </div>
+                      {/* Three lines: enough of the paragraph around the matched words to tell
+                          it is the right one before it is cued. */}
+                      <div style={listBodyStyle(T, 3)}>
+                        {r.previewSegs ? <RowHits theme={T} segs={r.previewSegs} /> : r.preview}
+                      </div>
                     </div>
-                    <div style={quotePreviewStyle}>
-                      {r.previewSegs
-                        ? r.previewSegs.map((seg, k) =>
-                            seg.hit ? (
-                              <b key={k} data-hit style={{ color: T.text, fontWeight: 700 }}>
-                                {seg.text}
-                              </b>
-                            ) : (
-                              <span key={k}>{seg.text}</span>
-                            )
-                          )
-                        : r.preview}
-                    </div>
+                    {/* The state word a song row wears: the quote Enter would take is marked. */}
+                    <RowStateMark theme={T} accent={T.message} live={false} queued={!!r.isQueued} current={!!r.isCued} style={{ marginTop: LIST_MARK_TOP }} />
                   </button>
                 );
               })}
@@ -386,7 +349,7 @@ export function MessageSearchRail({
             )}
           </div>
           <RailHint theme={T} text={QUOTE_SCHEDULE_HINT} rows={scheduleRows.length} style={{ padding: '0 14px 8px' }} />
-          <div style={scrollWrapStyle}>
+          <div style={listScrollStyle()}>
             {scheduleRows.length === 0 &&
               (hasTapes ? (
                 // Names the chip at the top of the rail (#88), which files the cued paragraph.
@@ -401,23 +364,22 @@ export function MessageSearchRail({
                 </ListEmpty>
               ))}
             {scheduleRows.map((r, i) => (
-              <button
+              <ScheduleRow
                 key={r.id}
-                data-quote-row={r.id}
-                data-selected={r.isSelected || undefined}
-                style={scheduleRowStyle(T, T.message, { live: r.isLive, selected: r.isSelected, current: r.isCurrent })}
+                theme={T}
+                accent={T.message}
+                n={i + 1}
+                title={r.title}
+                meta={r.meta}
+                live={r.isLive}
+                queued={r.isQueued}
+                current={r.isCurrent}
+                selected={r.isSelected}
                 onClick={r.onClick}
                 onDoubleClick={r.onDoubleClick}
                 onContextMenu={r.onContextMenu}
-              >
-                <RowNumber n={i + 1} color={T.faint} />
-                <div style={scheduleIconStyle}>&#10077;</div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={rowTitleStyle}>{r.title}</div>
-                  <div style={rowMetaStyle}>{r.meta}</div>
-                </div>
-                <RowStateMark theme={T} accent={T.message} live={r.isLive} queued={r.isQueued} current={r.isCurrent} />
-              </button>
+                attrs={{ 'data-quote-row': r.id }}
+              />
             ))}
           </div>
         </>

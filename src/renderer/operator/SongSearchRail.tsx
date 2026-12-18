@@ -3,7 +3,6 @@ import type { Theme } from '../../shared/theme';
 import type { SearchField } from '../../shared/types';
 import { SearchIcon } from '../shared/icons';
 import { ListEmpty } from './ListEmpty';
-import { liveRing } from './railTint';
 import { CuedBadge, LiveBadge, QueuedBadge } from './StateBadge';
 import { MONO } from '../shared/fonts';
 import { DangerGhostButton } from './DangerGhostButton';
@@ -12,6 +11,10 @@ import { railHint } from './railHints';
 import { RailHint } from './RailHint';
 import { railAddStyle } from './controls';
 import { useWindowedList } from '../shared/useWindowedList';
+import { highlightTokens } from '../../shared/search/highlight';
+import { norm } from '../../shared/search/fuzzy';
+import { RowHits } from './ListRow';
+import { LIST_MARK_TOP, LIST_ROW_GAP, listBodyStyle, listHeadingStyle, listMetaStyle, listRowStyle, listTitleStyle } from './listRows';
 
 export interface SongRow {
   id: string;
@@ -78,7 +81,6 @@ const RAIL_TABS: Array<{ id: SongRailTab; label: string }> = [
 /** A library row with no search snippet: title and author, one line each. Pinned so the
  * library can be windowed (useWindowedList is arithmetic, not measured). */
 const LIBRARY_ROW_H = 50;
-const LIBRARY_ROW_GAP = 2;
 
 const FIELD_TABS: Array<{ id: SearchField; label: string }> = [
   { id: 'all', label: 'All' },
@@ -127,7 +129,8 @@ interface RowProps {
   locked: boolean;
   hovered: boolean;
   style: CSSProperties;
-  snippetStyle: CSSProperties;
+  /** The words of the query, so the lyric line under a result shows them in bold. */
+  tokens: string[];
   onHover: (id: string | null) => void;
   onSelect: (id: string, e: ReactMouseEvent) => void;
   onActivate: (id: string, e: ReactMouseEvent) => void;
@@ -160,7 +163,7 @@ function Row({
   locked,
   hovered,
   style,
-  snippetStyle,
+  tokens,
   onHover,
   onSelect,
   onActivate,
@@ -175,7 +178,7 @@ function Row({
   onDragEnd
 }: RowProps): JSX.Element {
   // One-line rows centre their marks; two-line rows hang them beside the title.
-  const mt = (px: string): string => (compact ? '0' : px);
+  const markTop = compact ? '0' : LIST_MARK_TOP;
   // While a song is live, a click on the live row returns to base, a click on the armed row
   // clears it, and a click anywhere else arms. Only the third has anything to forecast — the
   // other two get a tooltip and no chip, since a badge that appears on hover and then does
@@ -217,37 +220,27 @@ function Row({
     >
       {lead}
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            fontWeight: 600,
-            fontSize: '13px',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            color: r.isActive ? T.accent : dimTitle && !r.isLive ? T.dim : T.text
-          }}
-          title={compact ? r.title : undefined}
-        >
+        <div style={listTitleStyle(T, !!dimTitle && !r.isLive)} title={compact ? r.title : undefined}>
           {r.title}
         </div>
-        {!compact && (
-          <div style={{ fontSize: '11px', color: T.faint, marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-            {r.author}
+        {!compact && <div style={listMetaStyle(T)}>{r.author}</div>}
+        {r.hasSnippet && (
+          <div style={listBodyStyle(T, 2)} data-snippet>
+            <RowHits theme={T} segs={highlightTokens(r.snippet, tokens, { modern: false, strict: true })} />
           </div>
         )}
-        {r.hasSnippet && <div style={snippetStyle}>&ldquo;{r.snippet}&rdquo;</div>}
       </div>
       {/* The QUEUED badge dims under the cursor rather than swapping copy: the row it sits on
           is the one whose click REMOVES it, and a badge that reads the same but looks spent
           says that without a second word to read. */}
-      {r.isArmed && <QueuedBadge accent={T.accent} ghost={hovered} style={{ marginTop: mt('4px') }} />}
+      {r.isArmed && <QueuedBadge accent={T.accent} ghost={hovered} style={{ marginTop: markTop }} />}
       {/* Not on one-line rows: there the chip would take a third of the title under the
           cursor (rule 5); the tooltip still says what the click will do. */}
-      {canArm && hovered && !compact && <QueuedBadge accent={T.accent} ghost label="QUEUE?" style={{ marginTop: mt('4px') }} />}
+      {canArm && hovered && !compact && <QueuedBadge accent={T.accent} ghost label="QUEUE?" style={{ marginTop: markTop }} />}
       {r.isLive ? (
-        <LiveBadge theme={T} style={{ marginTop: mt('3px') }} />
+        <LiveBadge theme={T} style={{ marginTop: markTop }} />
       ) : (
-        r.isActive && <CuedBadge theme={T} style={{ marginTop: mt('3px') }} />
+        r.isActive && <CuedBadge theme={T} style={{ marginTop: markTop }} />
       )}
       {/* The key slot (rule 5): a fixed width that fits C#m, the same when empty, at the very
           right so keys line up down the rail. A missing key is not a warning: no colour, no nag. */}
@@ -258,7 +251,7 @@ function Row({
         style={{
           width: '30px',
           flexShrink: 0,
-          marginTop: mt('2px'),
+          marginTop: compact ? '0' : '2px',
           fontFamily: MONO,
           fontSize: '11px',
           lineHeight: '14px',
@@ -357,42 +350,13 @@ export function SongSearchRail({
     alignItems: 'center',
     justifyContent: 'center'
   });
+  // The one list row (listRows.tsx), in the Songs colour: two lines in the library and the
+  // search results, one dense line on the schedule.
   const rowStyle = (r: SongRow, selected = false, compact = false): CSSProperties => ({
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: '8px',
-    width: '100%',
-    padding: '9px 10px',
-    borderRadius: '10px',
-    cursor: 'pointer',
-    marginBottom: '2px',
-    background: r.isActive || r.isLive ? T.selBg : selected ? T.panel2 : 'transparent',
-    boxShadow: r.isLive
-      ? liveRing(T)
-      : r.isArmed
-        ? // On the schedule the queued row sits beside the live one all service: a thin
-          // ring and the QUEUED badge, so it never reads as a second red ring (rule 1).
-          compact
-          ? `inset 0 0 0 1px ${T.accent}66`
-          : `inset 0 0 0 2px ${T.accent}`
-        : selected
-          ? `inset 0 0 0 1.5px ${T.accent}`
-          : r.isActive
-          ? `inset 0 0 0 1px ${T.accent}66`
-          : 'none',
-    userSelect: 'none'
+    ...listRowStyle(T, T.accent, { live: r.isLive, selected, current: r.isActive, queued: r.isArmed }, { dense: compact }),
+    marginBottom: `${LIST_ROW_GAP}px`
   });
-  const snippetStyle: CSSProperties = {
-    fontSize: '11px',
-    color: T.dim,
-    marginTop: '4px',
-    fontStyle: 'italic',
-    lineHeight: 1.35,
-    overflow: 'hidden',
-    display: '-webkit-box',
-    WebkitLineClamp: 2,
-    WebkitBoxOrient: 'vertical'
-  };
+  const tokens = norm(q).split(' ').filter(Boolean);
   const addChipStyle: CSSProperties = { ...railAddStyle(T.accent), marginTop: '8px' };
   const fillKeysRowStyle: CSSProperties = {
     width: '100%',
@@ -430,7 +394,7 @@ export function SongSearchRail({
     alignItems: 'center',
     justifyContent: 'center'
   });
-  const listLabelStyle: CSSProperties = { fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 };
+  const listLabelStyle: CSSProperties = { ...listHeadingStyle(T), padding: 0 };
   const dropLineStyle = (edge: 'top' | 'bottom'): CSSProperties => ({
     position: 'absolute',
     left: 0,
@@ -449,7 +413,7 @@ export function SongSearchRail({
   // step or clearing the search redraws a screenful rather than the whole library. Search
   // results are short and their rows vary in height (the lyric snippet), so they are not.
   const windowed = !q.trim() && !(schedule && tab === 'schedule' && !libraryEmpty);
-  const win = useWindowedList(windowed ? rows.length : 0, LIBRARY_ROW_H + LIBRARY_ROW_GAP);
+  const win = useWindowedList(windowed ? rows.length : 0, LIBRARY_ROW_H + LIST_ROW_GAP);
   const pinned: CSSProperties = windowed ? { height: `${LIBRARY_ROW_H}px`, boxSizing: 'border-box' } : {};
 
   const row = (r: SongRow): JSX.Element => {
@@ -461,7 +425,7 @@ export function SongSearchRail({
         locked={!!locked}
         hovered={hoveredId === r.id}
         style={schedule ? { ...rowStyle(r), ...pinned, width: undefined, flex: 1, minWidth: 0 } : { ...rowStyle(r), ...pinned }}
-        snippetStyle={snippetStyle}
+        tokens={tokens}
         onHover={setHoveredId}
         onSelect={(id) => onSelect(id)}
         onActivate={(id) => onActivate(id)}
@@ -488,12 +452,7 @@ export function SongSearchRail({
   };
 
   const anyKey = schedRows.some((r) => !!r.musicKey) || (schedule?.offScheduleRows ?? []).some((r) => !!r.musicKey);
-  const compactRowStyle = (r: SongRow, selected = false): CSSProperties => ({
-    ...rowStyle(r, selected, true),
-    alignItems: 'center',
-    height: '32px',
-    padding: '0 10px'
-  });
+  const compactRowStyle = (r: SongRow, selected = false): CSSProperties => rowStyle(r, selected, true);
   // The row's place in the set. Not a RowNumber: on Songs the digits are Verse 1 to 9, so
   // this must not look like the key that clicks the row, and it numbers every row.
   const positionStyle: CSSProperties = {
@@ -512,7 +471,7 @@ export function SongSearchRail({
       locked={!!locked}
       hovered={false}
       style={compactRowStyle(r)}
-      snippetStyle={snippetStyle}
+      tokens={tokens}
       onHover={() => {}}
       onSelect={(id) => onSelect(id)}
       onActivate={(id) => onActivate(id)}
@@ -536,7 +495,7 @@ export function SongSearchRail({
         compact
         hideKey={!anyKey}
         dimTitle={r.isSung}
-        snippetStyle={snippetStyle}
+        tokens={tokens}
         onHover={(id) => setHoveredId(id === null ? null : `schedule:${r.rowId}`)}
         onSelect={(_id, e) => schedule?.onRowClick(r.rowId, e)}
         onActivate={(_id, e) => schedule?.onRowDoubleClick(r.rowId, e)}
@@ -740,7 +699,7 @@ export function SongSearchRail({
             )}
             {schedule.offScheduleRows.length > 0 && (
               <>
-                <div style={{ ...listLabelStyle, margin: '12px 5px 6px' }}>NOT IN THE SCHEDULE</div>
+                <div style={{ ...listHeadingStyle(T), paddingTop: '12px' }}>NOT IN THE SCHEDULE</div>
                 <div data-off-schedule>{schedule.offScheduleRows.map(offScheduleRow)}</div>
               </>
             )}
@@ -768,9 +727,7 @@ export function SongSearchRail({
         )}
         {!!secondaryRows?.length && (
           <>
-            <div style={{ fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600, margin: '10px 2px 6px' }}>
-              ALSO IN LYRICS
-            </div>
+            <div style={listHeadingStyle(T)}>ALSO IN LYRICS</div>
             <div style={{ opacity: 0.72 }}>{secondaryRows.map(row)}</div>
           </>
         )}

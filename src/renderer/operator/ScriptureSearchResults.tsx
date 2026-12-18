@@ -3,6 +3,8 @@ import type { Theme } from '../../shared/theme';
 import { highlightTokens } from '../../shared/search/highlight';
 import { INSTALL_HINT } from '../../shared/scripture/labels';
 import { ListEmpty } from './ListEmpty';
+import { RowHits } from './ListRow';
+import { listBodyStyle, listHeadingStyle, listMetaStyle, listRowStyle, listScrollStyle, listTitleStyle } from './listRows';
 
 export interface PassageResultRow { key: string; title: string; meta: string }
 export interface VerseResultRow {
@@ -39,13 +41,6 @@ const headerStyle = (T: Theme): CSSProperties => ({
   fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, padding: '0 14px 6px', flexShrink: 0
 });
 
-const rowStyle = (T: Theme, accent: string, highlighted: boolean): CSSProperties => ({
-  display: 'flex', flexDirection: 'column', alignItems: 'stretch', width: '100%', textAlign: 'left',
-  padding: '8px 11px', borderRadius: '11px', cursor: 'pointer', userSelect: 'none', gap: '2px',
-  background: highlighted ? T.panel2 : 'transparent',
-  boxShadow: highlighted ? `inset 0 0 0 1.5px ${accent}` : 'none'
-});
-
 interface RowProps {
   index: number;
   title: string;
@@ -65,7 +60,8 @@ interface RowProps {
 function Row({ index, title, body, bodySegs, theme: T, accent, highlighted, onHover, onPick, onActivate }: RowProps): JSX.Element {
   return (
     <button
-      style={rowStyle(T, accent, highlighted)}
+      // The one list row (listRows.tsx): the keyboard highlight is its `selected` tier.
+      style={listRowStyle(T, accent, { live: false, selected: highlighted, current: false })}
       // Marks this as a RESULT row (the schedule's rows carry `data-schedule-row`): the ref
       // a hit shows also appears in the hero once the cursor lands on it, so a test looking
       // for "Luke 19:5" needs a way to mean this list and not the whole mode.
@@ -76,15 +72,15 @@ function Row({ index, title, body, bodySegs, theme: T, accent, highlighted, onHo
       onClick={() => onPick(index)}
       onDoubleClick={() => onActivate(index)}
     >
-      <div style={{ fontWeight: 600, fontSize: '13px', color: T.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</div>
-      {body !== undefined && (
-        <div style={{ fontSize: '11px', color: T.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{body}</div>
-      )}
-      {bodySegs && (
-        <div style={{ fontSize: '11.5px', color: T.dim, lineHeight: 1.35, display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-          {bodySegs.map((s, i) => (s.hit ? <b key={i} data-hit style={{ color: T.text, fontWeight: 700 }}>{s.text}</b> : <span key={i}>{s.text}</span>))}
-        </div>
-      )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div data-row-title style={listTitleStyle(T)}>{title}</div>
+        {body !== undefined && <div data-row-meta style={listMetaStyle(T)}>{body}</div>}
+        {bodySegs && (
+          <div style={listBodyStyle(T, 2)}>
+            <RowHits theme={T} segs={bodySegs} />
+          </div>
+        )}
+      </div>
     </button>
   );
 }
@@ -112,20 +108,20 @@ export function ScriptureSearchResults({ theme: T, search: s, accent = T.scriptu
   return (
     <>
       <div style={headerStyle(T)}>{count}</div>
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 10px 12px', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+      <div style={listScrollStyle()}>
         {s.noVersion && nothing && <ListEmpty>{INSTALL_HINT}</ListEmpty>}
         {!s.noVersion && nothing && <ListEmpty>No verses match “{s.query.trim()}”.</ListEmpty>}
-        {s.passages.length > 0 && <div style={{ ...headerStyle(T), padding: '4px 4px 2px' }}>PASSAGES</div>}
+        {s.passages.length > 0 && <div style={listHeadingStyle(T)}>PASSAGES</div>}
         {s.passages.map((p, i) => (
           <Row key={p.key} index={i} title={p.title} body={p.meta} theme={T} accent={accent} highlighted={s.highlighted === i}
             onHover={s.onHover} onPick={s.onPick} onActivate={s.onActivate} />
         ))}
-        {s.passages.length > 0 && verses.length > 0 && firstNear !== 0 && <div style={{ ...headerStyle(T), padding: '8px 4px 2px' }}>VERSES</div>}
+        {s.passages.length > 0 && verses.length > 0 && firstNear !== 0 && <div style={listHeadingStyle(T)}>VERSES</div>}
         {verses.map((v, j) => {
           const i = s.passages.length + j;
           return (
             <Fragment key={v.key}>
-              {j === firstNear && <div style={{ ...headerStyle(T), padding: '8px 4px 2px' }}>CLOSE MATCHES</div>}
+              {j === firstNear && <div style={listHeadingStyle(T)}>CLOSE MATCHES</div>}
               <Row index={i} title={v.ref} bodySegs={highlightTokens(v.text, s.tokens)} theme={T} accent={accent}
                 highlighted={s.highlighted === i} onHover={s.onHover} onPick={s.onPick} onActivate={s.onActivate} />
             </Fragment>
