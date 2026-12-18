@@ -272,8 +272,14 @@ function installHelmStub(
 function Harness({
   active = true,
   lookupNonce = 0,
-  keyHandlerRef
-}: { active?: boolean; lookupNonce?: number; keyHandlerRef?: ModeKeyHandlerRef } = {}): JSX.Element {
+  keyHandlerRef,
+  onOpenSettings = () => {}
+}: {
+  active?: boolean
+  lookupNonce?: number
+  keyHandlerRef?: ModeKeyHandlerRef
+  onOpenSettings?: (section?: string) => void
+} = {}): JSX.Element {
   // Most tests never read the handler ref, so an internal one covers them; the
   // onAction/remount tests below pass their own external ref (SongsMode.test.tsx's
   // pattern) so they can invoke keyHandlerRef.current?.onAction directly.
@@ -285,7 +291,7 @@ function Harness({
         themeMode="dark"
         keyHandlerRef={ref}
         active={active}
-        onOpenSettings={() => {}}
+        onOpenSettings={onOpenSettings}
         biblesRevision={0}
         lookupNonce={lookupNonce}
       />
@@ -3591,5 +3597,32 @@ describe('SermonMode: a long paragraph goes up a screen at a time', () => {
     const { quoteAdd } = await setup()
     fireEvent.click(await screen.findByRole('button', { name: '+ Add ¶1' }))
     expect(quoteAdd).toHaveBeenCalledWith('m1', 0, null)
+  })
+})
+
+describe('SermonMode: a control that sends the operator to Settings names its section', () => {
+  it('the translation picker\'s Install… row opens Settings on Bibles', async () => {
+    const onOpenSettings = vi.fn()
+    const { resolveChapter } = installHelmStub(NOTHING_LIVE, [], { installed: false })
+    render(<Harness onOpenSettings={onOpenSettings} />)
+    resolveChapter()
+    await waitFor(() => expect(entry()).toBeTruthy())
+
+    fireEvent.click(within(trackPanel('scripture')).getByTitle('Choose translations'))
+    fireEvent.click(await screen.findByText('Install…'))
+    expect(onOpenSettings.mock.calls).toEqual([['bibles']])
+    expect(screen.queryByText('TRANSLATIONS')).toBeNull()
+  })
+
+  it('the Message rail\'s + Import opens Settings on Message, and never hands it the click', async () => {
+    const onOpenSettings = vi.fn()
+    const { resolveChapter } = installHelmStub(NOTHING_LIVE, [])
+    render(<Harness onOpenSettings={onOpenSettings} />)
+    resolveChapter()
+    await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
+    clickTab('Message')
+
+    fireEvent.click(within(trackPanel('message')).getByRole('button', { name: '+ Import' }))
+    expect(onOpenSettings.mock.calls).toEqual([['message']])
   })
 })

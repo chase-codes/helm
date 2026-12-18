@@ -220,6 +220,10 @@ Enter in the title, is its key. Items it makes list as `Made in Helm · N slides
   install shows why with `Retry`, the same shape as a Bible install. Under it, `+ Import a transcript` brings in one file.
   With no tapes at all the Message rail says: "No tapes yet. **Install the tapes** in
   Settings → Message, or bring one in with **+ Import**."
+- Translation picker (Scripture): the helper line is "Pick two to compare". A translation
+  that is not installed says `Install…` (`INSTALL_LABEL`, `VersionPicker.tsx`) where the
+  others carry `● PRIMARY` / `◧ COMPARE`; a click opens Settings on Bibles, and the
+  ellipsis says so. Retired: `NOT INSTALLED`.
 - Settings → Bibles: an installed translation has `Delete`, then `Really delete?` in place,
   the same two clicks as `Delete from library`. Retired: `Remove`, `Remove — sure?`.
 - Empty lists name the control that fills them in bold (grammar rule 7).

@@ -42,6 +42,10 @@ import { MONO } from '../shared/fonts'
 export interface SettingsModalProps {
   open: boolean
   onClose: () => void
+  // The section showing when the dialog opens. A control that sends the operator here for
+  // one thing (the translation picker's Install… row, the Message rail's + Import)
+  // names its section; the header gear names none and gets the first.
+  initialSection?: SettingsSection
   // Uninstall has no IPC progress broadcast to piggyback on the way install's
   // downloading/installing/done phases do — App bumps a revision counter it passes to
   // SermonMode so any mounted instance refetches the manifest, without this component
@@ -71,13 +75,14 @@ const SECTIONS = [
   { id: 'shortcuts', label: 'Shortcuts', Icon: ShortcutsIcon },
   { id: 'songs', label: 'Songs', Icon: SongsIcon }
 ] as const
-type SettingsSection = (typeof SECTIONS)[number]['id']
+export type SettingsSection = (typeof SECTIONS)[number]['id']
 
 const REMOVE_CONFIRM_MS = 4000
 
 export function SettingsModal({
   open,
   onClose,
+  initialSection = 'appearance',
   onBiblesChanged,
   onSongsImported,
   songSchedule,
@@ -93,7 +98,7 @@ export function SettingsModal({
   // The parent only mounts this component while `open` is true (matching QuickAdd's
   // pattern), so this is belt-and-suspenders — but keep it since the prop is part of
   // the documented contract.
-  const [section, setSection] = useState<SettingsSection>('appearance')
+  const [section, setSection] = useState<SettingsSection>(initialSection)
   const [manifest, setManifest] = useState<BibleManifestEntry[]>([])
   // Per-id transient install state, driven entirely by bibles.onProgress broadcasts —
   // never set optimistically on click, so what's on screen always matches what main
