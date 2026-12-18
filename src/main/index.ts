@@ -161,7 +161,11 @@ function buildMenu(): void {
       submenu: [
         {
           label: 'Show the Walkthrough',
-          click: () => broadcastAll(CH.tourOpen)(null)
+          click: () => broadcastAll(CH.tourOpen)('walkthrough')
+        },
+        {
+          label: 'Show Tips and Tricks',
+          click: () => broadcastAll(CH.tourOpen)('tips')
         },
         {
           label: 'Send Feedback…',

@@ -122,7 +122,7 @@ export function VersionPicker({ theme: T, manifest, versions, onPick, onOpenSett
   };
 
   return (
-    <div style={{ position: 'relative' }}>
+    <div style={{ position: 'relative' }} data-tour="translations">
       <button style={versionBtnStyle} onClick={() => setOpen((o) => !o)} title="Choose translations">
         <span>{versionLabel}</span>
         <span style={{ fontSize: TYPE.micro, marginLeft: '6px', opacity: 0.7 }}>▲</span>

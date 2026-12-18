@@ -84,8 +84,13 @@ const KEY_GLYPHS: Record<string, string> = {
   ArrowDown: '↓'
 }
 
-/** Human chip text for a binding: 'Mod+L' → '⌘L' (mac) / 'Ctrl+L' (win). */
+const MAC_MODIFIERS: Record<string, string> = { Mod: '⌘', Shift: '⇧', Alt: '⌥' }
+
+/** Human chip text for a binding: 'Mod+L' → '⌘L' (mac) / 'Ctrl+L' (win). A Mac writes
+ * its modifiers as glyphs with nothing between ('Shift+Enter' → '⇧Enter'). */
 export function formatBinding(binding: string, isMac: boolean = IS_MAC): string {
-  const parts = binding.split('+').map((p) => (p === 'Mod' ? (isMac ? '⌘' : 'Ctrl') : (KEY_GLYPHS[p] ?? p)))
+  const parts = binding
+    .split('+')
+    .map((p) => (isMac && MAC_MODIFIERS[p]) || (p === 'Mod' ? 'Ctrl' : (KEY_GLYPHS[p] ?? p)))
   return parts.join(isMac ? '' : '+')
 }

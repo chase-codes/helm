@@ -118,6 +118,12 @@ describe('formatBinding', () => {
     expect(formatBinding('Mod+L', true)).toBe('⌘L')
     expect(formatBinding('Mod+L', false)).toBe('Ctrl+L')
   })
+  it('writes Shift and Alt as glyphs on a Mac, and as words elsewhere', () => {
+    expect(formatBinding('Shift+Enter', true)).toBe('⇧Enter')
+    expect(formatBinding('Shift+Enter', false)).toBe('Shift+Enter')
+    expect(formatBinding('Mod+Alt+ArrowUp', true)).toBe('⌘⌥↑')
+    expect(formatBinding('Mod+Alt+ArrowUp', false)).toBe('Ctrl+Alt+↑')
+  })
   it('renders arrows compactly', () => {
     expect(formatBinding('ArrowRight', false)).toBe('→')
   })

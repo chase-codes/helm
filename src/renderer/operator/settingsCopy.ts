@@ -25,7 +25,7 @@ export const SETTINGS_HINT = {
   shortcuts:
     'Click a key to rebind it, then press the new key. Single-letter keys never fire while you’re typing in a field.',
   walkthrough:
-    'A guided look at each page and at Settings, one step at a time. Nothing goes on the screen while it runs.',
+    'A guided look at each page and at Settings, and tips for working faster. Nothing goes on the screen while they run.',
   songs:
     'Bring your song library over from another program, such as EasyWorship. You review the songs before anything is added.',
   songSchedule:
@@ -61,5 +61,6 @@ export const SETTINGS_TIP = {
     'The Songs page gets two tabs, Schedule and Library, and every library song gets a + to add it.',
   walkthrough: 'About two minutes. Skip ends it at any step.',
   whatsNew: 'The short tour of what changed in recent updates.',
+  tips: 'Keys and shortcuts for once you know your way around. About three minutes.',
   scheduleOff: 'The Songs page shows the library alone. The schedule is kept.'
 } as const;

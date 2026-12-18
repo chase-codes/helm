@@ -340,6 +340,9 @@ export interface UpdateStatus {
   message?: string   // error only
 }
 
+/** Which of the Help menu's two walkthrough items was picked. */
+export type TourMenuItem = 'walkthrough' | 'tips';
+
 export const CH = {
   songsSearch: 'songs:search', songsList: 'songs:list',
   songsGet: 'songs:get', songsAdd: 'songs:add', songsUpdate: 'songs:update',
@@ -432,7 +435,7 @@ export interface PushPayloads {
   [CH.updatesStatus]: UpdateStatus;
   [CH.screenLookChanged]: ScreenLook;
   [CH.feedbackOpen]: null;
-  [CH.tourOpen]: null;
+  [CH.tourOpen]: TourMenuItem;
 }
 
 export interface InstalledVersion { id: string; abbr: string; name: string; language: string }
@@ -676,8 +679,8 @@ export interface HelmApi {
     fallbackUrl(p: FeedbackPayload): Promise<string>;
     onOpen(cb: (_: null) => void): () => void;
   };
-  /** The walkthrough (Help → Show the Walkthrough). */
+  /** The walkthrough, and Tips and tricks (the Help menu's two items). */
   tour: {
-    onOpen(cb: (_: null) => void): () => void;
+    onOpen(cb: (which: TourMenuItem) => void): () => void;
   };
 }
