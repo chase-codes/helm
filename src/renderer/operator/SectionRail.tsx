@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import {
   useEffect,
   useRef,
@@ -91,7 +92,7 @@ function SectionEditor({ theme: T, initial, font, error, onSave, onCancel }: Sec
         onKeyDown={onKeyDown}
         onBlur={onCancel}
       />
-      {error && <div style={{ fontSize: '11px', color: T.live, marginTop: '4px' }}>Couldn’t save — try again</div>}
+      {error && <div style={{ fontSize: TYPE.meta, color: T.live, marginTop: '4px' }}>Couldn’t save — try again</div>}
     </div>
   );
 }
@@ -125,7 +126,7 @@ export function SectionRail({
     width: '100%',
     textAlign: 'left',
     padding: '11px 13px',
-    borderRadius: '11px',
+    borderRadius: RADIUS.lg,
     cursor: 'pointer',
     background: isLive ? T.selBg : T.panel2,
     boxShadow: isLive
@@ -159,7 +160,7 @@ export function SectionRail({
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          fontSize: '11px',
+          fontSize: TYPE.meta,
           letterSpacing: '0.1em',
           color: T.faint,
           fontWeight: 600,
@@ -177,7 +178,7 @@ export function SectionRail({
               background: 'transparent',
               color: T.faint,
               cursor: 'pointer',
-              fontSize: '13px',
+              fontSize: TYPE.body,
               lineHeight: 1,
               padding: '2px 4px'
             }}

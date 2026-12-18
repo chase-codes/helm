@@ -1,3 +1,4 @@
+import { TYPE } from './scale';
 import { useContext, useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import type { BackupInfo, BackupKind } from '../../shared/types'
@@ -81,8 +82,8 @@ export function BackupsSettings(): JSX.Element {
     padding: '10px 4px',
     borderBottom: `1px solid ${T.hairline}`
   }
-  const nameStyle: CSSProperties = { flex: 1, fontSize: '13.5px', fontWeight: 500, color: T.text }
-  const metaStyle: CSSProperties = { fontSize: '12.5px', color: T.dim, whiteSpace: 'nowrap' }
+  const nameStyle: CSSProperties = { flex: 1, fontSize: TYPE.body, fontWeight: 500, color: T.text }
+  const metaStyle: CSSProperties = { fontSize: TYPE.body, color: T.dim, whiteSpace: 'nowrap' }
   // Grammar rule 11: Back up now is what this section is for, so it is the solid one;
   // Restore turns something back, so it is outlined, and red only once armed.
   const btnStyle = (danger: boolean): CSSProperties => settingsBtnStyle(T, danger ? 'danger' : 'outline')

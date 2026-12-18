@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, type CSSProperties, type JSX } from 'react';
 import type { MusicKey } from '../../shared/songs/musicKey';
 import { useWindowedList } from '../shared/useWindowedList';
@@ -50,15 +51,15 @@ export function TitleKeyReview({ rows, checked, onToggle }: TitleKeyReviewProps)
     marginBottom: `${ROW_GAP}px`,
     padding: '0 10px',
     boxSizing: 'border-box',
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     background: T.panel2,
-    fontSize: '13px',
+    fontSize: TYPE.body,
     color: on ? T.text : T.dim,
     cursor: 'pointer',
     userSelect: 'none'
   });
-  const keyStyle: CSSProperties = { ...clip, width: '62px', flexShrink: 0, fontFamily: MONO, fontSize: '12px', color: T.text };
-  const head: CSSProperties = { ...clip, fontSize: '11px', color: T.faint, letterSpacing: '0.04em' };
+  const keyStyle: CSSProperties = { ...clip, width: '62px', flexShrink: 0, fontFamily: MONO, fontSize: TYPE.small, color: T.text };
+  const head: CSSProperties = { ...clip, fontSize: TYPE.meta, color: T.faint, letterSpacing: '0.04em' };
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <div style={{ display: 'flex', gap: '10px', padding: '0 10px 6px', flexShrink: 0 }} aria-hidden>
@@ -90,7 +91,7 @@ export function TitleKeyReview({ rows, checked, onToggle }: TitleKeyReviewProps)
               <span style={{ ...clip, flex: 1, color: on ? T.text : T.faint }} title={after}>
                 {after}
               </span>
-              <span style={{ ...clip, width: '190px', flexShrink: 0, fontSize: '12px', color: T.dim }} data-title-key-note>
+              <span style={{ ...clip, width: '190px', flexShrink: 0, fontSize: TYPE.small, color: T.dim }} data-title-key-note>
                 {r.note}
               </span>
             </label>

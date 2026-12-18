@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useState, type CSSProperties, type JSX } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 
@@ -29,12 +30,12 @@ export function DangerGhostButton({ label, onClick, title }: DangerGhostButtonPr
   const style: CSSProperties = {
     height: '26px',
     padding: '0 10px',
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     border: 'none',
     boxShadow: `inset 0 0 0 1px ${hot ? T.live : T.border}`,
     background: hot ? `${T.live}1c` : 'transparent',
     color: hot ? T.live : T.dim,
-    fontSize: '12px',
+    fontSize: TYPE.small,
     fontWeight: 600,
     whiteSpace: 'nowrap'
   };

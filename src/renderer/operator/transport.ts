@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import type { CSSProperties } from 'react';
 import type { Theme } from '../../shared/theme';
 import { tintChip } from './railTint';
@@ -25,8 +26,8 @@ export function primaryBtnStyle(T: Theme, kind: VerbKind): CSSProperties {
     height: '46px',
     width: TRANSPORT_VERB_W,
     padding: '0 12px',
-    borderRadius: '11px',
-    fontSize: '14.5px',
+    borderRadius: RADIUS.lg,
+    fontSize: TYPE.lead,
     fontWeight: 700,
     display: 'inline-flex',
     alignItems: 'center',
@@ -52,10 +53,10 @@ export function transportGhostBtn(T: Theme): CSSProperties {
   return {
     height: '46px',
     padding: '0 16px',
-    borderRadius: '11px',
+    borderRadius: RADIUS.lg,
     background: T.panel2,
     boxShadow: `inset 0 0 0 1px ${T.hairline}`,
-    fontSize: '14px',
+    fontSize: TYPE.lead,
     fontWeight: 600,
     color: T.dim,
     display: 'flex',
@@ -89,7 +90,7 @@ export function statusChipStyle(color: string): CSSProperties {
     gap: '8px',
     height: '30px',
     padding: '0 13px',
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     ...tintChip(color)
   };
 }
@@ -98,7 +99,7 @@ export function statusDotStyle(color: string, pulsing: boolean): CSSProperties {
   return {
     width: '8px',
     height: '8px',
-    borderRadius: '50%',
+    borderRadius: RADIUS.round,
     background: color,
     animation: pulsing ? 'lecPulse 1.6s ease-in-out infinite' : 'none'
   };

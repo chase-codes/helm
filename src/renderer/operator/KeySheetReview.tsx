@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useState, type CSSProperties, type JSX } from 'react';
 import type { MusicKeyRow } from '../../shared/types';
 import { KEY_IMPORT_GROUPS, keyOf, type KeyImportGroup, type KeyImportRow } from '../../shared/songs/keySheet';
@@ -49,13 +50,13 @@ export function KeySheetReview({ rows, checked, onCheck }: KeySheetReviewProps):
   const shown = rows.filter((r) => r.group === group);
   const count = (g: KeyImportGroup): number => rows.filter((r) => r.group === g).length;
 
-  const tabWrapStyle: CSSProperties = { display: 'flex', gap: '3px', background: T.panel2, padding: '3px', borderRadius: '9px', flexShrink: 0 };
+  const tabWrapStyle: CSSProperties = { display: 'flex', gap: '3px', background: T.panel2, padding: '3px', borderRadius: RADIUS.md, flexShrink: 0 };
   const tabStyle = (on: boolean, empty: boolean): CSSProperties => ({
     flex: 1,
     minWidth: 0,
     height: '28px',
-    borderRadius: '7px',
-    fontSize: '11.5px',
+    borderRadius: RADIUS.sm,
+    fontSize: TYPE.small,
     fontWeight: on ? 700 : 600,
     color: on ? T.accentInk : T.faint,
     background: on ? T.accent : 'transparent',
@@ -75,7 +76,7 @@ export function KeySheetReview({ rows, checked, onCheck }: KeySheetReviewProps):
           return (
             <button key={g} role="tab" aria-selected={group === g} style={tabStyle(group === g, n === 0)} onClick={() => setGroup(g)} data-sheet-group={g}>
               <span style={clip}>{GROUP_WORDS[g]}</span>
-              <span style={{ fontFamily: MONO, fontSize: '10.5px', opacity: 0.8 }}>{n.toLocaleString()}</span>
+              <span style={{ fontFamily: MONO, fontSize: TYPE.meta, opacity: 0.8 }}>{n.toLocaleString()}</span>
             </button>
           );
         })}
@@ -111,7 +112,7 @@ function GroupList({ group, rows, checked, onCheck, queries, onQuery }: GroupLis
   const rowH = ROW_H[group];
   const { setEl, onScroll, start, end, topPad, bottomPad } = useWindowedList(rows.length, rowH);
   if (!rows.length) {
-    return <div style={{ padding: '18px 10px', fontSize: '13px', color: T.faint }}>{EMPTY_WORDS[group]}</div>;
+    return <div style={{ padding: '18px 10px', fontSize: TYPE.body, color: T.faint }}>{EMPTY_WORDS[group]}</div>;
   }
   return (
     <div ref={setEl} onScroll={onScroll} style={{ flex: 1, minHeight: 0, overflowY: 'auto', marginTop: '8px' }} data-sheet-list>
@@ -170,7 +171,7 @@ function SheetRow({ r, height, chosen, onCheck, query, onQuery }: SheetRowProps)
   const choosing = r.group === 'pick' || r.group === 'not-found';
   return (
     <div
-      style={{ height: `${height}px`, marginBottom: `${GAP}px`, padding: '0 10px', boxSizing: 'border-box', borderRadius: '8px', background: T.panel2, display: 'flex', flexDirection: 'column' }}
+      style={{ height: `${height}px`, marginBottom: `${GAP}px`, padding: '0 10px', boxSizing: 'border-box', borderRadius: RADIUS.md, background: T.panel2, display: 'flex', flexDirection: 'column' }}
       data-sheet-row={r.line}
     >
       <div style={lineStyle}>
@@ -182,11 +183,11 @@ function SheetRow({ r, height, chosen, onCheck, query, onQuery }: SheetRowProps)
           aria-label={`Set the key of ${sheetTitle}`}
           style={{ width: '16px', height: '16px', flexShrink: 0, margin: 0, accentColor: T.accent, visibility: r.group === 'not-a-key' ? 'hidden' : 'visible' }}
         />
-        <span style={{ ...clip, flex: 1, fontSize: '13px', color: on || r.group === 'not-a-key' || choosing ? T.text : T.dim }} title={sheetTitle}>
+        <span style={{ ...clip, flex: 1, fontSize: TYPE.body, color: on || r.group === 'not-a-key' || choosing ? T.text : T.dim }} title={sheetTitle}>
           {sheetTitle}
           {r.author && <span style={{ color: T.faint }}> · {r.author}</span>}
         </span>
-        <span style={{ ...clip, width: r.group === 'different' ? '150px' : '90px', flexShrink: 0, fontFamily: MONO, fontSize: '12px', color: T.text }} data-sheet-key>
+        <span style={{ ...clip, width: r.group === 'different' ? '150px' : '90px', flexShrink: 0, fontFamily: MONO, fontSize: TYPE.small, color: T.text }} data-sheet-key>
           {keyCell}
         </span>
         {r.group === 'not-found' ? (
@@ -195,15 +196,15 @@ function SheetRow({ r, height, chosen, onCheck, query, onQuery }: SheetRowProps)
             onChange={(e) => onQuery(r.line, e.target.value)}
             placeholder="Find the song in Helm…"
             aria-label={`Find ${sheetTitle} in Helm`}
-            style={{ width: '220px', flexShrink: 0, height: '26px', padding: '0 9px', fontSize: '12.5px', borderRadius: '7px', background: T.inputBg, boxShadow: `inset 0 0 0 1px ${T.border}` }}
+            style={{ width: '220px', flexShrink: 0, height: '26px', padding: '0 9px', fontSize: TYPE.body, borderRadius: RADIUS.sm, background: T.inputBg, boxShadow: `inset 0 0 0 1px ${T.border}` }}
             data-sheet-find
           />
         ) : (
-          <span style={{ ...clip, width: '220px', flexShrink: 0, fontSize: '12px', color: T.faint }} title={helmTitle}>
+          <span style={{ ...clip, width: '220px', flexShrink: 0, fontSize: TYPE.small, color: T.faint }} title={helmTitle}>
             {helmTitle && `In Helm: ${helmTitle}`}
           </span>
         )}
-        <span style={{ ...clip, width: '170px', flexShrink: 0, fontSize: '12px', color: T.dim }} data-sheet-note>
+        <span style={{ ...clip, width: '170px', flexShrink: 0, fontSize: TYPE.small, color: T.dim }} data-sheet-note>
           {noteOf(r, chosen)}
         </span>
       </div>
@@ -229,11 +230,11 @@ function Choices({ line, songs, chosen, onCheck }: ChoicesProps): JSX.Element {
       {songs.slice(0, 3).map((s) => {
         const key = keyOf(s);
         return (
-          <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', height: `${CHOICE_H}px`, fontSize: '12.5px', cursor: 'pointer' }} data-sheet-choice={s.id}>
+          <label key={s.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', height: `${CHOICE_H}px`, fontSize: TYPE.body, cursor: 'pointer' }} data-sheet-choice={s.id}>
             <input type="radio" name={`sheet-${line}`} checked={chosen?.id === s.id} onChange={() => onCheck(line, s)} style={{ margin: 0, accentColor: T.accent }} />
             <span style={{ ...clip, width: '260px', flexShrink: 0, color: T.text }}>{s.title}</span>
             <span style={{ ...clip, width: '170px', flexShrink: 0, color: T.faint }}>{s.author}</span>
-            <span style={{ width: '64px', flexShrink: 0, fontFamily: MONO, fontSize: '11.5px', color: T.dim }}>{key ? `Key ${key}` : 'No key'}</span>
+            <span style={{ width: '64px', flexShrink: 0, fontFamily: MONO, fontSize: TYPE.small, color: T.dim }}>{key ? `Key ${key}` : 'No key'}</span>
             <span style={{ ...clip, flex: 1, color: T.faint, fontStyle: 'italic' }}>{s.firstLine}</span>
           </label>
         );
@@ -267,7 +268,7 @@ function HandMatch({ line, query, chosen, onCheck }: HandMatchProps): JSX.Elemen
   const songs = chosen && !results.some((s) => s.id === chosen.id) ? [chosen, ...results].slice(0, 3) : results;
   if (!songs.length) {
     return (
-      <div style={{ paddingLeft: '26px', height: `${CHOICE_H}px`, display: 'flex', alignItems: 'center', fontSize: '12.5px', color: T.faint }}>
+      <div style={{ paddingLeft: '26px', height: `${CHOICE_H}px`, display: 'flex', alignItems: 'center', fontSize: TYPE.body, color: T.faint }}>
         {q && found.q === q ? `No song in Helm matches “${q}”.` : 'Type a few words of the title to find it.'}
       </div>
     );

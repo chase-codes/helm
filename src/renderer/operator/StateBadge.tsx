@@ -1,3 +1,4 @@
+import { RADIUS } from './scale';
 import type { CSSProperties, JSX } from 'react';
 import type { Theme } from '../../shared/theme';
 import { queuedBadgeStyle, railBadgeStyle } from './railTint';
@@ -5,7 +6,7 @@ import { queuedBadgeStyle, railBadgeStyle } from './railTint';
 const DOT: CSSProperties = {
   width: '6px',
   height: '6px',
-  borderRadius: '50%',
+  borderRadius: RADIUS.round,
   background: 'currentColor',
   display: 'inline-block'
 };
@@ -28,7 +29,7 @@ export function LiveBadge({
         ...railBadgeStyle(T, true),
         flexShrink: 0,
         whiteSpace: 'nowrap',
-        ...(chip ? { background: T.panel, padding: '3px 7px', borderRadius: '6px' } : {}),
+        ...(chip ? { background: T.panel, padding: '3px 7px', borderRadius: RADIUS.sm } : {}),
         ...style
       }}
     >

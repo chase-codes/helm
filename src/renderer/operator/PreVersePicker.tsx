@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useEffect, useRef, type CSSProperties, type JSX, type RefObject } from 'react';
 import type { Theme } from '../../shared/theme';
 import { INSTALL_HINT } from '../../shared/scripture/labels';
@@ -39,16 +40,16 @@ export function PreVersePicker({ theme: T, verse, entryRef }: PreVersePickerProp
     listRef.current?.querySelector(`[data-pick-verse="${selectedFrom}"]`)?.scrollIntoView?.({ block: 'nearest' });
   }, [openKey, selectedFrom]);
 
-  const labelStyle: CSSProperties = { fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 };
+  const labelStyle: CSSProperties = { fontSize: TYPE.caps, letterSpacing: '0.1em', color: T.faint, fontWeight: 600 };
   const paneStyle: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', marginTop: '12px' };
   const scrollStyle: CSSProperties = { flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' };
-  const hintStyle: CSSProperties = { fontSize: '11.5px', color: T.faint, lineHeight: 1.45, margin: '5px 0 8px', flexShrink: 0 };
+  const hintStyle: CSSProperties = { fontSize: TYPE.small, color: T.faint, lineHeight: 1.45, margin: '5px 0 8px', flexShrink: 0 };
   const headRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, minHeight: '26px' };
   const stepStyle = (enabled: boolean): CSSProperties => ({
     height: '26px',
     padding: '0 9px',
-    borderRadius: '7px',
-    fontSize: '11.5px',
+    borderRadius: RADIUS.sm,
+    fontSize: TYPE.small,
     fontWeight: 600,
     whiteSpace: 'nowrap',
     flexShrink: 0,
@@ -97,9 +98,9 @@ export function PreVersePicker({ theme: T, verse, entryRef }: PreVersePickerProp
                 onClick={() => verse.pickChapter(n)}
                 style={{
                   height: '32px',
-                  borderRadius: '8px',
+                  borderRadius: RADIUS.md,
                   fontFamily: MONO,
-                  fontSize: '12px',
+                  fontSize: TYPE.small,
                   color: T.dim,
                   background: T.panel2,
                   boxShadow: `inset 0 0 0 1px ${T.hairline}`,
@@ -156,17 +157,17 @@ export function PreVersePicker({ theme: T, verse, entryRef }: PreVersePickerProp
                     width: '100%',
                     textAlign: 'left',
                     padding: '7px 10px',
-                    borderRadius: '9px',
+                    borderRadius: RADIUS.md,
                     userSelect: 'none',
                     flexShrink: 0,
                     background: selected ? `${T.accent}22` : 'transparent',
                     boxShadow: selected ? `inset 0 0 0 1.5px ${T.accent}` : 'none'
                   }}
                 >
-                  <span style={{ fontFamily: MONO, fontSize: '11px', width: '20px', flexShrink: 0, textAlign: 'right', color: selected ? T.accent : T.faint }}>
+                  <span style={{ fontFamily: MONO, fontSize: TYPE.meta, width: '20px', flexShrink: 0, textAlign: 'right', color: selected ? T.accent : T.faint }}>
                     {v}
                   </span>
-                  <span style={{ flex: 1, minWidth: 0, fontSize: '13px', lineHeight: 1.45, color: selected ? T.text : T.dim }}>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: TYPE.body, lineHeight: 1.45, color: selected ? T.text : T.dim }}>
                     {view.chapter?.verses[v]?.[bibleId] ?? ''}
                   </span>
                 </button>
@@ -206,9 +207,9 @@ export function PreVersePicker({ theme: T, verse, entryRef }: PreVersePickerProp
                 style={{
                   height: '22px',
                   padding: '0 8px',
-                  borderRadius: '6px',
+                  borderRadius: RADIUS.sm,
                   fontFamily: MONO,
-                  fontSize: '10px',
+                  fontSize: TYPE.caps,
                   fontWeight: 600,
                   letterSpacing: '0.06em',
                   flexShrink: 0,
@@ -235,7 +236,7 @@ export function PreVersePicker({ theme: T, verse, entryRef }: PreVersePickerProp
         />
       </div>
       {verse.problem && (
-        <div data-verse-problem style={{ fontSize: '11.5px', color: T.dim, marginTop: '6px', flexShrink: 0 }}>
+        <div data-verse-problem style={{ fontSize: TYPE.small, color: T.dim, marginTop: '6px', flexShrink: 0 }}>
           {verse.problem}
         </div>
       )}

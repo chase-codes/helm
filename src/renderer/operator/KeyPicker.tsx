@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import {
   useContext,
   useEffect,
@@ -158,7 +159,7 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
     width: '354px',
     padding: '10px 12px 12px',
     background: T.panel3,
-    borderRadius: '12px',
+    borderRadius: RADIUS.lg,
     boxShadow: T.floatShadow,
     outline: 'none',
     display: 'flex',
@@ -169,7 +170,7 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
   const eyebrowStyle: CSSProperties = {
     flex: 1,
     minWidth: 0,
-    fontSize: '10px',
+    fontSize: TYPE.caps,
     letterSpacing: '0.1em',
     fontWeight: 600,
     color: T.faint,
@@ -187,7 +188,7 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
     return {
       width: '50px',
       height: '46px',
-      borderRadius: '9px',
+      borderRadius: RADIUS.md,
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
@@ -200,7 +201,7 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
   };
   const altStyle = (lit: boolean): CSSProperties => ({
     height: '11px',
-    fontSize: '9.5px',
+    fontSize: TYPE.micro,
     lineHeight: '11px',
     fontWeight: 500,
     color: lit ? T.accentInk : T.faint,
@@ -210,8 +211,8 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
   const ghostStyle = (enabled: boolean): CSSProperties => ({
     height: '28px',
     padding: '0 10px',
-    borderRadius: '8px',
-    fontSize: '12px',
+    borderRadius: RADIUS.md,
+    fontSize: TYPE.small,
     fontWeight: 600,
     color: T.dim,
     background: T.panel2,
@@ -223,22 +224,22 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
   const selectStyle: CSSProperties = {
     height: '26px',
     padding: '0 4px',
-    borderRadius: '7px',
+    borderRadius: RADIUS.sm,
     border: 'none',
     background: T.inputBg,
     color: T.text,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
     fontFamily: 'inherit',
-    fontSize: '12px',
+    fontSize: TYPE.small,
     fontWeight: 600,
     flexShrink: 0
   };
-  const capoTextStyle: CSSProperties = { fontSize: '12px', color: T.dim, flexShrink: 0 };
+  const capoTextStyle: CSSProperties = { fontSize: TYPE.small, color: T.dim, flexShrink: 0 };
   const capoSaveStyle: CSSProperties = {
     height: '26px',
     padding: '0 8px',
-    borderRadius: '7px',
-    fontSize: '12px',
+    borderRadius: RADIUS.sm,
+    fontSize: TYPE.small,
     color: T.text,
     background: T.panel2,
     boxShadow: `inset 0 0 0 1px ${T.accent}`,
@@ -280,7 +281,7 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
               data-key={k}
               onClick={() => onPick(k)}
             >
-              <span style={{ fontSize: '15px', fontWeight: 700, lineHeight: '18px' }}>{k}</span>
+              <span style={{ fontSize: TYPE.title, fontWeight: 700, lineHeight: '18px' }}>{k}</span>
               <span style={altStyle(lit)}>{ALSO[k] ?? ''}</span>
             </button>
           );
@@ -317,7 +318,7 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
           <div style={{ flex: 1 }} />
           <button
             tabIndex={-1}
-            style={{ fontSize: '12px', color: T.faint, padding: '4px', flexShrink: 0 }}
+            style={{ fontSize: TYPE.small, color: T.faint, padding: '4px', flexShrink: 0 }}
             onClick={() => setCapoOpen(false)}
             title="Close the capo line"
             aria-label="Close the capo line"
@@ -340,7 +341,7 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
             Clear key
           </button>
           <div style={{ flex: 1 }} />
-          <span style={{ fontFamily: MONO, fontSize: '10px', color: T.faint, flexShrink: 0 }}>Enter saves</span>
+          <span style={{ fontFamily: MONO, fontSize: TYPE.caps, color: T.faint, flexShrink: 0 }}>Enter saves</span>
           {onSkip && (
             <button tabIndex={-1} style={ghostStyle(true)} onClick={onSkip} title="Leave this song's key blank for now">
               Skip
@@ -412,7 +413,7 @@ export function KeyPickerPopover({ anchor, anchorToggles = false, onPick, onClos
     // Outside the app root, so it carries the root's type and the interaction layer's
     // custom properties itself (App.tsx rootStyle).
     fontFamily: SANS,
-    fontSize: '14px',
+    fontSize: TYPE.lead,
     color: T.text,
     ...interactionVars(T),
     // Measured once before it is shown, so it never flashes at the window's corner. Opacity,

@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import type { CSSProperties } from 'react';
 import type { Theme } from '../../shared/theme';
 import { liveRing } from './railTint';
@@ -44,7 +45,7 @@ export function listRowStyle(T: Theme, accent: string, tier: ListRowTier, opts: 
     textAlign: 'left',
     padding: dense ? '0 10px' : '9px 10px',
     ...(dense ? { height: `${LIST_ROW_DENSE_H}px` } : {}),
-    borderRadius: '10px',
+    borderRadius: RADIUS.lg,
     cursor: 'pointer',
     userSelect: 'none',
     background: live || current ? T.panel3 : selected ? T.panel2 : 'transparent',
@@ -75,7 +76,7 @@ export function listScrollStyle(): CSSProperties {
 export function listTitleStyle(T: Theme, dim = false): CSSProperties {
   return {
     fontWeight: 600,
-    fontSize: '13px',
+    fontSize: TYPE.body,
     color: dim ? T.dim : T.text,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
@@ -86,7 +87,7 @@ export function listTitleStyle(T: Theme, dim = false): CSSProperties {
 /** The quiet line under the title: author, verse count, tape number. */
 export function listMetaStyle(T: Theme): CSSProperties {
   return {
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     color: T.faint,
     marginTop: '1px',
     whiteSpace: 'nowrap',
@@ -99,7 +100,7 @@ export function listMetaStyle(T: Theme): CSSProperties {
  *  same height (rule 5). Two lines for a verse or a lyric, three for a quote. */
 export function listBodyStyle(T: Theme, lines: number): CSSProperties {
   return {
-    fontSize: '12px',
+    fontSize: TYPE.small,
     lineHeight: 1.4,
     color: T.dim,
     marginTop: '3px',
@@ -113,7 +114,7 @@ export function listBodyStyle(T: Theme, lines: number): CSSProperties {
 /** A small-caps heading inside a list: PASSAGES, QUOTES, ALSO IN LYRICS. */
 export function listHeadingStyle(T: Theme): CSSProperties {
   return {
-    fontSize: '10px',
+    fontSize: TYPE.caps,
     letterSpacing: '0.1em',
     color: T.faint,
     fontWeight: 600,

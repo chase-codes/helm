@@ -1,3 +1,4 @@
+import { TYPE } from './scale';
 import type { CSSProperties, JSX } from 'react'
 import { MONO } from '../shared/fonts'
 
@@ -8,7 +9,7 @@ import { MONO } from '../shared/fonts'
 export function RowNumber({ n, color, style: extra }: { n: number; color: string; style?: CSSProperties }): JSX.Element {
   const style: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     fontWeight: 600,
     width: '10px',
     flexShrink: 0,

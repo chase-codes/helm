@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useState, type CSSProperties, type JSX, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref } from 'react';
 import type { Theme } from '../../shared/theme';
 import { norm } from '../../shared/search/fuzzy';
@@ -133,7 +134,7 @@ export function MessageSearchRail({
     height: '42px',
     padding: '0 12px',
     background: T.inputBg,
-    borderRadius: '10px',
+    borderRadius: RADIUS.lg,
     boxShadow: `inset 0 0 0 1px ${T.border}`
   };
   const msgChipStyle: CSSProperties = {
@@ -142,10 +143,10 @@ export function MessageSearchRail({
     gap: '6px',
     height: '24px',
     padding: '0 8px',
-    borderRadius: '7px',
+    borderRadius: RADIUS.sm,
     background: `${T.message}22`,
     color: T.message,
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     fontWeight: 600,
     whiteSpace: 'nowrap',
     maxWidth: '120px',
@@ -154,7 +155,7 @@ export function MessageSearchRail({
     flexShrink: 0,
     cursor: 'pointer'
   };
-  const sectionHeaderStyle = (padding: string): CSSProperties => ({ fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, padding, flexShrink: 0 });
+  const sectionHeaderStyle = (padding: string): CSSProperties => ({ fontSize: TYPE.caps, letterSpacing: '0.1em', color: T.faint, fontWeight: 600, padding, flexShrink: 0 });
   // The secondary button under the add chip (controls.ts). The list header's right slot is
   // Clear all's, as on Scripture.
   const importRowStyle: CSSProperties = { ...railSecondaryStyle(T), marginTop: '6px' };
@@ -169,7 +170,7 @@ export function MessageSearchRail({
   // `selected` tier: a cursor over the results, the same ring the Scripture results wear.
   const resultStyle = (on: boolean, current = false, queued = false): CSSProperties =>
     listRowStyle(T, T.message, { live: false, selected: on, current, queued });
-  const emptyStyle: CSSProperties = { padding: '12px 8px', color: T.faint, fontSize: '12.5px', lineHeight: 1.5 };
+  const emptyStyle: CSSProperties = { padding: '12px 8px', color: T.faint, fontSize: TYPE.small, lineHeight: 1.5 };
 
   const hasSearch = !!norm(q);
   const hasTapeMatches = hasSearch && tapeRows.length > 0;
@@ -243,11 +244,11 @@ export function MessageSearchRail({
               <span>&#10005;</span>
             </button>
           ) : (
-            <span style={{ fontFamily: MONO, fontSize: '14px', color: T.message }}>&rsaquo;</span>
+            <span style={{ fontFamily: MONO, fontSize: TYPE.lead, color: T.message }}>&rsaquo;</span>
           )}
           <input
             ref={inputRef}
-            style={{ flex: 1, fontSize: '13.5px', minWidth: 0 }}
+            style={{ flex: 1, fontSize: TYPE.body, minWidth: 0 }}
             value={q}
             onChange={(e) => onQChange(e.target.value)}
             onKeyDown={onQKeyDown}
@@ -272,7 +273,7 @@ export function MessageSearchRail({
       {hasSearch ? (
         <div style={listScrollStyle()}>
           {resultCount > 0 && (
-            <div style={{ fontSize: '11px', color: T.faint, padding: '0 4px 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 0 }}>
+            <div style={{ fontSize: TYPE.meta, color: T.faint, padding: '0 4px 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 0 }}>
               {RESULT_KEYS_HINT}
             </div>
           )}
@@ -317,7 +318,7 @@ export function MessageSearchRail({
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <div style={{ ...listTitleStyle(T), flex: 1, minWidth: 0 }} title={r.title}>{r.title}</div>
-                        {r.tapeNo && <span style={{ fontFamily: MONO, fontSize: '10.5px', color: T.faint, flexShrink: 0, whiteSpace: 'nowrap' }}>{r.tapeNo}</span>}
+                        {r.tapeNo && <span style={{ fontFamily: MONO, fontSize: TYPE.meta, color: T.faint, flexShrink: 0, whiteSpace: 'nowrap' }}>{r.tapeNo}</span>}
                         {/* The state word a song row wears, on the title line so the three
                             lines under it keep the row's whole width. */}
                         <RowStateMark theme={T} accent={T.message} live={false} queued={!!r.isQueued} current={!!r.isCued} />

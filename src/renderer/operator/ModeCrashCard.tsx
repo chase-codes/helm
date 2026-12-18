@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, type CSSProperties, type JSX } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { tintChip } from './railTint';
@@ -8,19 +9,19 @@ export function ModeCrashCard({ label, onReload }: { label: string; onReload: ()
   const cardStyle: CSSProperties = {
     margin: 'auto',
     padding: '18px 22px',
-    borderRadius: '11px',
+    borderRadius: RADIUS.lg,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
     color: T.faint,
-    fontSize: '12.5px',
+    fontSize: TYPE.body,
     lineHeight: 1.5,
     textAlign: 'center'
   };
   const btnStyle: CSSProperties = {
     marginTop: '10px',
     padding: '6px 12px',
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     ...tintChip(T.accent),
-    fontSize: '11.5px',
+    fontSize: TYPE.small,
     fontWeight: 600
   };
   return (

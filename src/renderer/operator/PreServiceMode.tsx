@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type JSX } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { usePreState, usePresentationState } from '../shared/useHelm';
@@ -307,9 +308,9 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
     alignItems: 'center',
     justifyContent: 'center',
     padding: '2px 7px',
-    borderRadius: '5px',
+    borderRadius: RADIUS.sm,
     fontFamily: MONO,
-    fontSize: '9px',
+    fontSize: TYPE.micro,
     letterSpacing: '0.06em',
     fontWeight: 500,
     color: T.accent,
@@ -331,7 +332,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
     right: 0,
     [edge]: '-6px',
     height: '4px',
-    borderRadius: '2px',
+    borderRadius: RADIUS.bar,
     background: T.accent,
     boxShadow: `0 0 0 3px ${T.accent}33`,
     zIndex: 1,
@@ -344,7 +345,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
     height: '34px',
     padding: '0 11px',
     background: T.inputBg,
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     boxShadow: `inset 0 0 0 1px ${T.border}`
   };
 
@@ -356,7 +357,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
     display: 'inline-flex',
     alignItems: 'center',
     height: '46px',
-    borderRadius: '11px',
+    borderRadius: RADIUS.lg,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
     flexShrink: 0
   };
@@ -365,7 +366,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
     height: '46px',
     background: 'transparent',
     color: T.dim,
-    fontSize: '15px',
+    fontSize: TYPE.title,
     fontWeight: 600,
     display: 'flex',
     alignItems: 'center',
@@ -373,7 +374,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
   };
   const dwellLabelStyle: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '12px',
+    fontSize: TYPE.small,
     color: T.dim,
     minWidth: '74px',
     textAlign: 'center',
@@ -409,7 +410,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
       <div style={preRailStyle} data-pre-rail>
         <div style={{ padding: '13px 13px 3px', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span title={PRE_RAIL_HINT} style={{ fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600 }}>PRE-SERVICE LOOP</span>
+            <span title={PRE_RAIL_HINT} style={{ fontSize: TYPE.caps, letterSpacing: '0.12em', color: T.faint, fontWeight: 600 }}>PRE-SERVICE LOOP</span>
             <span style={loopCountTag}>{`${enabledCount} IN LOOP`}</span>
           </div>
           <RailHint theme={T} text={PRE_RAIL_HINT} rows={cards.length} style={{ marginTop: '5px' }} />
@@ -461,7 +462,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
               width: '100%',
               textAlign: 'left',
               padding: '11px 13px',
-              borderRadius: '11px',
+              borderRadius: RADIUS.lg,
               cursor: 'pointer',
               userSelect: 'none',
               opacity: drag?.id === card.id ? 0.4 : card.enabled || isShowing || isArmed ? 1 : 0.55,
@@ -483,7 +484,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
             };
             const labelStyle: CSSProperties = {
               fontFamily: MONO,
-              fontSize: '10.5px',
+              fontSize: TYPE.meta,
               letterSpacing: '0.08em',
               textTransform: 'uppercase',
               fontWeight: 500,
@@ -496,7 +497,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
               textOverflow: 'ellipsis'
             };
             const snippetStyle: CSSProperties = {
-              fontSize: '12.5px',
+              fontSize: TYPE.small,
               lineHeight: 1.45,
               fontWeight: 500,
               color: isShowing || isArmed ? T.text : T.dim,
@@ -506,9 +507,9 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
               WebkitBoxOrient: 'vertical'
             } as CSSProperties;
             const editChipStyle: CSSProperties = {
-              fontSize: '11px',
+              fontSize: TYPE.meta,
               padding: '3px 7px',
-              borderRadius: '6px',
+              borderRadius: RADIUS.sm,
               cursor: 'pointer',
               flexShrink: 0,
               color: T.dim,
@@ -516,11 +517,11 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
             };
             const chipStyle: CSSProperties = {
               fontFamily: MONO,
-              fontSize: '9px',
+              fontSize: TYPE.micro,
               letterSpacing: '0.06em',
               fontWeight: 600,
               padding: '3px 7px',
-              borderRadius: '6px',
+              borderRadius: RADIUS.sm,
               cursor: 'pointer',
               flexShrink: 0,
               color: card.enabled ? T.accent : T.faint,
@@ -643,11 +644,11 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
                 // the field open for the next; Escape closes it and is consumed here, so
                 // it never reaches the page ladder's take-down rung.
                 <div data-field style={quickAddStyle}>
-                  <span style={{ fontFamily: MONO, fontSize: '13px', color: T.accent }}>+</span>
+                  <span style={{ fontFamily: MONO, fontSize: TYPE.body, color: T.accent }}>+</span>
                   <input
                     autoFocus
                     data-quick-add-input={card.id}
-                    style={{ flex: 1, minWidth: 0, fontSize: '12.5px' }}
+                    style={{ flex: 1, minWidth: 0, fontSize: TYPE.body }}
                     value={quickAdd.text}
                     placeholder="Add an item, then press Enter"
                     onChange={(e) => setQuickAdd({ id: card.id, text: e.target.value })}

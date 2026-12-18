@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import type { CSSProperties } from 'react';
 import type { Theme } from '../../shared/theme';
 
@@ -10,6 +11,8 @@ import type { Theme } from '../../shared/theme';
  *
  * The rail's add chip and the secondary button under it live here too (grammar rule 6).
  *
+ * Every type size and corner here is a step of the scale (`scale.ts`, grammar rule 12).
+ *
  * Page-level switches (the Header tabs, TrackTabs, the Songs rail's Schedule / Library)
  * are a size up on purpose and keep their own geometry.
  */
@@ -18,8 +21,8 @@ import type { Theme } from '../../shared/theme';
 export type SegSize = 'md' | 'sm';
 
 const SEG = {
-  md: { pad: '4px', gap: '4px', wrapRadius: '10px', height: '30px', padX: '14px', radius: '7px', font: '12.5px' },
-  sm: { pad: '3px', gap: '3px', wrapRadius: '8px', height: '22px', padX: '9px', radius: '6px', font: '11.5px' }
+  md: { pad: '4px', gap: '4px', wrapRadius: RADIUS.lg, height: '30px', padX: '14px', radius: RADIUS.sm, font: TYPE.body },
+  sm: { pad: '3px', gap: '3px', wrapRadius: RADIUS.md, height: '22px', padX: '9px', radius: RADIUS.sm, font: TYPE.small }
 } as const;
 
 /** The track a segmented control's options sit in. `fill` stretches it to its container
@@ -59,8 +62,8 @@ export function segBtnStyle(T: Theme, active: boolean, size: SegSize = 'md', fil
 
 const FOOT: CSSProperties = {
   height: '40px',
-  borderRadius: '10px',
-  fontSize: '14px',
+  borderRadius: RADIUS.lg,
+  fontSize: TYPE.lead,
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -130,10 +133,10 @@ export function railAddStyle(color: string): CSSProperties {
     width: '100%',
     height: '34px',
     padding: '0 10px',
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     background: `${color}22`,
     color,
-    fontSize: '12.5px',
+    fontSize: TYPE.body,
     fontWeight: 600,
     textAlign: 'center',
     whiteSpace: 'nowrap',
@@ -160,8 +163,8 @@ export function railSecondaryStyle(T: Theme): CSSProperties {
 export type SettingsBtnLook = 'solid' | 'outline' | 'danger';
 
 const SETTINGS_BTN = {
-  md: { height: '30px', radius: '8px', font: '12.5px', padX: '12px' },
-  sm: { height: '26px', radius: '7px', font: '11.5px', padX: '10px' }
+  md: { height: '30px', radius: RADIUS.md, font: TYPE.body, padX: '12px' },
+  sm: { height: '26px', radius: RADIUS.sm, font: TYPE.small, padX: '10px' }
 } as const;
 
 /**
@@ -204,10 +207,10 @@ export function settingsBtnStyle(
 /** A Settings section's title, and the title of a second part of one (`sub`), which
  *  stands clear of the controls above it. */
 export function settingsTitleStyle(sub = false): CSSProperties {
-  return { fontSize: '15px', fontWeight: 700, margin: sub ? '26px 0 4px' : '0 0 4px' };
+  return { fontSize: TYPE.title, fontWeight: 700, margin: sub ? '26px 0 4px' : '0 0 4px' };
 }
 
 /** The quiet lines under a Settings title: two at most (`SETTINGS_HINT`). */
 export function settingsHintStyle(T: Theme): CSSProperties {
-  return { fontSize: '12.5px', color: T.dim, lineHeight: 1.4, marginBottom: '16px' };
+  return { fontSize: TYPE.small, color: T.dim, lineHeight: 1.4, marginBottom: '16px' };
 }

@@ -1,3 +1,4 @@
+import { RADIUS } from './scale';
 import { useContext, type CSSProperties, type JSX, type MouseEvent as ReactMouseEvent } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 
@@ -20,13 +21,13 @@ export function PanelDivider({ active, onMouseDown, hit = 10, title = 'Drag to r
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    borderRadius: '6px',
+    borderRadius: RADIUS.sm,
     background,
   };
   const gripStyle: CSSProperties = {
     width: '3px',
     height: '44px',
-    borderRadius: '2px',
+    borderRadius: RADIUS.bar,
     background: active ? T.accent : T.border,
   };
   return (

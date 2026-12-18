@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import {
   useContext,
   useEffect,
@@ -869,10 +870,10 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   const followAlongStyle: CSSProperties = {
     margin: '0 12px 12px',
     height: '30px',
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     background: T.message + '18',
     color: T.message,
-    fontSize: '11.5px',
+    fontSize: TYPE.small,
     fontWeight: 600,
     display: 'flex',
     alignItems: 'center',

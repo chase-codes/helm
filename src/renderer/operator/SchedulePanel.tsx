@@ -1,3 +1,4 @@
+import { TYPE } from './scale';
 import { type CSSProperties, type JSX, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type RefObject } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { RefGhost } from '../../shared/scripture/refBuilder';
@@ -120,7 +121,7 @@ export function SchedulePanel({
           ) : (
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 14px 8px', flexShrink: 0 }}>
-                <span title={SCHEDULE_HINT} style={{ fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>
+                <span title={SCHEDULE_HINT} style={{ fontSize: TYPE.caps, letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>
                   SCRIPTURE SCHEDULE
                 </span>
                 {onClearAll && rows.length > 0 && (

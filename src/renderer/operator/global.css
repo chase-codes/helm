@@ -57,7 +57,8 @@ input[type='range'] {
  * stays enabled for its tooltip but is a no-op carries `data-inert`.
  */
 button {
-  /* Only seen by the wash and the focus ring on buttons that set no radius of their own. */
+  /* Only seen by the wash and the focus ring on buttons that set no radius of their own.
+     RADIUS.sm (scale.ts). */
   border-radius: 6px;
   transition:
     background-color 120ms ease,

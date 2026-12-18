@@ -1,3 +1,4 @@
+import { TYPE, TYPE_PX } from './scale';
 import { useMemo, type CSSProperties, type JSX } from 'react';
 import type { Theme } from '../../shared/theme';
 import { railLabelStyle, railRowStyle, railTextStyle } from './railTint';
@@ -52,14 +53,14 @@ export function ParagraphRail({
   const labelStyle = (cued: boolean, planned: boolean): CSSProperties =>
     railLabelStyle(T, T.message, cued || planned);
   const textStyle = (cued: boolean, planned: boolean): CSSProperties =>
-    railTextStyle(T, { cued, planned, fontPx: 12.5 });
+    railTextStyle(T, { cued, planned, fontPx: TYPE_PX.small });
 
   return (
     <div style={panelStyle}>
       <div style={{ padding: '14px 15px 10px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div title={HINT} style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>{title}</div>
-          <div style={{ fontFamily: MONO, fontSize: '10px', color: T.message }}>{plannedCount ? `${plannedCount} planned` : 'none planned'}</div>
+          <div title={HINT} style={{ fontSize: TYPE.meta, letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>{title}</div>
+          <div style={{ fontFamily: MONO, fontSize: TYPE.caps, color: T.message }}>{plannedCount ? `${plannedCount} planned` : 'none planned'}</div>
         </div>
         <RailHint theme={T} text={HINT} rows={paragraphs.length} style={{ marginTop: '6px' }} />
       </div>

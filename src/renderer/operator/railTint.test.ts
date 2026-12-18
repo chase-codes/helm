@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { RADIUS, TYPE } from './scale'
 import { railTint } from './railTint'
 import { FAMILIES, themeFor, type ThemeFamily } from '../../shared/theme'
 
@@ -76,7 +77,7 @@ describe('rail card builders', () => {
       width: '100%',
       textAlign: 'left',
       padding: '11px 13px',
-      borderRadius: '11px',
+      borderRadius: RADIUS.lg,
       cursor: 'pointer',
       userSelect: 'none',
       background: selected
@@ -114,7 +115,7 @@ describe('rail card builders', () => {
       width: '100%',
       textAlign: 'left',
       padding: '11px 13px',
-      borderRadius: '11px',
+      borderRadius: RADIUS.lg,
       cursor: 'pointer',
       userSelect: 'none',
       background: railTint(T.message, 'cued', true),
@@ -125,7 +126,7 @@ describe('rail card builders', () => {
   it('railLabelStyle / railBadgeStyle / railTextStyle reproduce the shared typography', () => {
     expect(railLabelStyle(T, T.message, true)).toEqual({
       fontFamily: "'JetBrains Mono',monospace",
-      fontSize: '10.5px',
+      fontSize: TYPE.meta,
       letterSpacing: '0.08em',
       textTransform: 'uppercase',
       fontWeight: 500,
@@ -137,7 +138,7 @@ describe('rail card builders', () => {
       alignItems: 'center',
       gap: '5px',
       fontFamily: "'JetBrains Mono',monospace",
-      fontSize: '9px',
+      fontSize: TYPE.micro,
       letterSpacing: '0.08em',
       fontWeight: 600,
       color: T.live

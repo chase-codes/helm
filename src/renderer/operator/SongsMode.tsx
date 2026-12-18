@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import {
   useCallback,
   useMemo,
@@ -1113,7 +1114,7 @@ export function SongsMode({
     whiteSpace: 'nowrap',
     overflow: 'hidden',
     fontFamily: MONO,
-    fontSize: '12px',
+    fontSize: TYPE.small,
     letterSpacing: '0.14em',
     textTransform: 'uppercase',
     color: cuedIsLive ? T.accent : T.dim,
@@ -1145,7 +1146,7 @@ export function SongsMode({
     gap: '10px',
     padding: '14px 0',
     border: 'none',
-    borderRadius: '11px',
+    borderRadius: RADIUS.lg,
     background: T.panel2,
     boxShadow: `inset 0 0 0 1px ${T.hairline}`,
     color: T.faint,
@@ -1154,7 +1155,7 @@ export function SongsMode({
   const railStubLabelStyle: CSSProperties = {
     writingMode: 'vertical-rl',
     fontFamily: MONO,
-    fontSize: '10px',
+    fontSize: TYPE.caps,
     letterSpacing: '0.14em',
     fontWeight: 600
   };
@@ -1164,8 +1165,8 @@ export function SongsMode({
     // Padding cancelled by margin: the text sits where plain text would, the wash has room.
     padding: '0 5px',
     margin: '0 -5px',
-    borderRadius: '6px',
-    fontSize: '13px',
+    borderRadius: RADIUS.sm,
+    fontSize: TYPE.body,
     // A key the band needs reads in full text colour; the Set key invitation stays faint.
     fontWeight: hasKey ? 600 : 500,
     color: hasKey ? T.text : T.faint,

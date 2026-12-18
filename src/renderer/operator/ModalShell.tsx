@@ -1,3 +1,4 @@
+import { RADIUS } from './scale';
 import { useContext, type CSSProperties, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { Z_MODAL } from './zLayers';
@@ -63,7 +64,7 @@ export function ModalShell({
     height,
     maxHeight,
     background: T.panel,
-    borderRadius: '16px',
+    borderRadius: RADIUS.xl,
     boxShadow: T.modalShadow,
     ...(variant === 'panel'
       ? {

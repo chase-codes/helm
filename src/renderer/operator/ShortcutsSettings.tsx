@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useEffect, useState, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import {
@@ -82,10 +83,10 @@ export function ShortcutsSettings({ overrides, onChange }: ShortcutsSettingsProp
   }
   const chipStyle = (fixed: boolean, capturing: boolean): CSSProperties => ({
     fontFamily: MONO,
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     fontWeight: 600,
     padding: '5px 9px',
-    borderRadius: '7px',
+    borderRadius: RADIUS.sm,
     background: capturing ? `${T.accent}22` : T.panel3,
     boxShadow: `inset 0 0 0 1px ${capturing ? T.accent : T.border}`,
     color: fixed ? T.faint : T.text,
@@ -93,7 +94,7 @@ export function ShortcutsSettings({ overrides, onChange }: ShortcutsSettingsProp
     whiteSpace: 'nowrap'
   })
   const groupTitleStyle: CSSProperties = {
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     letterSpacing: '0.1em',
     textTransform: 'uppercase',
     color: T.faint,
@@ -136,7 +137,7 @@ export function ShortcutsSettings({ overrides, onChange }: ShortcutsSettingsProp
                 <span
                   style={{
                     flex: 1,
-                    fontSize: '13px',
+                    fontSize: TYPE.body,
                     fontWeight: 500,
                     color: a.fixed ? T.dim : T.text
                   }}
@@ -146,14 +147,14 @@ export function ShortcutsSettings({ overrides, onChange }: ShortcutsSettingsProp
                   {a.note && (
                     <span
                       data-note
-                      style={{ display: 'block', marginTop: '2px', fontSize: '11.5px', fontWeight: 400, color: T.faint }}
+                      style={{ display: 'block', marginTop: '2px', fontSize: TYPE.small, fontWeight: 400, color: T.faint }}
                     >
                       {a.note}
                     </span>
                   )}
                 </span>
                 {capturing && conflict && (
-                  <span data-conflict style={{ fontSize: '11.5px', color: T.live }}>
+                  <span data-conflict style={{ fontSize: TYPE.small, color: T.live }}>
                     {formatBinding(conflict.binding)} is used by “{conflict.holder.label}”
                   </span>
                 )}

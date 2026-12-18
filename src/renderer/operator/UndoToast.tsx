@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, type CSSProperties, type JSX } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 
@@ -23,17 +24,17 @@ export function UndoToast({ label, onUndo, accent, message }: UndoToastProps): J
     gap: '10px',
     margin: '0 12px 12px',
     padding: '9px 11px',
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     background: T.panel2,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
     flexShrink: 0
   };
   return (
     <div style={barStyle}>
-      <span style={{ flex: 1, fontSize: '12px', color: T.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+      <span style={{ flex: 1, fontSize: TYPE.small, color: T.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
         {message ?? `Deleted ${label}`}
       </span>
-      <button style={{ fontSize: '12px', fontWeight: 700, color: accent ?? T.accent, padding: '2px 4px' }} onClick={onUndo}>
+      <button style={{ fontSize: TYPE.small, fontWeight: 700, color: accent ?? T.accent, padding: '2px 4px' }} onClick={onUndo}>
         Undo
       </button>
     </div>

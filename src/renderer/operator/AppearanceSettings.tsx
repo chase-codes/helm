@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { FAMILIES, type ThemeFamily, type ThemeMode } from '../../shared/theme'
@@ -22,7 +23,7 @@ export function AppearanceSettings({
   const T = useContext(ThemeCtx)
 
   const groupLabelStyle: CSSProperties = {
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     fontWeight: 700,
     letterSpacing: '0.07em',
     textTransform: 'uppercase',
@@ -40,7 +41,7 @@ export function AppearanceSettings({
     alignItems: 'flex-start',
     gap: '8px',
     padding: '12px 14px',
-    borderRadius: '10px',
+    borderRadius: RADIUS.lg,
     background: T.panel2,
     boxShadow: `inset 0 0 0 ${active ? 2 : 1}px ${active ? T.accent : T.border}`,
     textAlign: 'left'
@@ -49,7 +50,7 @@ export function AppearanceSettings({
   const swatchStyle = (bg: string): CSSProperties => ({
     width: '18px',
     height: '18px',
-    borderRadius: '5px',
+    borderRadius: RADIUS.sm,
     background: bg,
     boxShadow: `inset 0 0 0 1px ${T.border}`
   })
@@ -76,10 +77,10 @@ export function AppearanceSettings({
                 <span style={swatchStyle(fam[themeMode].panel2)} />
                 <span style={swatchStyle(fam[themeMode].accent)} />
               </span>
-              <span style={{ fontSize: '13.5px', fontWeight: 700, color: T.text }}>
+              <span style={{ fontSize: TYPE.body, fontWeight: 700, color: T.text }}>
                 {fam.label} {active && <span style={{ color: T.accent }}>✓</span>}
               </span>
-              <span style={{ fontSize: '12px', color: T.dim }}>{fam.presetName[themeMode]}</span>
+              <span style={{ fontSize: TYPE.small, color: T.dim }}>{fam.presetName[themeMode]}</span>
             </button>
           )
         })}

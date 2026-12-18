@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { ModalShell } from './ModalShell';
@@ -148,7 +149,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
 
   if (hidden) return null;
 
-  const sectionLabel: CSSProperties = { fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, marginBottom: '7px' };
+  const sectionLabel: CSSProperties = { fontSize: TYPE.caps, letterSpacing: '0.1em', color: T.faint, fontWeight: 600, marginBottom: '7px' };
   const tabStyle = (active: boolean): CSSProperties => segBtnStyle(T, active, 'md', true);
   const pillsWrap = segWrapStyle(T, 'md', true);
   const pill = (active: boolean): CSSProperties => segBtnStyle(T, active, 'md', true);
@@ -156,7 +157,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
   const swatch = (bg: string, on: boolean): CSSProperties => ({
     width: '52px',
     height: '30px',
-    borderRadius: '7px',
+    borderRadius: RADIUS.sm,
     background: bg,
     boxShadow: ring(on),
     flexShrink: 0
@@ -164,7 +165,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
   const dot = (color: string, on: boolean): CSSProperties => ({
     width: '26px',
     height: '26px',
-    borderRadius: '50%',
+    borderRadius: RADIUS.round,
     background: color,
     boxShadow: ring(on),
     flexShrink: 0
@@ -174,9 +175,9 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
     height: '38px',
     padding: '0 12px',
     background: T.inputBg,
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '13.5px',
+    fontSize: TYPE.body,
     flexShrink: 0
   };
   const areaStyle: CSSProperties = {
@@ -194,7 +195,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
     gap: '9px',
     width: '100%',
     padding: '5px 6px',
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     background: on ? T.selBg : 'transparent',
     boxShadow: on ? `inset 0 0 0 1px ${T.accent}66` : 'none',
     textAlign: 'left'
@@ -202,7 +203,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
   const thumb = (on: boolean, w: number): CSSProperties => ({
     width: `${w}px`,
     aspectRatio: '16/9',
-    borderRadius: '5px',
+    borderRadius: RADIUS.sm,
     overflow: 'hidden',
     position: 'relative',
     flexShrink: 0,
@@ -245,7 +246,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
                 <div style={thumb(false, 54)}>
                   <SlideCanvas slide={slidesOf0(item)} fill />
                 </div>
-                <div style={{ flex: 1, minWidth: 0, fontSize: '12.5px', fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ flex: 1, minWidth: 0, fontSize: TYPE.body, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                   {item.title}
                 </div>
               </button>
@@ -290,7 +291,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
     <ModalShell onClose={onCancel} width="100%" maxWidth="940px" height="660px" maxHeight="90vh">
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '20px 24px 0', flexShrink: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: '18px' }}>Add a slide</div>
+          <div style={{ fontWeight: 700, fontSize: TYPE.heading }}>Add a slide</div>
         </div>
         <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: '22px', padding: '16px 24px 18px' }}>
           <div style={{ ...column, overflowY: 'auto', padding: '3px' }}>
@@ -343,7 +344,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
             </div>
             <div>
               <div style={sectionLabel}>TITLE</div>
-              <div data-field style={{ borderRadius: '9px' }}>
+              <div data-field style={{ borderRadius: RADIUS.md }}>
                 <input
                   ref={titleRef}
                   aria-label="Title"
@@ -387,7 +388,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
                 <span>PREVIEW</span>
                 <span style={{ fontFamily: MONO, letterSpacing: 0 }}>{addTarget ? `→ ${addTarget.title}` : 'New presentation'}</span>
               </div>
-              <div style={{ borderRadius: '10px', overflow: 'hidden', boxShadow: `inset 0 0 0 1px ${T.border}` }} data-testid="slide-creator-preview">
+              <div style={{ borderRadius: RADIUS.lg, overflow: 'hidden', boxShadow: `inset 0 0 0 1px ${T.border}` }} data-testid="slide-creator-preview">
                 <SlideCanvas slide={preview} />
               </div>
             </div>

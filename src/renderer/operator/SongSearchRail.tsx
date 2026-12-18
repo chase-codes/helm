@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { SearchField } from '../../shared/types';
@@ -253,7 +254,7 @@ function Row({
           flexShrink: 0,
           marginTop: compact ? '0' : '2px',
           fontFamily: MONO,
-          fontSize: '11px',
+          fontSize: TYPE.meta,
           lineHeight: '14px',
           color: T.dim,
           textAlign: 'right',
@@ -323,7 +324,7 @@ export function SongSearchRail({
     height: '38px',
     padding: '0 11px',
     background: T.inputBg,
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     boxShadow: `inset 0 0 0 1px ${T.border}`
   };
   const songFieldWrapStyle: CSSProperties = {
@@ -331,7 +332,7 @@ export function SongSearchRail({
     gap: '3px',
     background: T.panel2,
     padding: '3px',
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     marginTop: '7px'
   };
   // The Schedule / Library tabs are on the rail (schedule on, library not empty): the
@@ -340,8 +341,8 @@ export function SongSearchRail({
   const fieldTabStyle = (active: boolean): CSSProperties => ({
     flex: 1,
     height: '24px',
-    borderRadius: '7px',
-    fontSize: '11px',
+    borderRadius: RADIUS.sm,
+    fontSize: TYPE.meta,
     fontWeight: active ? 700 : 600,
     color: active ? (hasTabs ? T.text : T.accentInk) : hasTabs ? T.dim : T.faint,
     background: active ? (hasTabs ? T.panel3 : T.accent) : 'transparent',
@@ -362,8 +363,8 @@ export function SongSearchRail({
     width: '100%',
     height: '26px',
     marginTop: '5px',
-    borderRadius: '8px',
-    fontSize: '11.5px',
+    borderRadius: RADIUS.md,
+    fontSize: TYPE.small,
     fontWeight: 600,
     color: T.faint,
     display: 'flex',
@@ -385,8 +386,8 @@ export function SongSearchRail({
     width: '26px',
     height: '34px',
     flexShrink: 0,
-    borderRadius: '8px',
-    fontSize: inSchedule ? '12px' : '16px',
+    borderRadius: RADIUS.md,
+    fontSize: inSchedule ? TYPE.small : TYPE.title,
     fontWeight: 600,
     color: inSchedule ? T.dim : T.accent,
     cursor: inSchedule ? 'default' : 'pointer',
@@ -401,7 +402,7 @@ export function SongSearchRail({
     right: 0,
     [edge]: '-2px',
     height: '2px',
-    borderRadius: '1px',
+    borderRadius: RADIUS.bar,
     background: T.accent,
     boxShadow: `0 0 0 2px ${T.accent}33`,
     zIndex: 1,
@@ -459,7 +460,7 @@ export function SongSearchRail({
     width: '16px',
     flexShrink: 0,
     textAlign: 'right',
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     fontVariantNumeric: 'tabular-nums',
     color: T.faint
   };
@@ -552,8 +553,8 @@ export function SongSearchRail({
     flex: 1,
     minWidth: 0,
     height: '34px',
-    borderRadius: '8px',
-    fontSize: '12.5px',
+    borderRadius: RADIUS.md,
+    fontSize: TYPE.body,
     fontWeight: active ? 700 : 600,
     color: active ? T.accentInk : T.dim,
     background: active ? T.accent : 'transparent',
@@ -588,7 +589,7 @@ export function SongSearchRail({
           // The two lists of the page, one at a time, so a long set has the rail to itself.
           // Left out for an empty library: both tabs would show the same invitation. Dimmed
           // while a search is typed: the list is the results then, not either tab.
-          <div role="tablist" aria-label="Songs" style={{ display: 'flex', gap: '4px', background: T.panel2, padding: '4px', borderRadius: '10px', marginBottom: '9px', opacity: q.trim() ? 0.5 : 1 }} data-rail-tabs>
+          <div role="tablist" aria-label="Songs" style={{ display: 'flex', gap: '4px', background: T.panel2, padding: '4px', borderRadius: RADIUS.lg, marginBottom: '9px', opacity: q.trim() ? 0.5 : 1 }} data-rail-tabs>
             {RAIL_TABS.map((t) => (
               <button
                 key={t.id}
@@ -601,7 +602,7 @@ export function SongSearchRail({
                 {t.label}
                 {t.id === 'schedule' && (
                   // Always there, two digits wide, so the label never shifts as songs go in.
-                  <span data-schedule-count style={{ fontFamily: MONO, fontSize: '11px', fontVariantNumeric: 'tabular-nums', minWidth: '2ch', textAlign: 'left' }}>
+                  <span data-schedule-count style={{ fontFamily: MONO, fontSize: TYPE.meta, fontVariantNumeric: 'tabular-nums', minWidth: '2ch', textAlign: 'left' }}>
                     {schedRows.length || ''}
                   </span>
                 )}
@@ -612,9 +613,9 @@ export function SongSearchRail({
           <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '9px' }}>
             <span
               data-rail-eyebrow-dot
-              style={{ width: '5px', height: '5px', borderRadius: '50%', background: T.accent, display: 'inline-block' }}
+              style={{ width: '5px', height: '5px', borderRadius: RADIUS.round, background: T.accent, display: 'inline-block' }}
             />
-            <span style={{ fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600 }}>SONG LIBRARY</span>
+            <span style={{ fontSize: TYPE.caps, letterSpacing: '0.12em', color: T.faint, fontWeight: 600 }}>SONG LIBRARY</span>
           </div>
         )}
         <div data-field style={opSearchBoxStyle}>
@@ -623,14 +624,14 @@ export function SongSearchRail({
           </span>
           <input
             ref={inputRef}
-            style={{ flex: 1, minWidth: 0, fontSize: '13.5px' }}
+            style={{ flex: 1, minWidth: 0, fontSize: TYPE.body }}
             value={q}
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={onKeyDown}
             placeholder={placeholder}
           />
           {!!q && (
-            <button style={{ fontSize: '12px', color: T.dim, padding: '4px' }} onClick={() => setQ('')}>
+            <button style={{ fontSize: TYPE.small, color: T.dim, padding: '4px' }} onClick={() => setQ('')}>
               ✕
             </button>
           )}
@@ -731,7 +732,7 @@ export function SongSearchRail({
             <div style={{ opacity: 0.72 }}>{secondaryRows.map(row)}</div>
           </>
         )}
-        {noResults && <div style={{ padding: '14px 8px', color: T.faint, fontSize: '12.5px', lineHeight: 1.5 }}>{emptyText}</div>}
+        {noResults && <div style={{ padding: '14px 8px', color: T.faint, fontSize: TYPE.small, lineHeight: 1.5 }}>{emptyText}</div>}
       </div>
       {schedule?.undo && <UndoToast label={schedule.undo.label} message={schedule.undo.message} onUndo={schedule.undo.onUndo} />}
     </div>

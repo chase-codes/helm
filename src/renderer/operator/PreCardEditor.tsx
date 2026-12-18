@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { ModalShell } from './ModalShell';
@@ -342,16 +343,16 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
     return () => document.removeEventListener('keydown', onKey);
   });
 
-  const fieldLabelStyle: CSSProperties = { fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, marginBottom: '6px', flexShrink: 0 };
-  const noteStyle: CSSProperties = { fontSize: '11.5px', color: T.faint, marginTop: '6px', lineHeight: 1.45, flexShrink: 0 };
+  const fieldLabelStyle: CSSProperties = { fontSize: TYPE.caps, letterSpacing: '0.1em', color: T.faint, fontWeight: 600, marginBottom: '6px', flexShrink: 0 };
+  const noteStyle: CSSProperties = { fontSize: TYPE.small, color: T.faint, marginTop: '6px', lineHeight: 1.45, flexShrink: 0 };
   const inputStyle: CSSProperties = {
     width: '100%',
     height: '38px',
     padding: '0 12px',
     background: T.inputBg,
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '13.5px',
+    fontSize: TYPE.body,
     flexShrink: 0
   };
   // Fills whatever the fixed frame leaves instead of a fixed 110px box: a prayer list of
@@ -362,19 +363,19 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
     minHeight: '72px',
     padding: '10px 12px',
     background: T.inputBg,
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '13.5px',
+    fontSize: TYPE.body,
     lineHeight: 1.55,
     resize: 'none'
   };
   const removeStyle: CSSProperties = {
     height: '34px',
     padding: '0 14px',
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     color: T.live,
     background: confirm === 'idle' ? `${T.live}1a` : `${T.live}33`,
-    fontSize: '12.5px',
+    fontSize: TYPE.body,
     fontWeight: 600,
     // Wide enough for either label, so arming it never moves the footer (rule 5).
     minWidth: '132px',
@@ -387,8 +388,8 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
   const suggestStyle: CSSProperties = {
     height: '26px',
     padding: '0 10px',
-    borderRadius: '7px',
-    fontSize: '11.5px',
+    borderRadius: RADIUS.sm,
+    fontSize: TYPE.small,
     fontWeight: 600,
     color: T.accent,
     background: `${T.accent}1c`,
@@ -418,12 +419,12 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
       <div style={fieldLabelStyle}>PREVIEW</div>
       <div
         data-testid="pre-card-preview"
-        style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: '10px', overflow: 'hidden', boxShadow: `inset 0 0 0 1px ${T.border}` }}
+        style={{ width: '100%', aspectRatio: '16 / 9', borderRadius: RADIUS.lg, overflow: 'hidden', boxShadow: `inset 0 0 0 1px ${T.border}` }}
       >
         {peType === 'image' && blocked ? (
           <div
             data-preview-empty
-            style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 28px', textAlign: 'center', fontSize: '12.5px', lineHeight: 1.5, color: T.faint, background: T.panel2 }}
+            style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 28px', textAlign: 'center', fontSize: TYPE.body, lineHeight: 1.5, color: T.faint, background: T.panel2 }}
           >
             The card shows here as soon as a picture is picked.
           </div>
@@ -440,7 +441,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
               justifyContent: 'center',
               padding: '0 28px',
               textAlign: 'center',
-              fontSize: '12.5px',
+              fontSize: TYPE.body,
               lineHeight: 1.5,
               color: T.faint,
               background: T.panel2
@@ -466,7 +467,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
     <ModalShell onClose={cancel} width="100%" maxWidth="940px" height="680px" maxHeight="90vh">
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={{ padding: '20px 24px 0', flexShrink: 0 }}>
-          <div style={{ fontWeight: 700, fontSize: '18px' }}>{isNew ? 'Add a card to the loop' : 'Edit card'}</div>
+          <div style={{ fontWeight: 700, fontSize: TYPE.heading }}>{isNew ? 'Add a card to the loop' : 'Edit card'}</div>
           {isNew && (
             <div style={{ ...segWrapStyle(T, 'md', true), marginTop: '14px' }}>
               {TYPE_TABS.map((t) => (
@@ -604,7 +605,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
               <div style={columnStyle}>
                 <div style={fieldLabelStyle}>PICTURE</div>
                 <button
-                  style={{ ...suggestStyle, width: '100%', height: '34px', borderRadius: '9px', fontSize: '12.5px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
+                  style={{ ...suggestStyle, width: '100%', height: '34px', borderRadius: RADIUS.md, fontSize: TYPE.body, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}
                   onClick={importPictures}
                 >
                   + Import
@@ -630,10 +631,10 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
                             setPeSrc(src);
                             setEdited(true);
                           }}
-                          style={{ display: 'block', padding: '4px', borderRadius: '9px', background: on ? `${T.accent}22` : T.panel2, boxShadow: on ? `inset 0 0 0 1.5px ${T.accent}` : `inset 0 0 0 1px ${T.hairline}` }}
+                          style={{ display: 'block', padding: '4px', borderRadius: RADIUS.md, background: on ? `${T.accent}22` : T.panel2, boxShadow: on ? `inset 0 0 0 1.5px ${T.accent}` : `inset 0 0 0 1px ${T.hairline}` }}
                         >
-                          <img src={src} alt="" draggable={false} style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: '6px' }} />
-                          <div style={{ fontSize: '11px', color: on ? T.text : T.dim, marginTop: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                          <img src={src} alt="" draggable={false} style={{ display: 'block', width: '100%', aspectRatio: '16 / 9', objectFit: 'cover', borderRadius: RADIUS.sm }} />
+                          <div style={{ fontSize: TYPE.meta, color: on ? T.text : T.dim, marginTop: '4px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                             {m.title}
                           </div>
                         </button>
