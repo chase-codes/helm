@@ -37,7 +37,7 @@ const api: HelmApi = {
     invalidate: (key) => ipcRenderer.send(CH.presInvalidate, key),
     onState: sub(CH.presState),
   },
-  output: { onSlide: sub(CH.outputSlide) },
+  output: { onSlide: sub(CH.outputSlide), get: () => ipcRenderer.invoke(CH.outputGet) },
   displays: {
     get: () => ipcRenderer.invoke(CH.displaysGet),
     onStatus: sub(CH.displaysStatus),

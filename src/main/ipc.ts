@@ -116,6 +116,7 @@ export function registerIpc(deps: IpcDeps): void {
   handleApi<HelmApi['songs']['exportKeys']>(CH.songsExportKeys, () => keySheetFiles.exportNoKey());
   handleApi<HelmApi['songs']['importKeys']>(CH.songsImportKeys, () => keySheetFiles.importSheet());
   handleApi<HelmApi['presentation']['get']>(CH.presGet, () => presentation.get());
+  ipcMain.handle(CH.outputGet, (e) => presentation.payloadForContents(e.sender));
   onApi<HelmApi['presentation']['cue']>(CH.presCue, (key, slide) => presentation.cue(key, slide));
   onApi<HelmApi['presentation']['goLive']>(CH.presGoLive, (key, slide) => presentation.goLive(key, slide));
   onApi<HelmApi['presentation']['show']>(CH.presShow, (key, slide) => presentation.show(key, slide));
