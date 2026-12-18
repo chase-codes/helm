@@ -182,8 +182,6 @@ export function registerIpc(deps: IpcDeps): void {
     parseMessageText(data),
   );
   handleApi<HelmApi['message']['importSave']>(CH.messageImportSave, (r) => messagesRepo.addImported(r));
-  onApi<HelmApi['message']['downloadAudio']>(CH.messageDownloadAudio, (id) => messageInstaller.downloadAudio(id));
-  handleApi<HelmApi['message']['timing']>(CH.messageTiming, (id) => messagesRepo.timings(id));
   handleApi<HelmApi['songSchedule']['list']>(CH.songScheduleList, () => songScheduleRepo.list());
   handleApi<HelmApi['songSchedule']['add']>(CH.songScheduleAdd, (songId) => songScheduleRepo.add(songId));
   handleApi<HelmApi['songSchedule']['removeMany']>(CH.songScheduleRemoveMany, (ids) =>

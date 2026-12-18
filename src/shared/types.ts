@@ -98,7 +98,7 @@ export type SongFromUrlResult =
 
 export type SlideKind =
   | 'lyrics' | 'scripture' | 'quote' | 'title' | 'sermon'
-  | 'logo' | 'black' | 'blank' | 'reading' | 'image' | 'video';
+  | 'logo' | 'black' | 'blank' | 'image' | 'video';
 export interface SlideColumn { version: string; text: string }
 export interface Slide {
   kind: SlideKind; accent?: string; label?: string; lines?: string[];
@@ -111,7 +111,6 @@ export interface Slide {
   /** Title slides made in Helm (Slides → + Add a slide): a picture behind the text, a scrim
    *  over it so the text reads, the title's face and the block's alignment. */
   bgSrc?: string; bgDim?: boolean; font?: 'sans' | 'serif'; align?: 'center' | 'left';
-  paras?: { label: string; text: string }[]; activeOrd?: number;
   /** Lyrics only: bare section label ("Verse 1") and song key ("G") for view-side chrome.
    *  `label` above stays the pre-baked "Title · Section" string stage/livestream render. */
   sectionLabel?: string; songKey?: string;
@@ -377,10 +376,8 @@ export const CH = {
   screenLookChanged: 'screenLook:changed',   // main → all windows
   messageSearch: 'message:search', messageList: 'message:list', messageGet: 'message:get',
   messageInstallCorpus: 'message:installCorpus', messageImportParse: 'message:importParse',
-  messageImportSave: 'message:importSave', messageDownloadAudio: 'message:downloadAudio',
-  messageTiming: 'message:timing',
+  messageImportSave: 'message:importSave',
   messageInstallProgress: 'message:installProgress',   // main → all
-  messageAudioProgress: 'message:audioProgress',        // main → all
   quoteScheduleList: 'quoteSchedule:list', quoteScheduleAdd: 'quoteSchedule:add',
   quoteScheduleRemove: 'quoteSchedule:remove', quoteScheduleRemoveMany: 'quoteSchedule:removeMany',
   notesReadFile: 'notes:readFile', notesReview: 'notes:review', notesFile: 'notes:file',
@@ -427,7 +424,6 @@ export interface PushPayloads {
   [CH.displaysStatus]: DisplayStatus;
   [CH.biblesProgress]: BibleInstallProgress;
   [CH.messageInstallProgress]: MessageInstallProgress;
-  [CH.messageAudioProgress]: AudioDownloadProgress;
   [CH.preserviceState]: PreState;
   [CH.mediaImportProgress]: MediaImportProgress;
   [CH.videoState]: VideoStateWire;
@@ -460,18 +456,13 @@ export interface BibleInstallProgress {
 export interface MessageParagraph { ord: number; label: string; text: string }
 export interface Message {
   id: string; tapeNo: string; title: string; date: string;
-  durationS: number; audioPath: string | null; source: string;
+  durationS: number; source: string;
   paragraphs: MessageParagraph[];
 }
-export interface TimingSpan { ord: number; tStart: number; tEnd: number }
-export type TimingMap = TimingSpan[];
-export interface MessageMeta { id: string; tapeNo: string; title: string; date: string; durationS: number; hasAudio: boolean }
+export interface MessageMeta { id: string; tapeNo: string; title: string; date: string; durationS: number }
 
 export interface MessageInstallProgress {
   phase: 'downloading' | 'installing' | 'done' | 'error'; count?: number; total?: number; error?: string;
-}
-export interface AudioDownloadProgress {
-  msgId: string; phase: 'downloading' | 'done' | 'error'; received?: number; total?: number; error?: string;
 }
 
 /** One row of this Sunday's song schedule: a pointer at a library song. */
@@ -591,10 +582,7 @@ export interface HelmApi {
     installCorpus(): void;
     importParse(kind: 'txt' | 'pdf', data: string): Promise<MessageImportResult>;
     importSave(r: MessageImportResult): Promise<MessageMeta[]>;
-    downloadAudio(id: string): void;
-    timing(id: string): Promise<TimingMap>;
     onInstallProgress(cb: (p: MessageInstallProgress) => void): () => void;
-    onAudioProgress(cb: (p: AudioDownloadProgress) => void): () => void;
   };
   songSchedule: {
     list(): Promise<SongScheduleItem[]>;

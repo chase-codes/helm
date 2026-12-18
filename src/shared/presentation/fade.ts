@@ -31,13 +31,10 @@ export function variantFades(variant: OutputVariant): boolean {
 }
 
 /** Whether two slides are the same thing on screen, so the second updates the first in
- *  place instead of fading over it. A reading that scrolls to its next paragraph is the
- *  same reading; so is a re-sent copy of the slide already up (a display's settings
- *  changing re-sends it). */
+ *  place instead of fading over it. A re-sent copy of the slide already up is the same
+ *  slide (a display's settings changing re-sends it). */
 export function sameSlide(a: Slide, b: Slide): boolean {
   if (a === b) return true;
   if (a.kind !== b.kind) return false;
-  if (a.kind === 'reading')
-    return a.title === b.title && a.source === b.source && (a.paras?.length ?? 0) === (b.paras?.length ?? 0);
   return JSON.stringify(a) === JSON.stringify(b);
 }

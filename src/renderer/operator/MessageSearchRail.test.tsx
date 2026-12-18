@@ -15,7 +15,6 @@ const baseProps = {
   tapeRows: [],
   quoteRows: [],
   scheduleRows: [],
-  tapePlayer: null,
   hasTapes: true,
   onImportMessages: vi.fn()
 }

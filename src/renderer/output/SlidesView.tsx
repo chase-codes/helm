@@ -2,13 +2,10 @@ import { useEffect, useState, type CSSProperties, type JSX } from 'react';
 import type { OutputPayload } from '../../shared/types';
 import { sameSlide, variantFades } from '../../shared/presentation/fade';
 import { SlideCanvas } from '../shared/SlideCanvas';
-import { ReadingCanvas } from '../shared/ReadingCanvas';
 import { VideoCanvas } from '../shared/VideoCanvas';
 
 function Canvas({ payload, top }: { payload: OutputPayload; top: boolean }): JSX.Element {
-  return payload.slide.kind === 'reading' ? (
-    <ReadingCanvas slide={payload.slide} fill />
-  ) : payload.slide.kind === 'video' ? (
+  return payload.slide.kind === 'video' ? (
     // A clip being faded over is silent: the next clip's sound never plays over it.
     <VideoCanvas slide={payload.slide} forceMuted={!top} fill />
   ) : (
@@ -39,7 +36,7 @@ const FADE_CSS = '@keyframes helm-slide-fade { from { opacity: 0 } to { opacity:
 
 /** The slide feed, with the fade between slides (Settings → Displays). The newest slide
  *  fades in over the one before it; when the fade ends the older ones are dropped. The same
- *  slide sent again (a reading scrolling on, a display setting changing) updates in place.
+ *  slide sent again (a display setting changing) updates in place.
  *  With the fade off there is only ever one layer and it never remounts: the hard cut this
  *  view always had. */
 export function SlidesView({ payload }: { payload: OutputPayload }): JSX.Element {

@@ -18,13 +18,12 @@ export interface ScreenStatus {
 }
 
 /** Which page put each live-key kind on screen. The kind is the first `:` segment, the
- * same one `sameKind` compares. Every Sermon track (scripture, message quote, reading
- * view, media) belongs to the one Sermon tab. */
+ * same one `sameKind` compares. Every Sermon track (scripture, message quote,
+ * media) belongs to the one Sermon tab. */
 const PAGE_OF_KIND: Record<string, ScreenPage> = {
   song: 'songs',
   scr: 'sermon',
   msg: 'sermon',
-  read: 'sermon',
   pres: 'sermon',
   pre: 'pre'
 }
@@ -36,12 +35,10 @@ export const PAGE_LABEL: Record<ScreenPage, string> = {
   sermon: 'SERMON'
 }
 
-/** Which Sermon track put each Sermon live-key kind on screen. The reading view is opened
- * from a tape, so it belongs to Message. */
+/** Which Sermon track put each Sermon live-key kind on screen. */
 const TRACK_OF_KIND: Record<string, SermonTrack> = {
   scr: 'scripture',
   msg: 'message',
-  read: 'message',
   pres: 'slides'
 }
 

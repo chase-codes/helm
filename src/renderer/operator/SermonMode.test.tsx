@@ -155,7 +155,7 @@ function installHelmStub(
   const messageList = vi.fn(() =>
     Promise.resolve(
       opts.tape
-        ? [{ id: opts.tape.id, tapeNo: opts.tape.tapeNo, title: opts.tape.title, date: opts.tape.date, durationS: opts.tape.durationS, hasAudio: false }]
+        ? [{ id: opts.tape.id, tapeNo: opts.tape.tapeNo, title: opts.tape.title, date: opts.tape.date, durationS: opts.tape.durationS }]
         : []
     )
   )
@@ -212,15 +212,13 @@ function installHelmStub(
       cue
     },
     // Message-track stubs: an empty tape list (the default) keeps MessageMode's
-    // post-mount effects (get/timing/onAudioProgress) from firing; pass opts.tape
+    // post-mount fetch (get) from firing; pass opts.tape
     // to exercise real Message-track behavior.
     message: {
       list: messageList,
       get: (id: string) => Promise.resolve(opts.tape && opts.tape.id === id ? opts.tape : null),
-      timing: () => Promise.resolve([]),
       search: (q: string, scope: string | null) =>
         Promise.resolve(typeof opts.search === 'function' ? opts.search(q, scope) : (opts.search ?? { tapes: [], quotes: [] })),
-      onAudioProgress: () => () => {},
       onInstallProgress: (cb: (p: { phase: string }) => void) => {
         installProgress = cb
         return () => {}
@@ -1733,7 +1731,6 @@ const TAPE: Message = {
   title: 'Faith Is The Substance',
   date: '47-0412',
   durationS: 60,
-  audioPath: null,
   source: 'test',
   paragraphs: [
     { ord: 0, label: '1', text: 'First paragraph' },
@@ -1978,23 +1975,6 @@ describe('SermonMode — track state survives switching away (#60)', () => {
     await waitFor(() => expect(take).toHaveBeenCalledWith('msg:m1:1', expect.anything()))
   })
 
-  it('Follow along reaches main through the non-toggling take, never goLive', async () => {
-    const { resolveChapter, take, goLive } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE })
-    render(<Harness />)
-    resolveChapter()
-    await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
-    clickTab('Message')
-    const follow = await screen.findByText('Follow along ›')
-
-    // A second click on the live reading view must be a no-op, not a take-down.
-    fireEvent.click(follow)
-    fireEvent.click(follow)
-
-    await waitFor(() => expect(take).toHaveBeenCalledTimes(2))
-    expect(take.mock.calls[0][0]).toBe('read:m1')
-    expect(goLive).not.toHaveBeenCalled()
-  })
-
   it('double-clicking a quote-schedule row takes that quote live', async () => {
     const QS: QuoteScheduleItem[] = [
       { id: 'q1', msgId: 'm1', ord: 1, label: '2', tapeNo: '47-0412', title: 'Faith Is The Substance' }
@@ -2072,45 +2052,6 @@ describe('SermonMode — track state survives switching away (#60)', () => {
     // another surface may have cued something else in between.
     clickTab('Slides')
     await waitFor(() => expect(cue).toHaveBeenCalledWith('pres:d1:1', expect.anything()))
-  })
-
-  // The tape deliberately keeps playing while its track is hidden (an operator may keep
-  // listening while prepping slides, and a live follow-along must not freeze) — but its
-  // paragraph-boundary cues must not stomp the cued preview another surface owns.
-  it('a playing tape on a hidden message track does not stomp the cued preview', async () => {
-    const { cue, resolveChapter } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE })
-    render(<Harness />)
-    resolveChapter()
-    // The message track is mounted (hidden) from the start; wait for its tape to load.
-    await waitFor(() => expect(document.querySelector('audio')).toBeTruthy())
-    // Nothing cues at mount here (scripture cues only on a cursor move (#188), and no
-    // media is loaded), so there is no mount call to settle on — flush the pending
-    // loads and prove that, rather than clearing a mock that must already be empty.
-    await act(async () => {})
-    expect(cue).not.toHaveBeenCalled()
-
-    // A timeupdate computes ord 0 (≠ TapePlayer's initial -1) and fires onActiveOrd.
-    fireEvent.timeUpdate(document.querySelector('audio') as HTMLElement)
-    await act(async () => {})
-    expect(cue).not.toHaveBeenCalled()
-  })
-
-  it('the same playing tape keeps a LIVE reading view scrolling', async () => {
-    const READING_LIVE: PresentationState = {
-      output: 'live',
-      liveKey: 'read:m1',
-      liveSnap: { kind: 'blank' },
-      cuedKey: null,
-      cuedSnap: null
-    }
-    const { cue, resolveChapter } = installHelmStub(READING_LIVE, [], { tape: TAPE })
-    render(<Harness />)
-    resolveChapter()
-    await waitFor(() => expect(document.querySelector('audio')).toBeTruthy())
-    cue.mockClear()
-
-    fireEvent.timeUpdate(document.querySelector('audio') as HTMLElement)
-    await waitFor(() => expect(cue).toHaveBeenCalledWith('read:m1', expect.anything()))
   })
 
   it('switching tracks does not re-run the media or message list fetches', async () => {
@@ -2672,7 +2613,7 @@ describe('SermonMode — quote schedule list kit (#90/#8)', () => {
     expect(screen.getByText(/No tapes yet/)).toBeTruthy()
 
     messageList.mockResolvedValue([
-      { id: TAPE_M.id, tapeNo: TAPE_M.tapeNo, title: TAPE_M.title, date: TAPE_M.date, durationS: TAPE_M.durationS, hasAudio: false }
+      { id: TAPE_M.id, tapeNo: TAPE_M.tapeNo, title: TAPE_M.title, date: TAPE_M.date, durationS: TAPE_M.durationS }
     ])
     act(() => installProgress({ phase: 'installing' }))
     act(() => installProgress({ phase: 'done' }))

@@ -91,7 +91,6 @@ beforeEach(() => {
       { label: '76', text: P76 },
       { label: '77', text: P77 }
     ],
-    []
   )
   schedule = createScheduleRepo(db)
   quoteSchedule = createMessagesScheduleRepo(db)
@@ -259,7 +258,7 @@ describe('tapes', () => {
     ])
     const text =
       'See? Now watch what the Lamb does when He takes the Book in His hand. He opens it. Amen.'
-    messages.installSermon('seal', [{ label: '12', text }], [])
+    messages.installSermon('seal', [{ label: '12', text }])
     const [r] = await rows(`63-0318 The First Seal\n12 ${text}`)
     expect(r.choices[0].quotes).toEqual([{ msgId: 'seal', ord: 0, label: '12', part: null }])
   })
@@ -570,7 +569,6 @@ describe('found in review', () => {
             text: 'Good morning, friends. It is a privilege to be here again this morning in the tabernacle.'
           }
         ],
-        []
       )
       messages.installSermon(
         'pm',
@@ -580,7 +578,6 @@ describe('found in review', () => {
             text: 'The evening service is a time when we answer the questions the people have written out.'
           }
         ],
-        []
       )
       messages.installSermon(
         'one',
@@ -590,7 +587,6 @@ describe('found in review', () => {
             text: 'The first seal is opened and a thunder sounds out across the heavens tonight.'
           }
         ],
-        []
       )
       notes = createNotesImport({ bibles, messages, schedule, quoteSchedule })
     })
@@ -640,7 +636,6 @@ describe('found in review', () => {
           text: 'Now we read in Saint John 1:1 that the Word was there from the start, and that same Word is here with us today.'
         }
       ],
-      []
     )
     notes = createNotesImport({ bibles, messages, schedule, quoteSchedule })
     const all = await rows(

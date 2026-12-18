@@ -113,7 +113,7 @@ describe('every search result and schedule row is the same row', () => {
   const quote: MsgQuoteRow = { id: 'q1', title: 'Faith — ¶3', tapeNo: '58-0316A', preview: 'the eagle stirreth her nest', onClick: vi.fn(), onDoubleClick: vi.fn() }
   const msgProps = {
     theme: T, q: '', onQChange: vi.fn(), scopeLabel: null, onClearScope: vi.fn(), tapeRows: [], quoteRows: [], scheduleRows: [],
-    tapePlayer: null, hasTapes: true, onImportMessages: vi.fn()
+    hasTapes: true, onImportMessages: vi.fn()
   }
   const panelProps = {
     theme: T, width: 280, track: 'scripture' as const, setTrack: vi.fn(), value: '', onEntryChange: vi.fn(), onEntryKeyDown: vi.fn(),

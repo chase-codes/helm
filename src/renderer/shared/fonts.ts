@@ -1,4 +1,4 @@
-// Self-hosted typefaces for the slide + reading canvases (SlideCanvas, ReadingCanvas).
+// Self-hosted typefaces for the slide canvas (SlideCanvas).
 // These three families are what the audience output is designed in; none ship with
 // Windows (or a stock Mac), so without bundling them the projected text silently falls
 // back to system fonts. Importing the @fontsource CSS here inlines the @font-face rules

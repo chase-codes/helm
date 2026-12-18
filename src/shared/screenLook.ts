@@ -11,7 +11,7 @@ import { presetBg } from './media/created';
  * combination can make the words unreadable.
  *
  * A slide that carries its own background (one made in Helm, Slides → + Add a slide) keeps
- * its own look; so do pictures, videos, decks and the follow-along reading view.
+ * its own look; so do pictures, videos and decks.
  */
 
 export interface LookBackground {

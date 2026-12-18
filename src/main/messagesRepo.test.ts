@@ -13,20 +13,18 @@ describe('messagesRepo', () => {
     r = repo();
   });
 
-  it('installTape files the row and its paragraphs together and remembers the audio link', () => {
+  it('installTape files the row and its paragraphs together', () => {
     r.installTape(
-      { id: '65-1204', tapeNo: '65-1204', title: 'The Rapture', date: 'December 4, 1965', durationS: 6120, audioUrl: 'https://cdn.example/a.m4a' },
+      { id: '65-1204', tapeNo: '65-1204', title: 'The Rapture', date: 'December 4, 1965', durationS: 6120 },
       [{ label: '1', text: 'Opening.' }, { label: '2', text: 'Now, the Rapture.' }],
-      [],
     );
     expect(r.get('65-1204')?.paragraphs.map((p) => p.label)).toEqual(['1', '2']);
-    expect(r.audioUrl('65-1204')).toBe('https://cdn.example/a.m4a');
     expect(r.search('rapture', null).quotes[0].label).toBe('2');
   });
 
   it('installedTapeIds lists downloaded tapes that have text, not bare index rows or hand imports', () => {
     r.installIndex([{ id: 'bare', tapeNo: '47-0412', title: 'Faith', date: '', durationS: 0 }]);
-    r.installTape({ id: 'full', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 0 }, [{ label: '1', text: 'Opening.' }], []);
+    r.installTape({ id: 'full', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 0 }, [{ label: '1', text: 'Opening.' }]);
     r.addImported({ tapeNo: '63-0318', title: 'The First Seal', date: '', paragraphs: [{ label: '1', text: 'Let us bow.' }] });
     expect(r.installedTapeIds()).toEqual(['full']);
   });
@@ -36,17 +34,16 @@ describe('messagesRepo', () => {
     r.installSermon('rapture', [
       { label: 'E-1', text: 'Let us pray.' },
       { label: '76', text: 'Now, the Rapture is made up of three things.' },
-    ], [{ ord: 0, tStart: 0, tEnd: 5 }, { ord: 1, tStart: 5, tEnd: 12 }]);
+    ]);
     const msg = r.get('rapture');
     expect(msg?.paragraphs).toHaveLength(2);
     expect(msg?.paragraphs[1]).toEqual({ ord: 1, label: '76', text: 'Now, the Rapture is made up of three things.' });
-    expect(r.timings('rapture')).toHaveLength(2);
-    expect(r.list()[0]).toMatchObject({ id: 'rapture', tapeNo: '65-1204', hasAudio: false });
+    expect(r.list()[0]).toMatchObject({ id: 'rapture', tapeNo: '65-1204' });
   });
 
   it('searches tapes and quotes (FTS + fuzzy)', () => {
     r.installIndex([{ id: 'rapture', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 }]);
-    r.installSermon('rapture', [{ label: '76', text: 'Now, the Rapture is made up of three things.' }], []);
+    r.installSermon('rapture', [{ label: '76', text: 'Now, the Rapture is made up of three things.' }]);
     const res = r.search('rapture', null);
     expect(res.tapes[0].id).toBe('rapture');
     expect(res.quotes[0].label).toBe('76');
@@ -54,7 +51,7 @@ describe('messagesRepo', () => {
 
   it('an unscoped search rescues a typo in a small library, but never scans a large one', () => {
     r.installIndex([{ id: 'T', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 }]);
-    r.installSermon('T', [{ label: '76', text: 'you must beleive, for beleive is the victory' }], []);
+    r.installSermon('T', [{ label: '76', text: 'you must beleive, for beleive is the victory' }]);
     // Small library: no FTS hit for "believe", so the scan finds the misspelling.
     expect(r.search('believe', null).quotes.map((q) => q.label)).toEqual(['76']);
 
@@ -63,7 +60,7 @@ describe('messagesRepo', () => {
     r.installIndex([{ id: 'big', tapeNo: '63-0318', title: 'The First Seal', date: '', durationS: 1 }]);
     const filler = Array.from({ length: UNSCOPED_SCAN_MAX + 1 }, (_, i) => ({ label: String(i + 1), text: `filler paragraph number ${i}` }));
     filler[10] = { label: '11', text: 'only believe, all things are possible' };
-    r.installSermon('big', filler, []);
+    r.installSermon('big', filler);
     expect(r.search('believe', null).quotes.map((q) => `${q.msgId}:${q.label}`)).toEqual(['big:11']);
     expect(r.search('believe', 'T').quotes.map((q) => q.label)).toEqual(['76']);
     expect(r.search('zzzzqq', null).quotes).toEqual([]);
@@ -75,7 +72,7 @@ describe('messagesRepo', () => {
       { label: '1', text: 'Now, the Rapture is made up of three things.' },
       { label: '2', text: 'A shout, a voice, a trumpet must take place before Jesus appears.' },
       { label: '3', text: 'The trumpet is the feast of trumpets.' }
-    ], []);
+    ]);
     expect(r.search('a shuot a voice and trumpet must take', 'a').quotes[0].label).toBe('2');
   });
 
@@ -84,8 +81,8 @@ describe('messagesRepo', () => {
       { id: 'a', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 },
       { id: 'b', tapeNo: '47-0412', title: 'Faith', date: '', durationS: 1 },
     ]);
-    r.installSermon('a', [{ label: '1', text: 'grace abounds' }], []);
-    r.installSermon('b', [{ label: '1', text: 'grace and faith' }], []);
+    r.installSermon('a', [{ label: '1', text: 'grace abounds' }]);
+    r.installSermon('b', [{ label: '1', text: 'grace and faith' }]);
     expect(r.search('grace', 'a').quotes.every((q) => q.msgId === 'a')).toBe(true);
   });
 
@@ -95,11 +92,11 @@ describe('messagesRepo', () => {
       id: `x${i}`, tapeNo: `60-000${i % 10}`, title: `Other ${i}`, date: '', durationS: 1,
     })));
     for (let i = 0; i < 35; i++) {
-      r.installSermon(`x${i}`, [{ label: '1', text: 'you must believe the word' }], []);
+      r.installSermon(`x${i}`, [{ label: '1', text: 'you must believe the word' }]);
     }
     // Target tape T has ONLY a misspelling of "believe" (no exact FTS hit).
     r.installIndex([{ id: 'T', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 }]);
-    r.installSermon('T', [{ label: '76', text: 'you must beleive, for beleive is the victory' }], []);
+    r.installSermon('T', [{ label: '76', text: 'you must beleive, for beleive is the victory' }]);
 
     const res = r.search('believe', 'T');
     expect(res.quotes.length).toBeGreaterThanOrEqual(1);
@@ -115,8 +112,8 @@ describe('messagesRepo', () => {
         { id: 'first', tapeNo: '65-0001', title: 'First', date: '', durationS: 1 },
         { id: 'second', tapeNo: '65-0002', title: 'Second', date: '', durationS: 1 },
       ]);
-      fresh.installSermon('first', [first], []);
-      fresh.installSermon('second', [second], []);
+      fresh.installSermon('first', [first]);
+      fresh.installSermon('second', [second]);
       const heavyId = first === heavy ? 'first' : 'second';
       expect(fresh.search('grace', null).quotes[0].msgId).toBe(heavyId);
     }
@@ -124,30 +121,24 @@ describe('messagesRepo', () => {
 
   it('a substring inside a longer word does not surface a quote', () => {
     r.installIndex([{ id: 'a', tapeNo: '65-1204', title: 'Peace', date: '', durationS: 1 }]);
-    r.installSermon('a', [{ label: '1', text: 'a person of peace came near' }], []);
+    r.installSermon('a', [{ label: '1', text: 'a person of peace came near' }]);
     expect(r.search('son', null).quotes).toHaveLength(0);
   });
 
   it('search survives more FTS hits than the SQL bound-variable limit', () => {
     r.installIndex([{ id: 'big', tapeNo: '65-0001', title: 'Big', date: '', durationS: 1 }]);
-    r.installSermon('big', Array.from({ length: 2100 }, (_, i) => ({ label: String(i), text: `grace portion ${i}` })), []);
+    r.installSermon('big', Array.from({ length: 2100 }, (_, i) => ({ label: String(i), text: `grace portion ${i}` })));
     expect(() => r.search('grace', null)).not.toThrow();
     expect(r.search('grace', null).quotes).toHaveLength(12);
   });
 
-  it('sets an audio path', () => {
-    r.installIndex([{ id: 'rapture', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 }]);
-    r.setAudioPath('rapture', '/library/65-1204.mp3');
-    expect(r.list()[0].hasAudio).toBe(true);
-  });
-
   it('re-running installSermon replaces paragraphs and fts rows cleanly', () => {
     r.installIndex([{ id: 'rapture', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 }]);
-    r.installSermon('rapture', [{ label: '1', text: 'first version text' }], []);
+    r.installSermon('rapture', [{ label: '1', text: 'first version text' }]);
     r.installSermon('rapture', [
       { label: '1', text: 'second version alpha' },
       { label: '2', text: 'second version beta' },
-    ], []);
+    ]);
     const msg = r.get('rapture');
     expect(msg?.paragraphs).toHaveLength(2);
     expect(r.search('first', null).quotes).toHaveLength(0);
@@ -181,7 +172,7 @@ describe('messagesRepo', () => {
         label: String(i + 1),
         text: planted[i] ?? `the lord spoke of house and filler number ${i}`
       }));
-      r.installSermon('big', paras, []);
+      r.installSermon('big', paras);
     };
 
     it('finds a remembered phrase even when its words are common across the library', () => {
@@ -222,7 +213,7 @@ describe('messagesRepo', () => {
       r.installIndex(Array.from({ length: 10 }, (_, t) => ({ id: `t${t}`, tapeNo: `5${t}-0101`, title: `Tape ${t}`, date: '', durationS: 1 })));
       for (let t = 0; t < 10; t++) {
         const text = t >= 5 ? 'the lord, the lord spoke' : 'the lord spoke';
-        r.installSermon(`t${t}`, Array.from({ length: 600 }, (_, i) => ({ label: String(i + 1), text: `${text} ${t} ${i}` })), []);
+        r.installSermon(`t${t}`, Array.from({ length: 600 }, (_, i) => ({ label: String(i + 1), text: `${text} ${t} ${i}` })));
       }
       const quotes = r.search('lord', null).quotes;
       expect(quotes.length).toBeGreaterThan(0);
@@ -261,7 +252,7 @@ describe('messagesRepo', () => {
       big({});
       expect(r.search('seven thunders uttered voices', null).quotes).toEqual([]);
       r.installIndex([{ id: 'new', tapeNo: '63-0324', title: 'The Seventh Seal', date: '', durationS: 1 }]);
-      r.installSermon('new', [{ label: '1', text: 'when the seven thunders uttered their voices' }], []);
+      r.installSermon('new', [{ label: '1', text: 'when the seven thunders uttered their voices' }]);
       const res = r.search('seven thunders uttered voices', null);
       expect(res.quotes[0]?.msgId).toBe('new');
       expect(r.search('seventh seal', null).tapes[0]?.id).toBe('new');
@@ -295,7 +286,7 @@ describe('messagesRepo', () => {
 it('indexes paragraphs norm()-tokenized so apostrophe words hit the FTS gate', () => {
   const db = openTestDb();
   const r = createMessagesRepo(db);
-  r.installSermon('m1', [{ label: '1', text: "I'd rather have Jesus in my heart" }], []);
+  r.installSermon('m1', [{ label: '1', text: "I'd rather have Jesus in my heart" }]);
   const n = (db.prepare(`SELECT count(*) AS n FROM paragraph_fts WHERE paragraph_fts MATCH '"id"*'`).get() as { n: number }).n;
   expect(n).toBe(1);
 });

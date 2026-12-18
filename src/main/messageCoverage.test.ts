@@ -12,7 +12,7 @@ const rowid = (ord: number): number => ord + 1;
 const install = (planted: Record<number, string>, n = 400): void => {
   const repo = createMessagesRepo(db);
   repo.installIndex([{ id: 't', tapeNo: '63-0318', title: 'The First Seal', date: '', durationS: 1 }]);
-  repo.installSermon('t', Array.from({ length: n }, (_, i) => ({ label: String(i + 1), text: planted[i] ?? `the lord spoke of the house and filler number ${i}` })), []);
+  repo.installSermon('t', Array.from({ length: n }, (_, i) => ({ label: String(i + 1), text: planted[i] ?? `the lord spoke of the house and filler number ${i}` })));
   cover.reset();
 };
 

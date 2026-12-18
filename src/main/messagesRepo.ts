@@ -3,7 +3,7 @@ import { randomUUID } from 'crypto';
 import { norm } from '../shared/search/fuzzy';
 import { QUOTE_ROWS, rankQuotes, rankQuotesLoose, rankTapes, type QuoteRow, type TapeRow } from '../shared/search/messageScore';
 import { parseTapeNo } from '../shared/message/tapeNo';
-import type { Message, MessageMeta, TimingMap } from '../shared/types';
+import type { Message, MessageMeta } from '../shared/types';
 import type { MessageImportResult } from '../shared/message/parseImport';
 import { andMatch, anyTwoOfMatch, phrasePrefixMatch, piecesMatch } from './ftsQuery';
 import { createCoverage } from './messageCoverage';
@@ -32,36 +32,31 @@ export const QUOTE_MIN_TOKEN = 3;
 
 export interface SermonIndexEntry {
   id: string; tapeNo: string; title: string; date: string; durationS: number;
-  /** Where the source serves this tape's transcript and audio, when its index says. */
-  pdfUrl?: string; audioUrl?: string;
+  /** Where the source serves this tape's transcript, when its index says. */
+  pdfUrl?: string;
 }
 
 export interface MessagesRepo {
   installIndex(entries: SermonIndexEntry[]): void;
-  installSermon(id: string, paragraphs: { label: string; text: string }[], timing: TimingMap): void;
+  installSermon(id: string, paragraphs: { label: string; text: string }[]): void;
   /** Files one downloaded tape, its row and its paragraphs together or not at all. */
-  installTape(entry: SermonIndexEntry, paragraphs: { label: string; text: string }[], timing: TimingMap): void;
+  installTape(entry: SermonIndexEntry, paragraphs: { label: string; text: string }[]): void;
   /** Ids of downloaded tapes whose text is in the library, so an install can skip them. */
   installedTapeIds(): string[];
   list(): MessageMeta[];
   get(id: string): Message | null;
   search(q: string, scope: string | null): { tapes: TapeRow[]; quotes: QuoteRow[] };
   addImported(r: MessageImportResult): MessageMeta[];
-  setAudioPath(id: string, path: string): void;
-  /** Where the source serves this tape's audio, when the install recorded it. */
-  audioUrl(id: string): string | null;
-  timings(id: string): TimingMap;
   count(): number;
 }
 
 interface MessageRow {
   id: string; tape_no: string; title: string; date: string; duration_s: number;
-  audio_path: string | null; audio_url: string | null; source: string; installed_at: number;
+  source: string; installed_at: number;
 }
 interface ParagraphRow { message_id: string; ord: number; label: string; text: string }
-interface TimingRow { ord: number; t_start: number; t_end: number }
 const toMeta = (r: MessageRow): MessageMeta => ({
-  id: r.id, tapeNo: r.tape_no, title: r.title, date: r.date, durationS: r.duration_s, hasAudio: r.audio_path != null,
+  id: r.id, tapeNo: r.tape_no, title: r.title, date: r.date, durationS: r.duration_s,
 });
 
 export function createMessagesRepo(db: Database.Database): MessagesRepo {
@@ -74,20 +69,14 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     DELETE FROM paragraph_fts WHERE rowid IN (SELECT rowid FROM paragraphs WHERE message_id = ?)
   `);
   const deleteParagraphs = db.prepare('DELETE FROM paragraphs WHERE message_id = ?');
-  const deleteTimings = db.prepare('DELETE FROM paragraph_timings WHERE message_id = ?');
   const insertParagraph = db.prepare('INSERT INTO paragraphs (message_id, ord, label, text) VALUES (?,?,?,?)');
   const insertFts = db.prepare(`
     INSERT INTO paragraph_fts (rowid, text)
     VALUES ((SELECT rowid FROM paragraphs WHERE message_id = ? AND ord = ?), ?)
   `);
-  const insertTiming = db.prepare('INSERT INTO paragraph_timings (message_id, ord, t_start, t_end) VALUES (?,?,?,?)');
   const selectMessage = db.prepare('SELECT * FROM messages WHERE id = ?');
   const selectAllMessages = db.prepare('SELECT * FROM messages ORDER BY installed_at, title');
   const selectParagraphs = db.prepare('SELECT * FROM paragraphs WHERE message_id = ? ORDER BY ord');
-  const selectTimings = db.prepare('SELECT ord, t_start, t_end FROM paragraph_timings WHERE message_id = ? ORDER BY ord');
-  const updateAudioPath = db.prepare('UPDATE messages SET audio_path = ? WHERE id = ?');
-  const updateAudioUrl = db.prepare('UPDATE messages SET audio_url = ? WHERE id = ?');
-  const selectAudioUrl = db.prepare('SELECT audio_url FROM messages WHERE id = ?');
   const selectInstalledTapeIds = db.prepare(`
     SELECT id FROM messages m
     WHERE source = 'vgr' AND EXISTS (SELECT 1 FROM paragraphs p WHERE p.message_id = m.id)
@@ -196,29 +185,24 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     tapeRowsDirty = true;
   };
 
-  const writeSermon = (id: string, paragraphs: { label: string; text: string }[], timing: TimingMap): void => {
+  const writeSermon = (id: string, paragraphs: { label: string; text: string }[]): void => {
     deleteOldFts.run(id);
     deleteParagraphs.run(id);
-    deleteTimings.run(id);
     paragraphs.forEach((p, ord) => {
       insertParagraph.run(id, ord, p.label, p.text);
       insertFts.run(id, ord, norm(p.text));
     });
-    for (const t of timing) {
-      insertTiming.run(id, t.ord, t.tStart, t.tEnd);
-    }
   };
 
-  const installSermon = (id: string, paragraphs: { label: string; text: string }[], timing: TimingMap): void => {
-    db.transaction(() => writeSermon(id, paragraphs, timing))();
+  const installSermon = (id: string, paragraphs: { label: string; text: string }[]): void => {
+    db.transaction(() => writeSermon(id, paragraphs))();
     libraryChanged();
   };
 
-  const installTape = (entry: SermonIndexEntry, paragraphs: { label: string; text: string }[], timing: TimingMap): void => {
+  const installTape = (entry: SermonIndexEntry, paragraphs: { label: string; text: string }[]): void => {
     db.transaction(() => {
       upsertMessage.run(entry.id, entry.tapeNo, entry.title, entry.date, entry.durationS, 'vgr', Date.now());
-      if (entry.audioUrl) updateAudioUrl.run(entry.audioUrl, entry.id);
-      writeSermon(entry.id, paragraphs, timing);
+      writeSermon(entry.id, paragraphs);
     })();
     libraryChanged();
   };
@@ -229,12 +213,9 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     const paragraphs = (selectParagraphs.all(id) as ParagraphRow[]).map((p) => ({ ord: p.ord, label: p.label, text: p.text }));
     return {
       id: m.id, tapeNo: m.tape_no, title: m.title, date: m.date, durationS: m.duration_s,
-      audioPath: m.audio_path, source: m.source, paragraphs,
+      source: m.source, paragraphs,
     };
   };
-
-  const timings = (id: string): TimingMap =>
-    (selectTimings.all(id) as TimingRow[]).map((t) => ({ ord: t.ord, tStart: t.t_start, tEnd: t.t_end }));
 
   // What crosses to the renderer: the row without the scorer's working columns.
   const plain = (r: QuoteRow): QuoteRow => ({ msgId: r.msgId, tapeNo: r.tapeNo, title: r.title, ord: r.ord, label: r.label, text: r.text });
@@ -354,7 +335,6 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
       upsertMessage.run(id, tapeNo, r.title, r.date, 0, 'local', Date.now());
       deleteOldFts.run(id);
       deleteParagraphs.run(id);
-      deleteTimings.run(id);
       r.paragraphs.forEach((p, ord) => {
         insertParagraph.run(id, ord, p.label, p.text);
         insertFts.run(id, ord, norm(p.text));
@@ -370,13 +350,10 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     installSermon,
     installTape,
     installedTapeIds: () => (selectInstalledTapeIds.all() as { id: string }[]).map((r) => r.id),
-    audioUrl: (id) => (selectAudioUrl.get(id) as { audio_url: string | null } | undefined)?.audio_url ?? null,
     list: listMeta,
     get,
     search,
     addImported,
-    setAudioPath: (id, path) => { updateAudioPath.run(path, id); },
-    timings,
     count: () => (countMessages.get() as { n: number }).n,
   };
 }

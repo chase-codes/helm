@@ -15,7 +15,7 @@ beforeEach(() => {
     { label: 'E-1', text: 'Let us pray.' },
     { label: '76', text: 'Now, the Rapture is made up of three things.' },
     { label: '77', text: 'A shout. A voice. A trump.' },
-  ], []);
+  ]);
   repo = createMessagesScheduleRepo(db);
 });
 

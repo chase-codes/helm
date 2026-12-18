@@ -25,23 +25,19 @@ slice 5 (the pre-service loop) are implemented — song search, cue, go-live, qu
 auto-attaching output window; scripture reference parsing, bundled KJV plus an in-app Bible
 installer, sermon-mode scripture track with chapter rail and translation compare; and the
 Message track — William Branham sermon "tapes" with full-text offline search (tape search,
-quote search, search-within-a-tape), quote slides, a tape audio player, and a scrolling
-follow-along reading view. Slice 5 adds the pre-service loop — a rotating welcome / verse /
+quote search, search-within-a-tape) and quote slides. Playing and following a tape is left
+to the Table app; Helm finds and shows quotes. Slice 5 adds the pre-service loop — a rotating welcome / verse /
 announcements / prayer / logo card set on a dwell timer, engaged and taken live from the
 operator's Pre-Service tab; verse cards can pull their text from the installed Bible by
 reference. Multi-display roles remain deferred to later slices (spec §11).
 
-**Message track — acquisition & audio (spec `docs/superpowers/specs/2026-07-03-helm-slice-4-message-design.md`).**
-Sermon text and audio come from Voice of God Recordings' official distribution only.
-Text installs in full (small, fully searchable offline); audio (`.m4a`) is downloaded
-**on demand** and cached in the app-data `library/` folder — never a bulk pre-download.
+**Message track — acquisition (spec `docs/superpowers/specs/2026-07-03-helm-slice-4-message-design.md`).**
+Sermon text comes from Voice of God Recordings' official distribution only, and installs
+in full (small, fully searchable offline). Helm does not download or play tape audio.
 **Local import** (Settings → Message → Import) is the other authoritative path: `.txt`
 and `.pdf` transcripts the church already has are parsed into tape number / title / date /
-numbered paragraphs, with an operator review screen before save. Two follow-ups are
-noted in `docs/superpowers/notes/2026-07-03-the-table-acquisition.md`: the live branham.org
-downloader (**4a** — the source is scrape-based, so the in-app "Install corpus" button is
-wired but not yet functional) and hands-free audio↔text sync for the reading view via
-forced alignment (**4b** — until then the reading view renders but does not auto-scroll).
+numbered paragraphs, with an operator review screen before save. Background notes are in
+`docs/superpowers/notes/2026-07-03-the-table-acquisition.md`.
 
 ## Project setup
 
@@ -121,6 +117,5 @@ per-display renders of that same state; they hold no local state of their own.
    immediately. Settings → Bibles has KJV installed out of the box; install more
    translations there (needs a network connection) to compare versions side by side.
 5. Message tab → search a tape (or a quote by phrase), pick a paragraph, **Go live** to
-   put the quote on screen. To play a tape, press ▶ on the player card (audio downloads
-   and caches on first play). Load tapes ahead of time via Settings → Message → Import
+   put the quote on screen. Load tapes ahead of time via Settings → Message → Import
    (`.txt`/`.pdf`) — review the parsed paragraphs, then save.

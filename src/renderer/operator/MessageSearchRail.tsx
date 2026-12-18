@@ -69,9 +69,6 @@ export interface MessageSearchRailProps {
   tapeRows: MsgTapeRow[];
   quoteRows: MsgQuoteRow[];
   scheduleRows: MsgScheduleRow[];
-  /** Slot for Task 12's tape player card — rendered as-is at the bottom of the rail,
-   * omitted entirely when null (this task has no player yet). */
-  tapePlayer: JSX.Element | null;
   /** "Deleted …" bar with Undo for a quote-schedule delete (#86); same 5s grammar as the
    * scripture and media rails. */
   undo?: { label: string; onUndo: () => void };
@@ -117,7 +114,6 @@ export function MessageSearchRail({
   tapeRows,
   quoteRows,
   scheduleRows,
-  tapePlayer,
   undo,
   hasTapes,
   onImportMessages,
@@ -388,7 +384,6 @@ export function MessageSearchRail({
       )}
 
       {undo && <UndoToast label={undo.label} onUndo={undo.onUndo} accent={T.message} />}
-      {tapePlayer}
     </>
   );
 }
