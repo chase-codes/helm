@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useMemo,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -13,8 +14,8 @@ import {
 import type { ModeKeyHandlerRef } from './App';
 import { ThemeCtx } from './ThemeCtx';
 import { usePresentationState } from '../shared/useHelm';
-import { bandCandidates } from '../../shared/slides/fitText';
-import { useFitText, fitSizeValue } from '../shared/useFitText';
+import { SlideHero } from './SlideHero';
+import { heroCardStyle } from './heroCard';
 import { keyForSong, parseSongKey, sameFlow } from '../../shared/presentation/core';
 import { stanzaLabel } from '../../shared/songs/stanza';
 import { CANVAS_AMBER } from '../../shared/slideAccents';
@@ -45,7 +46,6 @@ import {
 import { screenStatus } from '../../shared/presentation/screenOwner';
 import { PageHeaderRow } from './PageHeaderRow';
 import { MONO } from '../shared/fonts';
-import { liveRing } from './railTint';
 import { LiveBadge } from './StateBadge';
 import { clearSelectionRung, runEscapeLadder, takeDownWhenLive } from './escapeLadder';
 import { KeyPickerPopover } from './KeyPicker';
@@ -65,16 +65,6 @@ export interface SongsModeProps {
    * Schedule tab beside the Library; off, the page is exactly the library it always was. */
   scheduleEnabled?: boolean;
 }
-
-// The hero doubles as the confidence monitor for rooms that mirror the operator screen
-// up front, so it renders lyrics under the projector's contract: one authored line = one
-// visual line (nowrap), auto-fitted as large as the box allows. Same band as LeaderView —
-// hoisted for stable identity in useFitText's deps (see SlideCanvas's bands).
-const HERO_BAND = bandCandidates(10.5, 3.5);
-/** Hero lyric font-size formula, exported for the same reason as SLIDE_HERO_WIDTH:
- * jsdom's cssstyle drops declarations with container-query units, so the test pins the
- * formula here instead of through the DOM. */
-export const HERO_LINE_FONT = `max(14px, ${fitSizeValue('7.4cqmin')})`;
 
 /** The words before the hero's section name while that section is on the audience screen
  * (docs/ux-vocabulary.md, Supporting words). Never shown for a section that is only cued. */
@@ -876,17 +866,12 @@ export function SongsMode({
   // flash green for the gap between the cue send and the liveKey broadcast returning.
   const cuedIsLive = output === 'live' && sameFlow(liveKey, curKey);
 
-  // Auto-fit the hero lyric to its box (LeaderView's mechanism). Width changes — window
-  // resize, panel drags, rail collapse — re-measure via useFitText's ResizeObserver, so
-  // the deps only need to cover content identity: which section, and its lines
-  // (currentSectionObj is a fresh object after a save).
-  const heroFitRef = useRef<HTMLDivElement | null>(null);
-  const heroContentRef = useRef<HTMLDivElement | null>(null);
-  useFitText(heroFitRef, heroContentRef, currentSectionObj ? HERO_BAND : null, [
-    activeSong?.id,
-    clampedSection,
-    currentSectionObj
-  ]);
+  // The hero is the cued section's own slide, drawn as the audience will see it (rule 10):
+  // the same literal the cue effect and Go live send, so the preview cannot drift from them.
+  const heroSlide = useMemo(
+    () => (activeSong && currentSectionObj ? slideFor(activeSong, currentSectionObj) : null),
+    [activeSong, currentSectionObj]
+  );
 
   // The primary verb only ever means "put this on screen" (#85). When the cued section is
   // already the one up there it has nothing left to do, so it stops here rather than
@@ -1113,19 +1098,7 @@ export function SongsMode({
 
   // ---------------- styles ----------------
   const rootStyle: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', gap: '1px', background: T.hairline };
-  const bigVerseWrapStyle: CSSProperties = {
-    flex: 1,
-    minWidth: 0,
-    display: 'flex',
-    flexDirection: 'column',
-    // hidden, not auto: the fit below guarantees the section fits, and a scrollbar
-    // appearing mid-measure would change the box being measured.
-    overflow: 'hidden',
-    position: 'relative',
-    borderRadius: '14px',
-    background: T.panel,
-    boxShadow: cuedIsLive ? liveRing(T) : `inset 0 0 0 1px ${T.hairline}`
-  };
+  const bigVerseWrapStyle: CSSProperties = heroCardStyle(T, cuedIsLive);
   const bigVerseLabelStyle: CSSProperties = {
     flexShrink: 0,
     // One line, always: the label is longer while live (`NOW SINGING · `), and a wrap at
@@ -1148,32 +1121,6 @@ export function SongsMode({
   };
   const nowSingingStyle: CSSProperties = { flex: '0 1000 auto', minWidth: 0, overflow: 'hidden', whiteSpace: 'pre' };
   const sectionNameStyle: CSSProperties = { flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' };
-  // The fit-measurement box (same shape as LeaderView's heroMiddle): containerType for
-  // cqmin — useFitText reads/writes FIT_SIZE_VAR in cqmin, which must resolve against
-  // this element — and overflow:hidden so "fits" means "visible". Margin, not padding:
-  // useFitText compares scrollHeight against clientHeight, and clientHeight includes
-  // padding, so padded space would count as room to grow into while not being visible-safe.
-  const heroFitStyle: CSSProperties = {
-    flex: 1,
-    minHeight: 0,
-    margin: '12px 24px 20px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    containerType: 'size',
-    overflow: 'hidden'
-  };
-  const bigLineStyle: CSSProperties = {
-    fontWeight: 700,
-    fontSize: HERO_LINE_FONT,
-    lineHeight: 1.22,
-    letterSpacing: '-0.012em',
-    // The projector's contract: one authored line = one visual line. The fit shrinks the
-    // text instead of wrapping it, so the leader up front never sees line breaks the
-    // congregation doesn't.
-    whiteSpace: 'nowrap',
-    color: T.text
-  };
   // The rail (divider + panel, or the collapsed stub) lives in a width-animated wrapper:
   // collapsing glides the width shut rather than snapping it, and the hero — whose
   // auto-fit re-measures through its ResizeObserver every frame of the transition —
@@ -1296,7 +1243,7 @@ export function SongsMode({
 
         <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: '2px' }}>
           <div style={bigVerseWrapStyle} data-hero-card>
-            {/* Absolutely positioned, so the fit box (heroFitRef) never re-measures for it. */}
+            {/* Absolutely positioned, so it never moves the label or the slide under it. */}
             {cuedIsLive && (
               <LiveBadge theme={T} chip style={{ position: 'absolute', top: '14px', right: '16px', zIndex: 1 }} />
             )}
@@ -1306,18 +1253,7 @@ export function SongsMode({
               {cuedIsLive && !!currentSectionObj?.label && <span style={nowSingingStyle}>{`${NOW_SINGING} · `}</span>}
               <span style={sectionNameStyle} data-hero-section>{currentSectionObj?.label ?? ''}</span>
             </div>
-            <div ref={heroFitRef} style={heroFitStyle} data-testid="song-hero">
-              <div
-                ref={heroContentRef}
-                style={{ display: 'flex', flexDirection: 'column', gap: '0.8em', width: '100%', textAlign: 'center' }}
-              >
-                {(currentSectionObj?.lines ?? []).map((ln, i) => (
-                  <div key={i} style={bigLineStyle}>
-                    {ln}
-                  </div>
-                ))}
-              </div>
-            </div>
+            <SlideHero slide={heroSlide} testId="song-hero" />
           </div>
 
           <div style={railWrapStyle} data-testid="rail-wrap">
