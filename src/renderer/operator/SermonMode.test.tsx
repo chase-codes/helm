@@ -3519,3 +3519,77 @@ describe('SermonMode: quote search from the keyboard', () => {
     expect(take).toHaveBeenCalledWith('msg:m1:1', expect.anything())
   })
 })
+
+describe('SermonMode: a long paragraph goes up a screen at a time', () => {
+  // Twelve ten-word sentences: 120 words, so three screens of 40 at 55 words a screen.
+  const sentenceN = (n: number): string => `Sentence ${n} has exactly ten words in it for this test.`
+  const para = Array.from({ length: 12 }, (_, i) => sentenceN(i + 1)).join(' ')
+  const screenText = (k: number): string => Array.from({ length: 4 }, (_, i) => sentenceN(k * 4 + i + 1)).join(' ')
+  const SCREEN_TAPE: Message = {
+    ...TAPE,
+    paragraphs: [
+      { ord: 0, label: '1', text: para },
+      { ord: 1, label: '2', text: 'Second paragraph' }
+    ]
+  }
+  const lastCue = (cue: ReturnType<typeof vi.fn>): Slide | undefined => cue.mock.calls.at(-1)?.[1] as Slide | undefined
+  const setup = async (): Promise<ReturnType<typeof installHelmStub>> => {
+    const stub = installHelmStub(NOTHING_LIVE, [], { tape: SCREEN_TAPE })
+    render(<Harness />)
+    stub.resolveChapter()
+    await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
+    clickTab('Message')
+    await waitFor(() => expect(document.querySelector('[data-sentence="11"]')).toBeTruthy())
+    return stub
+  }
+
+  it('cues the first screen, marked 1 of 3, and draws where the others start', async () => {
+    const { cue } = await setup()
+    await waitFor(() => expect(lastCue(cue)?.text).toBe(screenText(0)))
+    expect(lastCue(cue)?.source).toMatch(/ · 1 of 3$/)
+    const breaks = [...document.querySelectorAll('[data-screen-break]')].map((b) => b.textContent)
+    expect(breaks).toEqual(['2 of 3', '3 of 3'])
+  })
+
+  it('Next steps through the screens and on to the next paragraph; Previous comes back to the last screen', async () => {
+    const { cue } = await setup()
+    const next = (): void => {
+      fireEvent.click(within(trackPanel('message')).getByTitle('Next paragraph'))
+    }
+    const prev = (): void => {
+      fireEvent.click(within(trackPanel('message')).getByTitle('Previous paragraph'))
+    }
+    await waitFor(() => expect(lastCue(cue)?.text).toBe(screenText(0)))
+
+    next()
+    await waitFor(() => expect(lastCue(cue)?.text).toBe(screenText(1)))
+    expect(lastCue(cue)?.source).toMatch(/ · 2 of 3$/)
+    next()
+    await waitFor(() => expect(lastCue(cue)?.text).toBe(screenText(2)))
+    next()
+    await waitFor(() => expect(lastCue(cue)?.text).toBe('Second paragraph'))
+    expect(lastCue(cue)?.source).not.toMatch(/ of /)
+
+    prev()
+    await waitFor(() => expect(lastCue(cue)?.text).toBe(screenText(2)))
+    expect(lastCue(cue)?.source).toMatch(/ · 3 of 3$/)
+  })
+
+  it('Whole paragraph shows it all at once, and Next then moves by paragraph', async () => {
+    const { cue } = await setup()
+    await waitFor(() => expect(lastCue(cue)?.text).toBe(screenText(0)))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Whole paragraph' }))
+    await waitFor(() => expect(lastCue(cue)?.text).toBe(para))
+    expect(lastCue(cue)?.source).not.toMatch(/ of /)
+
+    fireEvent.click(within(trackPanel('message')).getByTitle('Next paragraph'))
+    await waitFor(() => expect(lastCue(cue)?.text).toBe('Second paragraph'))
+  })
+
+  it('+ Add files the whole paragraph, not the screen it is on', async () => {
+    const { quoteAdd } = await setup()
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add ¶1' }))
+    expect(quoteAdd).toHaveBeenCalledWith('m1', 0, null)
+  })
+})

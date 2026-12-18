@@ -25,6 +25,11 @@ describe('message slides', () => {
     expect(s.source).toBe('The Rapture · Tape 65-1204 · ¶76');
     expect(buildQuoteSlide(msg, 0, null).text).toBe('One thing. Two things. Three things.');
   });
+  it('marks a screen of a long paragraph "n of N" in the source line, and only a screen', () => {
+    expect(buildQuoteSlide(MSG, 1, null, { n: 2, of: 3 }).source).toBe('The Rapture · Tape 65-1204 · ¶76 · 2 of 3');
+    expect(buildQuoteSlide(MSG, 1, null, { n: 1, of: 1 }).source).toBe('The Rapture · Tape 65-1204 · ¶76');
+    expect(buildQuoteSlide(MSG, 1, null, null).source).toBe('The Rapture · Tape 65-1204 · ¶76');
+  });
   it('builds a reading slide carrying all paragraphs + activeOrd', () => {
     const s = buildReadingSlide(MSG, 1);
     expect(s.kind).toBe('reading');

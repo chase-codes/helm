@@ -68,6 +68,10 @@ export interface SermonCenterProps {
   quoteSentences?: string[];
   /** The sentences currently chosen, both ends inclusive; null shows the whole paragraph. */
   quotePart?: { from: number; to: number } | null;
+  /** A long paragraph's screens (screens.ts): the sentence each screen after the first
+   * starts on. A labelled break is drawn there, so the operator reads ahead to what Next
+   * will show. */
+  quoteScreenStarts?: number[];
   /** A pick marked while this quote is on screen, not yet shown: the sentences it covers,
    * or 'whole' for a pending Whole paragraph. Go live commits it. */
   quotePending?: { from: number; to: number } | 'whole';
@@ -114,6 +118,7 @@ export function SermonCenter({
   quoteSource,
   quoteSentences,
   quotePart = null,
+  quoteScreenStarts,
   quotePending,
   quoteHitTokens,
   onPickSentence,
@@ -220,6 +225,19 @@ export function SermonCenter({
     boxDecorationBreak: 'clone',
     WebkitBoxDecorationBreak: 'clone'
   });
+  // Where Next moves to the next screen of a long paragraph: its own line, so each screen
+  // reads as the block it will be on the projector.
+  const screenBreakStyle: CSSProperties = {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    margin: '10px 0 6px',
+    fontFamily: MONO,
+    fontSize: '10.5px',
+    letterSpacing: '0.08em',
+    color: T.faint,
+    userSelect: 'none'
+  };
   // Fixed footprint (rule 5): always drawn beside the label, ghosted while the whole
   // paragraph is already what is cued.
   // Nothing for the button to do while the whole paragraph is cued, or already marked.
@@ -262,9 +280,16 @@ export function SermonCenter({
   useEffect(() => {
     hitTokensRef.current = quoteHitTokens;
   });
+  // The label changes with the screen too ("· 2 of 3"), so Next keeps the screen it moved to
+  // in view: a searched word inside the cued screen first, else the screen's start.
   useEffect(() => {
-    if (variant !== 'quote' || !hitTokensRef.current?.length) return;
-    quoteRef.current?.querySelector('[data-hit]')?.scrollIntoView?.({ block: 'center' });
+    if (variant !== 'quote') return;
+    const root = quoteRef.current;
+    const target =
+      (hitTokensRef.current?.length ? root?.querySelector('[data-in-part] [data-hit]') : null) ??
+      root?.querySelector('[data-in-part]') ??
+      (hitTokensRef.current?.length ? root?.querySelector('[data-hit]') : null);
+    target?.scrollIntoView?.({ block: 'center' });
   }, [heroLabel, variant]);
   const sentenceBody = (sentence: string): JSX.Element | string =>
     quoteHitTokens?.length ? (
@@ -359,6 +384,12 @@ export function SermonCenter({
                 {sentences
                   ? sentences.map((sentence, i) => (
                       <span key={i}>
+                        {quoteScreenStarts?.includes(i) && (
+                          <span data-screen-break style={screenBreakStyle}>
+                            {quoteScreenStarts.indexOf(i) + 2} of {quoteScreenStarts.length + 1}
+                            <span style={{ flex: 1, height: '1px', background: T.hairline }} />
+                          </span>
+                        )}
                         <span
                           role="button"
                           tabIndex={i === tabStop ? 0 : -1}
