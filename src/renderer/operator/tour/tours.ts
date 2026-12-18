@@ -271,7 +271,6 @@ export const WELCOME: Tour = {
         { name: 'Song keys', where: 'Fill in song keys, on the Songs page' },
         { name: 'Song schedule', where: 'Settings → Songs' },
         { name: 'Two translations at once', where: 'the translation button on the Scripture track' },
-        { name: 'Listen to a tape', where: 'the player on the Message track' },
         { name: 'A clean song view for the pulpit', where: 'the outputs button in the header' },
         { name: 'Tell us what is missing', where: 'the speech-bubble button in the header' }
       ],
