@@ -131,4 +131,17 @@ describe('DisplaysSettings', () => {
     // A driven display still shows its view buttons.
     expect(r.getByTestId('view-label:Projector-slides')).toBeTruthy()
   })
+
+  it('says so on the page when two screens share one identity (grammar rule 11)', async () => {
+    installHelmStub()
+    const r = renderPane()
+    await waitFor(() => expect(r.getByText('Projector')).toBeTruthy())
+    expect(document.querySelector('[data-twins]')).toBeNull()
+    cleanup()
+    const twin = STATUS.displays.find((d) => !d.isOperator)!
+    ;(window as unknown as { helm: { displays: { get: () => Promise<unknown> } } }).helm.displays.get = () =>
+      Promise.resolve({ ...STATUS, displays: [...STATUS.displays, { ...twin }] })
+    renderPane()
+    await waitFor(() => expect(document.querySelector('[data-twins]')).toBeTruthy())
+  })
 })

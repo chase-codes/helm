@@ -480,7 +480,7 @@ Cancel at the foot of a dialog, the tinted add chip over an outlined `+ Import` 
 **Enforced by**
 - `src/renderer/operator/SettingsHead.tsx` and `settingsCopy.ts` (`SETTINGS_HINT`, `SETTINGS_HINT_MAX`, `SETTINGS_TIP`); `settingsCopy.test.ts` holds every hint to the two-line budget. Taken by `SettingsModal.tsx` (Bibles, Message, Songs, Song schedule), `AppearanceSettings.tsx`, `BackupsSettings.tsx`, `DisplaysSettings.tsx`, `FadeSettings.tsx`, `ScreenLookSettings.tsx`, `ShortcutsSettings.tsx`.
 - `src/renderer/operator/controls.ts` `settingsBtnStyle` (`solid`, `outline`, `danger`; `sm` for a dense row and the update footer), `settingsTitleStyle`, `settingsHintStyle`; `controls.test.ts` "Settings buttons".
-- `SettingsModal.test.tsx` "one solid button per section", `BackupsSettings.test.tsx` "Back up now is the solid button; Restore is outlined".
+- `SettingsModal.test.tsx` "one solid button per section", `DisplaysSettings.test.tsx` "says so on the page when two screens share one identity" (a caveat that changes what a click does is shown while it applies, not left to a tooltip), `BackupsSettings.test.tsx` "Back up now is the solid button; Restore is outlined".
 
 **Why:** a paragraph over every section is read once and then hides the controls, and a solid button that means "start" in one section and nothing in the next teaches the operator to ignore it.
 

@@ -1,24 +1,25 @@
 /**
  * The lines under each Settings title. Two lines at most in the Settings dialog, which is
- * what `SETTINGS_HINT_MAX` holds them to (the pane fits about 75 characters a line): a
+ * what `SETTINGS_HINT_MAX` holds them to (the pane fits about 75 characters a line, and
+ * about 65 once it shows a scrollbar): a
  * section says what it is for and the one thing the operator must know before touching
  * it. Anything more belongs to a control, and goes in that control's tooltip
  * (`SETTINGS_TIP`), where it is read when it is needed.
  */
-export const SETTINGS_HINT_MAX = 140;
+export const SETTINGS_HINT_MAX = 125;
 
 export const SETTINGS_HINT = {
   appearance:
     'The colours of this operator screen. The sun and moon button in the header switches Dark and Light too.',
   backups:
-    'A copy of the library (not Slides pictures and videos) is made daily and before each update. Restore puts one back and restarts Helm.',
+    'The library (not Slides media) is copied daily and before each update. Restore puts a copy back and restarts Helm.',
   bibles:
     'Installed translations appear in the translation picker on the Sermon page. KJV ships with Helm and can’t be deleted.',
   displays:
     'Each screen has a role (the feed it gets) and a view (how it shows it). Off leaves a screen alone.',
-  fade: 'Each change on the audience screen fades into the next, and Take down fades to black. The stage screen, Leader view and livestream cut.',
+  fade: 'Changes on the audience screen fade in, and Take down fades to black. The stage screen, Leader view and livestream cut.',
   message:
-    'Install the tapes downloads every sermon transcript from Voice of God Recordings (branham.org), about 1,200 tapes. It takes a while.',
+    'Install the tapes downloads every sermon transcript from Voice of God Recordings (branham.org), about 1,200 tapes.',
   screenLook:
     'How songs, scripture, quotes and announcements look on the screen. A change shows at once, so set it up before the service.',
   shortcuts:
@@ -34,7 +35,9 @@ export const SETTINGS_TIP = {
     'Copy the library now: songs, schedules, settings, Bibles and tapes. Pictures, videos and decks on the Slides track are not in a backup.',
   restore:
     'Put the library back as it was then and restart Helm. The library in use now is kept as a backup first, so a restore can be undone.',
-  role: 'The feed this screen gets. Off leaves it alone. Two identical monitors with no name count as one, so turning one off turns both off.',
+  role: 'The feed this screen gets. Off leaves it alone.',
+  // Shown on the page, not in a tooltip, when it applies: it changes what a click does.
+  twins: 'Two of these screens look the same to Helm, so they share one role and view: changing one changes both.',
   view: {
     slides: 'The slides, as the room sees them',
     leader: 'A clean song view for the pulpit',
@@ -47,7 +50,8 @@ export const SETTINGS_TIP = {
     1000: 'A full second'
   } as Record<number, string>,
   installTapes:
-    'If it stops, Retry picks up where it stopped. Tapes already in the library are skipped.',
+    'It takes a while. If it stops, Retry picks up where it stopped. Tapes already in the library are skipped.',
+  retryTapes: 'Pick up where it stopped. Tapes already in the library are skipped.',
   importTranscript: 'Bring in one transcript file by hand and review it before it is added.',
   lookPreview: 'Slides made in Helm keep their own look.',
   importSongs: 'A song already in Helm is never added twice.',

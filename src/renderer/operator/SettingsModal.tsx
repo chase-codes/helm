@@ -331,7 +331,7 @@ export function SettingsModal({
       return (
         <>
           <span style={errorLabelStyle}>{messageProgress.error ?? 'Install failed'}</span>
-          <button style={retryBtnStyle} onClick={installMessageCorpus}>
+          <button style={retryBtnStyle} title={SETTINGS_TIP.retryTapes} onClick={installMessageCorpus}>
             Retry
           </button>
         </>

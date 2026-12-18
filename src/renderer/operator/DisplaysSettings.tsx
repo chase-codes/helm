@@ -4,7 +4,7 @@ import { useDisplayStatus } from '../shared/useHelm'
 import { OUTPUT_ROLES, OUTPUT_VIEWS } from '../../shared/displays/roles'
 import type { OutputRole, OutputViewMode } from '../../shared/types'
 import { MONO } from '../shared/fonts'
-import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor } from './controls'
+import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor, settingsHintStyle } from './controls'
 import { SettingsHead } from './SettingsHead'
 import { SETTINGS_HINT, SETTINGS_TIP } from './settingsCopy'
 
@@ -50,16 +50,24 @@ export function DisplaysSettings(): JSX.Element {
     fontWeight: 600,
     color: T.text
   }
+  // Two identical monitors with no name share one fingerprint, and so one role and view.
+  // That changes what a click does, so it is said on the page while it is true.
+  const twins = new Set(displays.map((d) => d.fingerprint)).size < displays.length
   const segWrapStyle = segWrapStyleFor(T, 'sm')
   const segStyle = (active: boolean): CSSProperties => segBtnStyleFor(T, active, 'sm')
 
   return (
     <>
       <SettingsHead title="Displays" hint={SETTINGS_HINT.displays} />
-      {displays.map((d) => {
+      {twins && (
+        <div data-twins style={{ ...settingsHintStyle(T), color: T.text, marginBottom: '8px' }}>
+          {SETTINGS_TIP.twins}
+        </div>
+      )}
+      {displays.map((d, i) => {
         const name = d.label || `${d.width}×${d.height}`
         return (
-          <div key={d.fingerprint} style={rowStyle}>
+          <div key={`${d.fingerprint}-${i}`} style={rowStyle}>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={nameStyle}>{name}</div>
               <div style={specChipStyle}>{`${d.width}×${d.height} @${d.scaleFactor}x`}</div>
