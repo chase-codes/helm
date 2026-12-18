@@ -14,7 +14,7 @@ import {
   transportGhostBtn,
   verbDividerStyle
 } from './transport';
-import { screenStatus } from '../../shared/presentation/screenOwner';
+import { screenStatus, type SermonTrack } from '../../shared/presentation/screenOwner';
 import { MONO } from '../shared/fonts';
 import { liveRing } from './railTint';
 import { LiveBadge } from './StateBadge';
@@ -23,7 +23,8 @@ import { railHint } from './railHints';
 export interface SermonCenterProps {
   theme: Theme;
   output: OutputMode;
-  /** The live key, so the chip can say which page owns the screen (decision 6). */
+  /** The live key, so the chip can say which page, or which Sermon track, owns the screen
+   * (decision 6). */
   liveKey: string | null;
   cuedIsLive: boolean;
   /** Track accent driving the cued-live hero label color (the ring is red, rule 1) — T.scripture for the
@@ -93,6 +94,13 @@ export interface SermonCenterProps {
   heroMedia?: JSX.Element;
 }
 
+/** The track each hero variant is drawn on: the chip is red only for that track's content. */
+const TRACK_OF_VARIANT: Record<SermonCenterProps['variant'], SermonTrack> = {
+  verse: 'scripture',
+  quote: 'message',
+  slide: 'slides'
+};
+
 /** The sentence picker's gestures, in the one rail hint sentence (docs/ux-vocabulary.md). */
 export const SENTENCE_HINT = railHint('sentence', { follows: false, range: 'build a range' });
 
@@ -140,7 +148,7 @@ export function SermonCenter({
   queuedTitle,
   onTakeDown
 }: SermonCenterProps): JSX.Element {
-  const status = screenStatus({ output, liveKey }, 'sermon');
+  const status = screenStatus({ output, liveKey }, 'sermon', TRACK_OF_VARIANT[variant]);
   const outColor = screenToneColor(T, status.tone);
   const projText = status.text;
 

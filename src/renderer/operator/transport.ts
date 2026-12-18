@@ -104,8 +104,8 @@ export function statusDotStyle(color: string, pulsing: boolean): CSSProperties {
   };
 }
 
-/** Theme colour for a `screenStatus` tone. Red only for this page's own content (grammar
- * rule 1); another page's content is faint, because the Header chip already says the
+/** Theme colour for a `screenStatus` tone. Red only for this page's own content, and on
+ * Sermon this track's own (grammar rule 1); another page's or track's content is faint, because the Header chip already says the
  * screen is live in red and a second red chip would claim content this page cannot take
  * down from its own rail. */
 export function screenToneColor(T: Theme, tone: ScreenTone): string {

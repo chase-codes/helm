@@ -164,8 +164,8 @@ describe('SermonCenter — hero labels readable when cued but not live (#47)', (
   })
 })
 
-// Decision 6: the chip names the page that owns the screen, and only this page's own
-// content is red. Another page's content is faint: the Header already carries the red.
+// Decision 6: the chip names the page, or the sibling Sermon track, that owns the screen,
+// and only this track's own content is red. The rest is faint: the Header carries the red.
 describe('SermonCenter: status chip names the page that owns the screen', () => {
   const T = themeFor('classic', 'dark')
   const rgb = (hex: string): string => {
@@ -174,9 +174,19 @@ describe('SermonCenter: status chip names the page that owns the screen', () => 
   }
   const chip = (text: string): HTMLElement => screen.getByText(text).parentElement as HTMLElement
 
-  it("reads LIVE ON SCREEN, red, for any Sermon track's content", () => {
-    render(<SermonCenter {...baseProps('quote')} output="live" liveKey="scr:John:3:16" />)
+  it("reads LIVE ON SCREEN, red, for its own track's content", () => {
+    render(<SermonCenter {...baseProps('verse')} output="live" liveKey="scr:John:3:16" />)
     expect(chip('LIVE ON SCREEN').style.color).toBe(rgb(T.live))
+  })
+
+  it.each([
+    ['slide', 'scr:John:3:16', 'LIVE FROM SCRIPTURE'],
+    ['verse', 'msg:m1:2', 'LIVE FROM MESSAGE'],
+    ['quote', 'pres:d1:0', 'LIVE FROM SLIDES']
+  ] as const)('on the %s hero, %s reads %s, faint', (variant, liveKey, words) => {
+    render(<SermonCenter {...baseProps(variant)} output="live" liveKey={liveKey} />)
+    expect(chip(words).style.color).toBe(rgb(T.faint))
+    expect(screen.queryByText('LIVE ON SCREEN')).toBeNull()
   })
 
   it('reads LIVE FROM SONGS, faint, while a song is up', () => {
