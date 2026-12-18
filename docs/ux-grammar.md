@@ -117,9 +117,10 @@ queued item into the cue.
 
 **Exception:** scripture's verse rail and Message's paragraph rail are cursor models, not
 cue models: while their content is live, a plain tap on a verse or paragraph card (and the
-arrows) moves the cursor onto the screen. That is allowed only because the rail carries the
-hint on-surface (`railHint('verse', ...)` at `ChapterRail.tsx:38`; `railHints.ts` is the sentence's single
-source). The Scripture **schedule** and Message **quote rows**
+arrows) moves the cursor onto the screen. That is allowed only because the rail says so in its hint
+(`railHint('verse', ...)` in `ChapterRail.tsx`; `railHints.ts` is the sentence's single
+source), on the rail while the list is short and in the heading's tooltip after that
+(rule 6). The Scripture **schedule** and Message **quote rows**
 are not part of the exception: a click (or the reading hotkey) while that content is live
 only queues it (decision 3, 2026-10-11, `SermonMode.tsx:652` `pickReading`; the quote-row
 default of 2026-10-12, `MessageMode.tsx:433` `pickQuote`); double click or Go live takes it.
@@ -153,11 +154,11 @@ and Enter and the arrows wait while the rows still answer the previous query.
 - `src/renderer/operator/MessageMode.tsx:350-353` `followAlong` uses `take`, so a repeat click on the live reading view is a no-op; pinned by `SermonMode.test.tsx:1768`.
 - `src/renderer/operator/keyDispatch.ts:71-76` — `go.live` → `handler.onGoLive()` behind the modal guard.
 - `src/renderer/operator/ChapterRail.tsx:37-45`, `:132-134` — the cursor-model hint and the rail's contract; `SermonMode.tsx:492-516` the show effect (cue-on-move + show) + `:523` `cuedIsLive` via `sameKind`.
-- `src/renderer/operator/PreServiceMode.tsx:41-44` — `PRE_HINT` and the BUG-018 promise.
+- `src/renderer/operator/PreServiceMode.tsx` — `PRE_RAIL_HINT` and the BUG-018 promise.
 - `src/shared/presentation/core.test.ts` — `takeLive` idempotent on the live key; `isQueuedBehind`; `SongsMode.test.tsx:1273` — Enter is a no-op, not a take-down, when the cue is already live.
 - `SermonMode.test.tsx` "a schedule click while scripture is live queues it (decision 3)" and "a quote row in the tape on screen only queues (2026-10-12 default)".
 - `SermonMode.test.tsx` "showing part of a quote" (a sentence click cues the part under the paragraph key; a filed part of the paragraph on screen queues), "picking a part while the quote is on screen" and "quote search from the keyboard"; `MessageSearchRail.test.tsx` "results from the keyboard".
-- `src/renderer/operator/railHints.ts` — `railHint()`, the one rail hint sentence; used by `SectionRail.tsx:187`, `ChapterRail.tsx:38`, `ParagraphRail.tsx:23`, `SlidesTrack.tsx:602` and `PreServiceMode.tsx:327`; `railHints.test.ts`.
+- `src/renderer/operator/railHints.ts` — `railHint()`, the one rail hint sentence; used by `SectionRail.tsx`, `ChapterRail.tsx`, `ParagraphRail.tsx`, `SlidesTrack.tsx`, `PreServiceMode.tsx` and the three schedules; `railHints.test.ts`.
 - `src/renderer/operator/PreServiceMode.tsx:194` — `onGoLive` runs `verbs.primary` behind its `enabled` flag; `PreServiceMode.test.tsx:536` — "Enter does exactly what clicking the primary slot does" across five screen states.
 
 **Why:** an impatient extra click on the card already showing must never black the projector (#58).
@@ -296,11 +297,20 @@ control is the one departure from the full-width chip: a fixed `+` slot beside e
 library row, because the chip on this rail already means "write a new song" and the thing
 being filed is the row itself.
 
+Every list explains itself the same way too. A rail or schedule has one hint, the rail
+hint sentence, drawn by `RailHint` under its heading. It shows while the list has three
+rows or fewer (`HINT_MAX_ROWS`), when the operator is likely new to it and there is room;
+past that the rows get the room and the same sentence is the heading's tooltip, where it
+always is. An empty list shows its invitation instead (rule 7). No page carries a second,
+longer explanation: Pre-service's paragraph under the preview is gone. The Message hero's
+sentence picker and the card editor's verse list are tools, not lists, and keep their line.
+
 The powers survive a page switch: all three pages stay mounted (`App.tsx` keep-alive) and
 register their keyboard delegate only while `active`, so a selection or a pending undo is
 still there on return. Every side rail resizes through `usePanelWidth` + `PanelDivider`.
 
 **Enforced by**
+- `src/renderer/operator/RailHint.tsx` and `railHints.ts` `HINT_MAX_ROWS` / `railHintShows`: the one hint line; each rail and schedule passes its sentence and row count and puts the same sentence in its heading's `title`. `RailHint.test.tsx`, `railHints.test.ts`, and "gives a long … the room" in `ChapterRail.test.tsx`, `SchedulePanel.test.tsx`, `MessageSearchRail.test.tsx`, `PreServiceMode.test.tsx` and `SongSchedule.test.tsx`.
 - `src/renderer/operator/useListSelection.ts:4-17` — the `ListSelection` API; `:19-26` the kit stated; `:41-55` `selectTo` pivot; `:68-104` `DeleteMenuOptions` and `deleteMenuItems`.
 - `src/shared/scripture/selection.ts:16-22`, `:24-45`, `:68-89` — `RailSelection.anchor`, the anchor precedence ladder, the carried/typed anchor rules (#22, #58).
 - `src/renderer/operator/App.tsx:42-47` — `onDelete` contract; `keyDispatch.ts:77-83` — `item.delete` guarded behind Settings/modals; `src/shared/hotkeys/actions.ts:48`.

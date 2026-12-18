@@ -9,6 +9,7 @@ import { MONO } from '../shared/fonts';
 import { DangerGhostButton } from './DangerGhostButton';
 import { UndoToast } from './UndoToast';
 import { railHint } from './railHints';
+import { RailHint } from './RailHint';
 import { railAddStyle } from './controls';
 import { useWindowedList } from '../shared/useWindowedList';
 
@@ -69,8 +70,6 @@ export interface SongScheduleRailProps {
  * list does. */
 export const SONG_SCHEDULE_HINT = `${railHint('song', { follows: false, range: 'select a range' })} Drag a song to move it.`;
 
-/** The gesture hint shows while the set is this short; past it the rows get the room. */
-const HINT_MAX_ROWS = 3;
 const RAIL_TABS: Array<{ id: SongRailTab; label: string }> = [
   { id: 'schedule', label: 'Schedule' },
   { id: 'library', label: 'Library' }
@@ -710,13 +709,7 @@ export function SongSearchRail({
               />
             )}
           </div>
-          {/* The hint teaches the gestures while the set is short; a long set gets the
-              room instead, and the sentence stays in the label's tooltip. */}
-          {schedRows.length > 0 && schedRows.length <= HINT_MAX_ROWS && (
-            <div data-schedule-hint style={{ fontSize: '11.5px', color: T.faint, lineHeight: 1.45, paddingTop: '6px' }}>
-              {SONG_SCHEDULE_HINT}
-            </div>
-          )}
+          <RailHint theme={T} text={SONG_SCHEDULE_HINT} rows={schedRows.length} style={{ paddingTop: '6px' }} />
         </div>
       )}
       <div

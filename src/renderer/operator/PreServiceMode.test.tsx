@@ -2,7 +2,7 @@
 import { render, screen, fireEvent, createEvent, cleanup, act, within, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import type { JSX } from 'react'
-import { PreServiceMode } from './PreServiceMode'
+import { PRE_RAIL_HINT, PreServiceMode } from './PreServiceMode'
 import type { ModeKeyHandlerRef } from './App'
 import { ThemeCtx } from './ThemeCtx'
 import { themeFor } from '../../shared/theme'
@@ -248,9 +248,26 @@ describe('PreServiceMode', () => {
     installHelmStub(baseState)
     renderMode()
     await mounted()
-    expect(screen.getByText(new RegExp(railHint('card', { range: 'select a range' }).replace(/[.?]/g, '\\$&')))).toBeTruthy()
-    expect(screen.getByText(/Once pre-service is live, a click switches cards/)).toBeTruthy()
+    expect(screen.getByText(PRE_RAIL_HINT)).toBeTruthy()
+    expect(PRE_RAIL_HINT.startsWith(railHint('card', { range: 'select a range' }))).toBe(true)
     expect(screen.queryByText(/[Tt]ap a card/)).toBeNull()
+  })
+
+  it('has one hint, in the rail: no paragraph under the preview', async () => {
+    installHelmStub(baseState)
+    renderMode()
+    await mounted()
+    expect(document.querySelectorAll('[data-rail-hint]')).toHaveLength(1)
+    expect(screen.queryByText(/The loop rotates through the cards/)).toBeNull()
+  })
+
+  it('gives a long loop the room: the hint stays in the label tooltip', async () => {
+    const more: PreCard[] = ['c', 'd'].map((id) => ({ id, type: 'message', title: `Card ${id}`, headline: 'x', enabled: true }))
+    installHelmStub({ ...baseState, cards: [...cards, ...more] })
+    renderMode()
+    await mounted()
+    expect(document.querySelector('[data-rail-hint]')).toBeNull()
+    expect(screen.getByText('PRE-SERVICE LOOP').getAttribute('title')).toBe(PRE_RAIL_HINT)
   })
 
   it('digit 2 selects card 2 and taps it, exactly as a click would', async () => {

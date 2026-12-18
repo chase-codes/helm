@@ -74,8 +74,14 @@ describe('ChapterRail', () => {
   })
 
   it('explains its gestures in the shared rail sentence, with the range clause', () => {
-    render(<ChapterRail {...baseProps} />)
+    render(<ChapterRail {...baseProps} verseCount={3} />)
     expect(screen.getByText(railHint('verse', { range: 'build a range' }))).toBeTruthy()
+  })
+
+  it('gives a long chapter the room: the hint stays in the heading tooltip', () => {
+    render(<ChapterRail {...baseProps} />)
+    expect(document.querySelector('[data-rail-hint]')).toBeNull()
+    expect(screen.getByTitle(railHint('verse', { range: 'build a range' }))).toBeTruthy()
   })
 })
 

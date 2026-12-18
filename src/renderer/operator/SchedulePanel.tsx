@@ -9,6 +9,7 @@ import { ScriptureSearchResults, type ScriptureSearchState } from './ScriptureSe
 import { scheduleRowStyle } from './railTint';
 import { RowStateMark } from './StateBadge';
 import { railHint } from './railHints';
+import { RailHint } from './RailHint';
 import { railAddStyle } from './controls';
 import { RowNumber } from './RowNumber';
 import { ScriptureEntry } from './ScriptureEntry';
@@ -16,6 +17,9 @@ import { ScriptureEntry } from './ScriptureEntry';
 import type { SermonTrack } from '../../shared/presentation/screenOwner';
 
 export type { SermonTrack };
+
+/** Decision 3: a schedule click only cues, so the hint has no follow clause. */
+export const SCHEDULE_HINT = railHint('reading', { follows: false, range: 'select a range' });
 
 export interface ScheduleRow {
   id: string;
@@ -129,7 +133,7 @@ export function SchedulePanel({
           ) : (
             <>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 14px 8px', flexShrink: 0 }}>
-                <span style={{ fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>
+                <span title={SCHEDULE_HINT} style={{ fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>
                   SCRIPTURE SCHEDULE
                 </span>
                 {onClearAll && rows.length > 0 && (
@@ -140,11 +144,7 @@ export function SchedulePanel({
                   />
                 )}
               </div>
-              {rows.length > 0 && (
-                <div style={{ fontSize: '11.5px', color: T.faint, lineHeight: 1.45, padding: '0 14px 8px', flexShrink: 0 }}>
-                  {railHint('reading', { follows: false, range: 'select a range' })}
-                </div>
-              )}
+              <RailHint theme={T} text={SCHEDULE_HINT} rows={rows.length} style={{ padding: '0 14px 8px' }} />
               <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 {rows.length === 0 && (
                   <ListEmpty>

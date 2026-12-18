@@ -4,6 +4,7 @@ import { railFont, railLabelStyle, railRowStyle, railTextStyle } from './railTin
 import { CuedBadge, LiveBadge } from './StateBadge'
 import { MONO } from '../shared/fonts'
 import { railHint } from './railHints'
+import { RailHint } from './RailHint'
 
 export interface ChapterRailProps {
   theme: Theme
@@ -116,6 +117,7 @@ export function ChapterRail({
       <div style={{ padding: '14px 15px 10px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div
+            title={HINT}
             style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}
           >
             {book} {ch}
@@ -130,9 +132,7 @@ export function ChapterRail({
             {plannedLabel}
           </div>
         </div>
-        <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '6px', lineHeight: 1.45 }}>
-          {HINT}
-        </div>
+        <RailHint theme={T} text={HINT} rows={verseCount} style={{ marginTop: '6px' }} />
       </div>
       <div
         ref={listRef}

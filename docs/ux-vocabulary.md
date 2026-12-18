@@ -211,9 +211,16 @@ schedule never moves the screen on a single click (decision 3), so its hint drop
 follow clause: "Click a reading to cue it. Double-click to go live. Shift-click to select
 a range."
 
-Used by `SectionRail.tsx` (sections), `ChapterRail.tsx:38` (verses), `ParagraphRail.tsx:23`
-(paragraphs), the `SlidesTrack.tsx` deck rail (slides) and the `PreServiceMode.tsx` rail
-hint (cards). The Scripture schedule's hint lands with decision 3.
+Used by `SectionRail.tsx` (sections), `ChapterRail.tsx` (verses), `ParagraphRail.tsx`
+(paragraphs), the `SlidesTrack.tsx` deck rail (slides), the `PreServiceMode.tsx` rail
+(cards, `PRE_RAIL_HINT`, which adds "Drag a card to move it. Toggle cards in or out of the
+rotation."), and the three schedules: readings (`SCHEDULE_HINT`), quotes
+(`QUOTE_SCHEDULE_HINT`, "Click a quote to cue it. Double-click to go live. Shift-click to
+select a range.") and songs (`SONG_SCHEDULE_HINT`).
+
+Where it shows is one rule (`RailHint.tsx`, ux-grammar rule 6): under the list's heading
+while the list has three rows or fewer, and in the heading's tooltip always. Past three
+rows the tooltip is the only place. An empty list shows its empty line instead.
 
 The pre-service card editor's verse list has nothing to cue and nothing live, so it keeps
 the words and changes the verb: "Click a verse to put it on the card. Shift-click to build

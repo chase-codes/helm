@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { railHint } from './railHints'
+import { HINT_MAX_ROWS, railHint, railHintShows } from './railHints'
 
 describe('railHint', () => {
   it('is one sentence shape with only the noun changing', () => {
@@ -22,5 +22,14 @@ describe('railHint', () => {
 
   it('never says tap', () => {
     for (const h of [railHint('verse'), railHint('card', { range: 'select a range' })]) expect(h).not.toMatch(/tap/i)
+  })
+})
+
+describe('railHintShows', () => {
+  it('shows a hint only while the list is short and not empty', () => {
+    expect(railHintShows(0)).toBe(false)
+    expect(railHintShows(1)).toBe(true)
+    expect(railHintShows(HINT_MAX_ROWS)).toBe(true)
+    expect(railHintShows(HINT_MAX_ROWS + 1)).toBe(false)
   })
 })

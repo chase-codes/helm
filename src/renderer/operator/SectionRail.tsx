@@ -12,6 +12,9 @@ import type { SongSection } from '../../shared/types';
 import { liveRing, railFont, railLabelStyle } from './railTint';
 import { CuedBadge, LiveBadge } from './StateBadge';
 import { railHint } from './railHints';
+import { RailHint } from './RailHint';
+
+const SECTION_HINT = railHint('section');
 
 export interface SectionRailProps {
   theme: Theme;
@@ -164,7 +167,7 @@ export function SectionRail({
           flexShrink: 0
         }}
       >
-        <span>SECTIONS</span>
+        <span title={SECTION_HINT}>SECTIONS</span>
         {onCollapse && (
           <button
             title="Hide sections — bigger lyrics"
@@ -183,9 +186,7 @@ export function SectionRail({
           </button>
         )}
       </div>
-      <div style={{ fontSize: '11.5px', color: T.faint, lineHeight: 1.45, marginBottom: '10px', flexShrink: 0 }}>
-        {railHint('section')}
-      </div>
+      <RailHint theme={T} text={SECTION_HINT} rows={sections.length} style={{ marginBottom: '10px' }} />
       <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '8px', paddingRight: '2px' }}>
         {sections.map((sc, i) => {
           const isCued = i === cuedIndex;
