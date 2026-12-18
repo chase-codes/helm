@@ -153,7 +153,7 @@ and Enter and the arrows wait while the rows still answer the previous query.
 - `src/renderer/operator/SermonMode.tsx:631-637`, `:696-701` — Shift+Enter and search-hit activation use `take`, not `goLive`, "blanking is never what was asked for".
 - `src/renderer/operator/MessageMode.tsx:350-353` `followAlong` uses `take`, so a repeat click on the live reading view is a no-op; pinned by `SermonMode.test.tsx:1768`.
 - `src/renderer/operator/keyDispatch.ts:71-76` — `go.live` → `handler.onGoLive()` behind the modal guard.
-- `src/renderer/operator/ChapterRail.tsx:37-45`, `:132-134` — the cursor-model hint and the rail's contract; `SermonMode.tsx:492-516` the show effect (cue-on-move + show) + `:523` `cuedIsLive` via `sameKind`.
+- `src/renderer/operator/ChapterRail.tsx` — the cursor-model hint (`HINT`) and the rail's contract; `SermonMode.tsx:492-516` the show effect (cue-on-move + show) + `:523` `cuedIsLive` via `sameKind`.
 - `src/renderer/operator/PreServiceMode.tsx` — `PRE_RAIL_HINT` and the BUG-018 promise.
 - `src/shared/presentation/core.test.ts` — `takeLive` idempotent on the live key; `isQueuedBehind`; `SongsMode.test.tsx:1273` — Enter is a no-op, not a take-down, when the cue is already live.
 - `SermonMode.test.tsx` "a schedule click while scripture is live queues it (decision 3)" and "a quote row in the tape on screen only queues (2026-10-12 default)".

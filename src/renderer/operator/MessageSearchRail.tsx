@@ -95,11 +95,11 @@ export interface MessageSearchRailProps {
   resultsFor?: string;
 }
 
-/** The one line that teaches the results' keys while they are up (docs/ux-vocabulary.md). */
 /** The quote schedule's hint. A click never moves the screen here (the 2026-10-12 default),
  * so it has no follow clause, like the Scripture schedule's. */
 export const QUOTE_SCHEDULE_HINT = railHint('quote', { follows: false, range: 'select a range' });
 
+/** The one line that teaches the results' keys while they are up (docs/ux-vocabulary.md). */
 export const RESULT_KEYS_HINT = '↑ ↓ move · Enter cues · again goes live';
 
 /** Body of the Message track's left rail: scope chip + search box, TAPES/QUOTES search

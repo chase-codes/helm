@@ -36,13 +36,13 @@ import { scheduleRowStyle } from './railTint';
 import { LiveBadge, RowStateMark } from './StateBadge';
 import type { ResolvedHotkey } from '../../shared/hotkeys/match';
 
+const SLIDE_HINT = railHint('slide');
+
 /**
  * Delegate this mode populates on `slidesKeyRef` while active — mirrors MessageMode's
  * MessageKeyHandler/MessageKeyRef (see that file's doc comment for why a private ref,
  * not SermonMode's shared `keyHandlerRef`, is the right shape here).
  */
-const SLIDE_HINT = railHint('slide');
-
 export interface SlidesKeyHandler {
   onArrow: (dir: 1 | -1) => void;
   onGoLive: () => void;
