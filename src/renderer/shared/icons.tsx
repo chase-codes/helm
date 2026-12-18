@@ -27,6 +27,16 @@ function Icon({ size = 20, children }: IconProps & { children: ReactNode }): JSX
   )
 }
 
+/** An archive box: copies of the library kept over time. */
+export function BackupsIcon(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <path d="M3.5 6.5h13v9.5h-13zM2.5 4h15v2.5h-15z" />
+      <path d="M8 9.5h4" />
+    </Icon>
+  )
+}
+
 export function DisplayIcon(p: IconProps): JSX.Element {
   return (
     <Icon {...p}>

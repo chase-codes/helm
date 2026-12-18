@@ -152,6 +152,12 @@ const api: HelmApi = {
   app: {
     version: () => ipcRenderer.invoke(CH.appGetVersion),
   },
+  backups: {
+    list: () => ipcRenderer.invoke(CH.backupsList),
+    now: () => ipcRenderer.invoke(CH.backupsNow),
+    restore: (file) => ipcRenderer.invoke(CH.backupsRestore, file),
+    openFolder: () => ipcRenderer.send(CH.backupsOpenFolder),
+  },
   feedback: {
     context: () => ipcRenderer.invoke(CH.feedbackContext),
     send: (p) => ipcRenderer.invoke(CH.feedbackSend, p),
