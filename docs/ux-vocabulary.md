@@ -41,6 +41,10 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
 - **‹ Previous** and **Next ›**: the step buttons, identical on every page. The unit goes in
   the tooltip only: "Previous section", "Next verse", "Next paragraph", "Next slide",
   "Next card". Retired: `‹ Back`, `‹ Prev`, `Cue next ›`, `Next verse ›`, bare `‹` and `›`.
+- **NOW SINGING**: the words before the section name on the Songs hero (`NOW SINGING ·
+  VERSE 1`), only while that section is on the audience screen. A section that is cued but
+  not live shows its name alone, as Scripture's hero shows its reference. Never over a
+  black screen, a logo, or another page's content (`NOW_SINGING`, `SongsMode.tsx`).
 - **Done**, and **Cancel** beside the commit: the two ways a dialog closes. A dialog that
   writes when you commit (Add a song, the card editor, the slide maker, an import, Send
   feedback) has `Cancel` and its commit button. A dialog with nothing left to commit has

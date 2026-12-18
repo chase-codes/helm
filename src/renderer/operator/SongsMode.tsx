@@ -78,6 +78,10 @@ const HERO_BAND = bandCandidates(10.5, 3.5);
  * formula here instead of through the DOM. */
 export const HERO_LINE_FONT = `max(14px, ${fitSizeValue('7.4cqmin')})`;
 
+/** The words before the hero's section name while that section is on the audience screen
+ * (docs/ux-vocabulary.md, Supporting words). Never shown for a section that is only cued. */
+export const NOW_SINGING = 'NOW SINGING';
+
 const RAIL_COLLAPSED_KEY = 'helmSectionRailCollapsed';
 
 const LIST_W_DEFAULT = 250;
@@ -1307,7 +1311,12 @@ export function SongsMode({
             {cuedIsLive && (
               <LiveBadge theme={T} chip style={{ position: 'absolute', top: '14px', right: '16px', zIndex: 1 }} />
             )}
-            <div style={bigVerseLabelStyle}>{currentSectionObj?.label ? `NOW SINGING · ${currentSectionObj.label}` : ''}</div>
+            {/* The cued section's name; `NOW SINGING` leads it only while that section is on the
+                audience screen, never while the screen is black or showing something else. One
+                line either way, so the lyric box under it never moves (rule 5). */}
+            <div style={bigVerseLabelStyle} data-hero-label>
+              {currentSectionObj?.label ? (cuedIsLive ? `${NOW_SINGING} · ${currentSectionObj.label}` : currentSectionObj.label) : ''}
+            </div>
             <div ref={heroFitRef} style={heroFitStyle} data-testid="song-hero">
               <div
                 ref={heroContentRef}
