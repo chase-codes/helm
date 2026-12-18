@@ -9,7 +9,7 @@ import { UndoToast } from './UndoToast';
 import { MONO } from '../shared/fonts';
 import { RowStateMark } from './StateBadge';
 import { RowHits, ScheduleRow } from './ListRow';
-import { LIST_MARK_TOP, listBodyStyle, listHeadingStyle, listMetaStyle, listRowStyle, listScrollStyle, listTitleStyle } from './listRows';
+import { listBodyStyle, listHeadingStyle, listMetaStyle, listRowStyle, listScrollStyle, listTitleStyle } from './listRows';
 import { focusRing } from './interactionVars';
 import { railAddStyle, railSecondaryStyle } from './controls';
 
@@ -165,7 +165,7 @@ export function MessageSearchRail({
     opacity: planned ? 0.45 : 1,
     cursor: planned ? 'default' : 'pointer'
   });
-  // A result row is the one list row (listRows.tsx). The keyboard highlight is its
+  // A result row is the one list row (listRows.ts). The keyboard highlight is its
   // `selected` tier: a cursor over the results, the same ring the Scripture results wear.
   const resultStyle = (on: boolean, current = false, queued = false): CSSProperties =>
     listRowStyle(T, T.message, { live: false, selected: on, current, queued });
@@ -318,6 +318,9 @@ export function MessageSearchRail({
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <div style={{ ...listTitleStyle(T), flex: 1, minWidth: 0 }} title={r.title}>{r.title}</div>
                         {r.tapeNo && <span style={{ fontFamily: MONO, fontSize: '10.5px', color: T.faint, flexShrink: 0, whiteSpace: 'nowrap' }}>{r.tapeNo}</span>}
+                        {/* The state word a song row wears, on the title line so the three
+                            lines under it keep the row's whole width. */}
+                        <RowStateMark theme={T} accent={T.message} live={false} queued={!!r.isQueued} current={!!r.isCued} />
                       </div>
                       {/* Three lines: enough of the paragraph around the matched words to tell
                           it is the right one before it is cued. */}
@@ -325,8 +328,6 @@ export function MessageSearchRail({
                         {r.previewSegs ? <RowHits theme={T} segs={r.previewSegs} /> : r.preview}
                       </div>
                     </div>
-                    {/* The state word a song row wears: the quote Enter would take is marked. */}
-                    <RowStateMark theme={T} accent={T.message} live={false} queued={!!r.isQueued} current={!!r.isCued} style={{ marginTop: LIST_MARK_TOP }} />
                   </button>
                 );
               })}

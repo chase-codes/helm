@@ -350,7 +350,7 @@ export function SongSearchRail({
     alignItems: 'center',
     justifyContent: 'center'
   });
-  // The one list row (listRows.tsx), in the Songs colour: two lines in the library and the
+  // The one list row (listRows.ts), in the Songs colour: two lines in the library and the
   // search results, one dense line on the schedule.
   const rowStyle = (r: SongRow, selected = false, compact = false): CSSProperties => ({
     ...listRowStyle(T, T.accent, { live: r.isLive, selected, current: r.isActive, queued: r.isArmed }, { dense: compact }),

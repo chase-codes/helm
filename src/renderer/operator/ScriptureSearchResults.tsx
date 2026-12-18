@@ -60,7 +60,7 @@ interface RowProps {
 function Row({ index, title, body, bodySegs, theme: T, accent, highlighted, onHover, onPick, onActivate }: RowProps): JSX.Element {
   return (
     <button
-      // The one list row (listRows.tsx): the keyboard highlight is its `selected` tier.
+      // The one list row (listRows.ts): the keyboard highlight is its `selected` tier.
       style={listRowStyle(T, accent, { live: false, selected: highlighted, current: false })}
       // Marks this as a RESULT row (the schedule's rows carry `data-schedule-row`): the ref
       // a hit shows also appears in the hero once the cursor lands on it, so a test looking
