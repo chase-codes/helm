@@ -1212,8 +1212,9 @@ export function SermonMode({
             output={output}
             liveKey={liveKey}
             cuedIsLive={cuedIsLive}
-            heroLabel={formatRef({ book: scrBook, ch: scrCh, from: scrV, to: scrV })}
             cols={liveCols}
+            headerTitle={formatRef({ book: scrBook, ch: scrCh, from: scrV, to: scrV })}
+            headerMeta={liveCols.map((c) => c.version).filter(Boolean).join(' · ')}
             ondeckTag={ondeckTag}
             ondeckTagColor={ondeckTagColor}
             ondeckTitle={ondeckTitle}

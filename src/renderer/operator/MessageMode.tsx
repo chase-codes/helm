@@ -753,9 +753,11 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   const isCuedQuote = (it: QuoteScheduleItem): boolean =>
     curPara !== null && it.msgId === msgId && it.ord === curPara.ord && samePart(it.part ?? null, curPart);
   const cuedPlanned = schedule.some(isCuedQuote) || (undo.pending?.some(isCuedQuote) ?? false);
-  const heroLabel = liveMsg && curPara ? `Tape ${liveMsg.tapeNo} — ¶${curPara.label}${screenOf ? ` · ${screenOf.n} of ${screenOf.of}` : ''}` : '';
+  // The header row names the tape; the hero names the paragraph, and the screen within it.
+  const heroLabel = liveMsg && curPara ? `¶${curPara.label}${screenOf ? ` · ${screenOf.n} of ${screenOf.of}` : ''}` : '';
+  // What Go live's tooltip calls the cued quote, where the tape is not otherwise in view.
+  const cueTitle = liveMsg && heroLabel ? `Tape ${liveMsg.tapeNo} — ${heroLabel}` : '';
   const quoteText = curPara?.text ?? '';
-  const quoteSource = liveMsg ? `${liveMsg.title} · ${liveMsg.date}` : '';
 
   const scopeTitle = scope ? (list.find((m) => m.id === scope)?.title ?? null) : null;
 
@@ -924,8 +926,9 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
         liveKey={liveKey}
         cuedIsLive={cuedIsLive}
         heroLabel={heroLabel}
+        headerTitle={liveMsg?.title ?? ''}
+        headerMeta={liveMsg ? `Tape ${liveMsg.tapeNo} · ${liveMsg.date}` : ''}
         quoteText={quoteText}
-        quoteSource={quoteSource}
         quoteSentences={curSentences}
         quotePart={shownPart}
         quoteScreenStarts={!wholeChosen && curScreens.length > 1 ? curScreens.slice(1).map((sc) => sc.from) : undefined}
@@ -945,7 +948,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
         // No tape loaded means an empty hero; a green, armed-looking Go live over it is a
         // lie a brand-new operator has no way to read (#88).
         canGoLive={liveMsg !== null}
-        queuedTitle={pending ? heroLabel : inTapeQueued ? inTapeQueued.title : queued && heroLabel ? heroLabel : undefined}
+        queuedTitle={pending ? cueTitle : inTapeQueued ? inTapeQueued.title : queued && cueTitle ? cueTitle : undefined}
         onTakeDown={takeDown}
       />
       <PanelDivider active={rightPanel.dragging} onMouseDown={rightPanel.startDrag} />

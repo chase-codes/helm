@@ -39,13 +39,11 @@ import { PanelDivider } from './PanelDivider';
 import { GoLiveIcon, ScreenBlackIcon } from '../shared/icons';
 import {
   primaryBtnStyle,
-  screenToneColor,
-  statusChipStyle,
-  statusDotStyle,
   transportGhostBtn,
   verbDividerStyle
 } from './transport';
 import { screenStatus } from '../../shared/presentation/screenOwner';
+import { PageHeaderRow } from './PageHeaderRow';
 import { MONO } from '../shared/fonts';
 import { liveRing } from './railTint';
 import { LiveBadge } from './StateBadge';
@@ -1110,15 +1108,11 @@ export function SongsMode({
   });
 
   const status = screenStatus({ output, liveKey }, 'songs');
-  const outColor = screenToneColor(T, status.tone);
-  const projText = status.text;
 
   const emptyText = `No match for “${q}”. Try another word, or add it as a new song above.`;
 
   // ---------------- styles ----------------
   const rootStyle: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', gap: '1px', background: T.hairline };
-  const projBarStyle: CSSProperties = statusChipStyle(outColor);
-  const projDotStyle: CSSProperties = statusDotStyle(outColor, status.tone === 'live');
   const bigVerseWrapStyle: CSSProperties = {
     flex: 1,
     minWidth: 0,
@@ -1217,17 +1211,6 @@ export function SongsMode({
     letterSpacing: '0.14em',
     fontWeight: 600
   };
-  const heroMetaStyle: CSSProperties = {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '6px',
-    height: '22px',
-    marginTop: '2px',
-    fontSize: '13px',
-    color: T.dim,
-    minWidth: 0,
-    whiteSpace: 'nowrap'
-  };
   const heroAuthorStyle: CSSProperties = { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' };
   const heroKeyBtnStyle = (hasKey: boolean): CSSProperties => ({
     height: '22px',
@@ -1286,14 +1269,13 @@ export function SongsMode({
       <PanelDivider active={listPanel.dragging} onMouseDown={listPanel.startDrag} background={T.appBg} />
 
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', padding: '16px 10px 16px 12px', background: T.appBg }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '14px', flexShrink: 0 }}>
-          <div style={{ minWidth: 0, flex: 1 }}>
-            <div style={{ fontWeight: 800, fontSize: '25px', letterSpacing: '-0.015em', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-              {activeSong?.title ?? ''}
-            </div>
-            {/* The meta line: author, then `Key Eb` or a faint `Set key`. A fixed height, so
-                the title row (and the transport under it) never moves with the key (rules 2, 5). */}
-            <div style={heroMetaStyle} data-hero-meta>
+        {/* The quiet line: author, then `Key Eb` or a faint `Set key`. */}
+        <PageHeaderRow
+          theme={T}
+          title={activeSong?.title ?? ''}
+          status={status}
+          meta={
+            <>
               {!!activeSong?.author && <span style={heroAuthorStyle}>{activeSong.author}</span>}
               {!!activeSong?.author && <span aria-hidden style={{ color: T.faint, flexShrink: 0 }}>·</span>}
               {activeSong && (
@@ -1302,19 +1284,15 @@ export function SongsMode({
                   data-hero-key
                   aria-haspopup="dialog"
                   aria-expanded={keyPicker?.songId === activeSong.id && keyPicker.toggles}
-                  onClick={(e) => toggleHeroKeyPicker(activeSong.id, e.currentTarget)}
                   title={activeSong.key ? 'Change the key' : "Set this song's key"}
+                  onClick={(e) => toggleHeroKeyPicker(activeSong.id, e.currentTarget)}
                 >
                   {activeSong.key ? `Key ${activeSong.key}` : 'Set key'}
                 </button>
               )}
-            </div>
-          </div>
-          <div style={projBarStyle} data-status-chip>
-            <span style={projDotStyle} />
-            <span style={{ fontFamily: MONO, fontSize: '11.5px', letterSpacing: '0.06em' }}>{projText}</span>
-          </div>
-        </div>
+            </>
+          }
+        />
 
         <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: '2px' }}>
           <div style={bigVerseWrapStyle} data-hero-card>

@@ -1,7 +1,17 @@
-import type { PreCard, Slide } from '../types';
+import type { PreCard, PreCardType, Slide } from '../types';
 import { CANVAS_AMBER, CANVAS_GOLD } from '../slideAccents';
 import { logoSlide } from '../presentation/core';
 import { hasListShape, listTexts, parseListLines } from './listLines';
+
+/** What each kind of pre-service card is called: the card editor's tabs and the page's
+ *  header row (docs/ux-vocabulary.md). */
+export const PRE_KIND: Record<PreCardType, string> = {
+  verse: 'Bible verse',
+  list: 'List of items',
+  message: 'Big message',
+  image: 'Picture',
+  logo: 'Church logo'
+};
 
 export function preSlideFor(card: PreCard): Slide {
   switch (card.type) {

@@ -45,6 +45,15 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   VERSE 1`), only while that section is on the audience screen. A section that is cued but
   not live shows its name alone, as Scripture's hero shows its reference. Never over a
   black screen, a logo, or another page's content (`NOW_SINGING`, `SongsMode.tsx`).
+- **The header row** (Chase, 2026-12-18): the top of every page's centre pane names what
+  is cued, with one quiet line under it, and ends in the status chip (`PageHeaderRow.tsx`).
+  Songs: the title over `John Newton · Key Eb`. Scripture: the reference (`John 3:16`) over
+  its translations (`KJV · ESV`). Message: the tape's title over `Tape 65-1204 · 1965-12-04`;
+  the hero then says only `¶76 · 2 of 3`. Slides: the presentation over
+  `Slide 2 of 5 · PowerPoint` (one slide: `Image`, `Video clip`, `1 slide · Made in Helm`).
+  Pre-service: the card's title and `CUED`, over its kind in the editor's words and
+  `In loop` or `Skipped` (`Big message · In loop`; `PRE_KIND`). Retired:
+  `PREVIEW — CURRENT CARD`, and the reference inside the Scripture hero.
 - **Done**, and **Cancel** beside the commit: the two ways a dialog closes. A dialog that
   writes when you commit (Add a song, the card editor, the slide maker, an import, Send
   feedback) has `Cancel` and its commit button. A dialog with nothing left to commit has

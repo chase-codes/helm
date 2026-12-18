@@ -8,9 +8,6 @@ import { logoSlide } from '../../shared/presentation/core';
 import { GoLiveIcon, ScreenBlackIcon } from '../shared/icons';
 import {
   primaryBtnStyle,
-  screenToneColor,
-  statusChipStyle,
-  statusDotStyle,
   transportGhostBtn,
   verbDividerStyle
 } from './transport';
@@ -19,6 +16,7 @@ import { MONO } from '../shared/fonts';
 import { liveRing } from './railTint';
 import { LiveBadge } from './StateBadge';
 import { railHint } from './railHints';
+import { PageHeaderRow } from './PageHeaderRow';
 
 export interface SermonCenterProps {
   theme: Theme;
@@ -31,7 +29,12 @@ export interface SermonCenterProps {
    * verse variant, T.message for the quote variant, T.sermon for the slide variant
    * (Lectern.pretty.html:1318/1320; Lectern.dc.html:953 `trackColor`). */
   accent: string;
-  heroLabel: string;
+  /** The header row: what is cued (the reference, the tape, the presentation) and the quiet
+   * line under it. */
+  headerTitle: string;
+  headerMeta?: string;
+  /** quote-only: the paragraph, and the screen within it (`¶76 · 2 of 3`). */
+  heroLabel?: string;
   ondeckTag: string;
   ondeckTagColor: string;
   ondeckTitle: string;
@@ -62,7 +65,6 @@ export interface SermonCenterProps {
   versionPicker?: JSX.Element;
   /** quote-only */
   quoteText?: string;
-  quoteSource?: string;
   /** quote-only: the cued paragraph cut into sentences, each one clickable so the operator
    * can show only part of a long quote. Omitted (or a single sentence) renders `quoteText`
    * as plain text. */
@@ -121,9 +123,10 @@ export function SermonCenter({
   cuedIsLive,
   accent,
   heroLabel,
+  headerTitle,
+  headerMeta,
   cols,
   quoteText,
-  quoteSource,
   quoteSentences,
   quotePart = null,
   quoteScreenStarts,
@@ -149,18 +152,8 @@ export function SermonCenter({
   onTakeDown
 }: SermonCenterProps): JSX.Element {
   const status = screenStatus({ output, liveKey }, 'sermon', TRACK_OF_VARIANT[variant]);
-  const outColor = screenToneColor(T, status.tone);
-  const projText = status.text;
 
   const centerStyle: CSSProperties = { flex: 1, minWidth: 0, background: T.appBg, display: 'flex', flexDirection: 'column', padding: '16px 22px', minHeight: 0 };
-  const nowBarStyle: CSSProperties = {
-    alignSelf: 'flex-end',
-    ...statusChipStyle(outColor),
-    height: '28px',
-    padding: '0 12px',
-    marginBottom: '4px'
-  };
-  const projDotStyle: CSSProperties = statusDotStyle(outColor, status.tone === 'live');
   const heroCardStyle: CSSProperties = {
     flex: 1,
     minWidth: 0,
@@ -203,14 +196,6 @@ export function SermonCenter({
     color: T.text,
     textAlign: 'left',
     marginTop: '18px'
-  };
-  const quoteSourceStyle: CSSProperties = {
-    fontFamily: MONO,
-    fontSize: '11.5px',
-    letterSpacing: '0.08em',
-    color: T.dim,
-    marginTop: '18px',
-    textAlign: 'left'
   };
   // The sentence picker: only for a paragraph with more than one sentence to choose from.
   const sentences = onPickSentence && quoteSentences && quoteSentences.length > 1 ? quoteSentences : null;
@@ -341,10 +326,7 @@ export function SermonCenter({
 
   return (
     <div style={centerStyle}>
-      <div style={nowBarStyle} data-status-chip>
-        <span style={projDotStyle} />
-        <span style={{ fontFamily: MONO, fontSize: '11.5px', letterSpacing: '0.06em' }}>{projText}</span>
-      </div>
+      <PageHeaderRow theme={T} title={headerTitle} meta={headerMeta} status={status} />
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <div style={heroCardStyle} data-hero-card>
@@ -353,9 +335,8 @@ export function SermonCenter({
           )}
           {variant === 'verse' ? (
             <div style={{ margin: 'auto', width: '100%', maxWidth: '92%', textAlign: 'center', padding: '22px 30px' }}>
-              <div style={heroLabelStyle}>{heroLabel}</div>
               {verseCols.length ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '26px', textAlign: 'left', marginTop: '18px' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '26px', textAlign: 'left' }}>
                   {verseCols.map((c, i) => (
                     <div key={i} style={{ width: '100%' }}>
                       <div style={verseVerStyle}>{c.version}</div>
@@ -364,7 +345,7 @@ export function SermonCenter({
                   ))}
                 </div>
               ) : (
-                <div style={{ marginTop: '18px', fontSize: '13px', color: T.dim }}>{INSTALL_HINT}</div>
+                <div style={{ fontSize: '13px', color: T.dim }}>{INSTALL_HINT}</div>
               )}
             </div>
           ) : variant === 'quote' ? (
@@ -372,7 +353,7 @@ export function SermonCenter({
               {/* Sticky: in a long paragraph the label, the LIVE badge and Whole paragraph
                   stay in reach however far the quote is scrolled. */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'sticky', top: 0, zIndex: 1, background: T.panel, padding: '22px 0 10px' }}>
-                <div style={{ ...heroLabelStyle, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <div style={{ ...heroLabelStyle, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} data-hero-label>
                   {heroLabel}
                 </div>
                 {cuedIsLive && <LiveBadge theme={T} chip style={{ flexShrink: 0 }} />}
@@ -419,8 +400,6 @@ export function SermonCenter({
                     ))
                   : quoteText}
               </div>
-              <div style={quoteSourceStyle}>{quoteSource}</div>
-
             </div>
           ) : (
             <div

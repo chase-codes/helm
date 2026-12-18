@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen, fireEvent, createEvent, cleanup, act, within } from '@testing-library/react'
+import { render, screen, fireEvent, createEvent, cleanup, act, within, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi, beforeEach } from 'vitest'
 import type { JSX } from 'react'
 import { PreServiceMode } from './PreServiceMode'
@@ -11,6 +11,13 @@ import { settleAndClear } from '../../test/mocks'
 import { railHint } from './railHints'
 import { TRANSPORT_VERB_W } from './transport'
 import { preVerbs } from './preTransport'
+
+// A card's title is on its rail row and, while it is cued, in the centre pane's header
+// row, so rows are found inside the rail.
+const rail = (): HTMLElement => document.querySelector('[data-pre-rail]') as HTMLElement
+const railRow = (title: string): HTMLElement => within(rail()).getByText(title).closest('button') as HTMLElement
+const mounted = (): Promise<HTMLElement> => waitFor(() => within(rail()).getByText('Greeting'))
+
 
 // This project's vitest config does not set `globals: true`, so
 // @testing-library/react's auto afterEach(cleanup) never registers; without
@@ -133,7 +140,7 @@ describe('PreServiceMode', () => {
   it('renders the seeded card titles from getState', async () => {
     installHelmStub(baseState)
     renderMode()
-    expect(await screen.findByText('Greeting')).toBeTruthy()
+    expect(await mounted()).toBeTruthy()
     expect(await screen.findByText('Psalm 122:1')).toBeTruthy()
   })
 
@@ -201,7 +208,7 @@ describe('PreServiceMode', () => {
     it('takes the screen for the armed card', async () => {
       const { showNow } = installHelmStub(baseState, SONG_LIVE)
       const { container } = renderMode()
-      await screen.findByText('Greeting')
+      await mounted()
       const btn = screen.getByText('Show this card').closest('button') as HTMLButtonElement
       expect(btn.disabled).toBe(false)
       fireEvent.click(btn)
@@ -214,7 +221,7 @@ describe('PreServiceMode', () => {
     it('is available when nothing is live at all', async () => {
       const { showNow } = installHelmStub(baseState, NOTHING_LIVE)
       renderMode()
-      await screen.findByText('Greeting')
+      await mounted()
       const btn = screen.getByText('Show this card').closest('button') as HTMLButtonElement
       expect(btn.disabled).toBe(false)
       fireEvent.click(btn)
@@ -224,7 +231,7 @@ describe('PreServiceMode', () => {
     it('is inert once that card is already on screen', async () => {
       const { showNow } = installHelmStub(baseState, cardLive('a'))
       renderMode()
-      await screen.findByText('Greeting')
+      await mounted()
       // The label stays the verb in both states (#92) — the disabled flag, not the copy,
       // is what says the card is already up.
       const btn = screen.getByText('Show this card').closest('button') as HTMLButtonElement
@@ -237,7 +244,7 @@ describe('PreServiceMode', () => {
   it('speaks the shared rail sentence and says click, not tap', async () => {
     installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
     expect(screen.getByText(new RegExp(railHint('card', { range: 'select a range' }).replace(/[.?]/g, '\\$&')))).toBeTruthy()
     expect(screen.getByText(/Once pre-service is live, a click switches cards/)).toBeTruthy()
     expect(screen.queryByText(/[Tt]ap a card/)).toBeNull()
@@ -300,8 +307,7 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
       { id: 'c', type: 'list', title: 'Announcements', points: ['Potluck'], enabled: true }
     ]
   }
-  const rowFor = (title: string): HTMLElement =>
-    screen.getByText(title).closest('button') as HTMLElement
+  const rowFor = railRow
 
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -559,7 +565,7 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
   it('+ Add a card sits at the top of the rail, above the cards', async () => {
     installHelmStub(THREE)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
     const add = screen.getByRole('button', { name: /^\+ Add a card/ })
     expect(add.compareDocumentPosition(rowFor('Greeting')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -569,7 +575,7 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
   it('+ Add a card is the shared add chip: short label, centred, kinds in the tooltip', async () => {
     installHelmStub(THREE)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
     const add = screen.getByRole('button', { name: '+ Add a card' })
     expect(add.textContent).toBe('+ Add a card')
     expect(add.style.textAlign).toBe('center')
@@ -629,8 +635,7 @@ describe('PreServiceMode: right-click Edit, as on Songs', () => {
     ...baseState,
     cards: [...cards, { id: 'logo', type: 'logo', title: 'Logo', enabled: false }]
   }
-  const rowFor = (title: string): HTMLElement =>
-    screen.getByText(title).closest('button') as HTMLElement
+  const rowFor = railRow
 
   beforeEach(() => {
     vi.restoreAllMocks()
@@ -719,7 +724,7 @@ describe('PreServiceMode — page chrome speaks the house grammar (#87)', () => 
     it('clears the screen and stops the loop', async () => {
       const { setOutput, disengage } = installHelmStub({ ...baseState, engaged: true }, cardLive('a'))
       renderMode()
-      await screen.findByText('Greeting')
+      await mounted()
 
       fireEvent.click(takeDownBtn())
       expect(setOutput).toHaveBeenCalledWith('black')
@@ -731,7 +736,7 @@ describe('PreServiceMode — page chrome speaks the house grammar (#87)', () => 
     it('is inert while nothing is on screen', async () => {
       const { setOutput, disengage } = installHelmStub(baseState, NOTHING_LIVE)
       renderMode()
-      await screen.findByText('Greeting')
+      await mounted()
 
       expect(takeDownBtn().disabled).toBe(true)
       fireEvent.click(takeDownBtn())
@@ -744,7 +749,7 @@ describe('PreServiceMode — page chrome speaks the house grammar (#87)', () => 
     it('reaches a screen another flow owns', async () => {
       const { setOutput } = installHelmStub(baseState, SONG_LIVE)
       renderMode()
-      await screen.findByText('Greeting')
+      await mounted()
 
       expect(takeDownBtn().disabled).toBe(false)
       fireEvent.click(takeDownBtn())
@@ -764,7 +769,7 @@ describe('PreServiceMode — page chrome speaks the house grammar (#87)', () => 
       const keyHandlerRef: ModeKeyHandlerRef = { current: null }
       const { step, showNow, takeCard } = installHelmStub(baseState)
       renderMode(keyHandlerRef)
-      await screen.findByText('Greeting')
+      await mounted()
 
       act(() => {
         keyHandlerRef.current?.onArrow(1)
@@ -867,10 +872,30 @@ describe('PreServiceMode — centre pane layout matches Songs and Sermon', () =>
     vi.restoreAllMocks()
   })
 
+  it('the header row names the cued card, with CUED and its kind (one header row on every page)', async () => {
+    installHelmStub(baseState)
+    renderMode()
+    await mounted()
+    const row = document.querySelector('[data-page-header]') as HTMLElement
+    expect(within(row).getByText('Greeting')).toBeTruthy()
+    expect(within(row).getByText('CUED')).toBeTruthy()
+    expect(within(row).getByText('Big message · In loop')).toBeTruthy()
+    expect(screen.queryByText(/PREVIEW/)).toBeNull()
+  })
+
+  it('the header row drops CUED once that card is on screen, and says when a card is skipped', async () => {
+    installHelmStub({ ...baseState, cards: [{ ...cards[0], enabled: false }, cards[1]] }, cardLive('a'))
+    renderMode()
+    await mounted()
+    const row = document.querySelector('[data-page-header]') as HTMLElement
+    expect(within(row).queryByText('CUED')).toBeNull()
+    expect(within(row).getByText('Big message · Skipped')).toBeTruthy()
+  })
+
   it('reads the screen state at the top right of the centre pane', async () => {
     installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     const chip = document.querySelector('[data-status-chip]') as HTMLElement
     expect(chip).toBeTruthy()
@@ -883,7 +908,7 @@ describe('PreServiceMode — centre pane layout matches Songs and Sermon', () =>
   it('pins the transport row to the bottom of the centre pane, full width', async () => {
     installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     const bar = document.querySelector('[data-transport-bar]') as HTMLElement
     expect(bar).toBeTruthy()
@@ -909,7 +934,7 @@ describe('PreServiceMode, the transport is stable ground (#85)', () => {
   it('ends with Take down, a divider, then the primary slot', async () => {
     installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     const kids = Array.from(bar().children)
     expect(kids[kids.length - 1]).toBe(primary())
@@ -920,7 +945,7 @@ describe('PreServiceMode, the transport is stable ground (#85)', () => {
   it('keeps the secondary verb and the dwell controls left of both verbs', async () => {
     installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     const kids = Array.from(bar().children)
     const at = (el: Element | null): number => kids.indexOf(el as Element)
@@ -935,7 +960,7 @@ describe('PreServiceMode, the transport is stable ground (#85)', () => {
   it.each(WIDTH_STATES)('gives both verbs the fixed width while %s', async (_name, state, pres) => {
     installHelmStub(state, pres)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     expect(primary().style.width).toBe(TRANSPORT_VERB_W)
     expect(takeDown().style.width).toBe(TRANSPORT_VERB_W)
@@ -946,7 +971,7 @@ describe('PreServiceMode, the transport is stable ground (#85)', () => {
   it('labels the steps ‹ Previous / Next ›, unit in the tooltip', async () => {
     const { step } = installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     const prev = within(bar()).getByRole('button', { name: '‹ Previous' })
     const next = within(bar()).getByRole('button', { name: 'Next ›' })
@@ -960,14 +985,14 @@ describe('PreServiceMode, the transport is stable ground (#85)', () => {
   it('never wraps, so Take down cannot land on an orphan line', async () => {
     installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
     expect(bar().style.flexWrap).not.toBe('wrap')
   })
 
   it('the primary slot runs the verb preVerbs puts there', async () => {
     const stub = installHelmStub(baseState, NOTHING_LIVE)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     const expected = preVerbs({ engaged: false, armed: true, hasCards: true }).primary
     expect(primary().textContent).toBe(expected.label)
@@ -993,7 +1018,7 @@ describe('PreServiceMode, the transport is stable ground (#85)', () => {
   it('the loop verb sits left of the spacer and toggles the rotation', async () => {
     const stub = installHelmStub({ ...baseState, engaged: true }, cardLive('a'))
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     const secondary = bar().querySelector('[data-secondary-verb]') as HTMLButtonElement
     expect(secondary.textContent).toBe('Stop loop')
@@ -1027,7 +1052,7 @@ describe('PreServiceMode, kept alive across page switches', () => {
     }
     const keyHandlerRef: ModeKeyHandlerRef = { current: songs }
     render(page(false, keyHandlerRef))
-    await screen.findByText('Greeting')
+    await mounted()
     expect(keyHandlerRef.current).toBe(songs)
   })
 
@@ -1045,12 +1070,12 @@ describe('PreServiceMode, kept alive across page switches', () => {
 
     deleteByMenu(screen.getByText('Announcements').closest('button') as HTMLElement)
     expect(removeCard).toHaveBeenCalledWith('c')
-    fireEvent.click(screen.getByText('Greeting').closest('button') as HTMLElement)
+    fireEvent.click(railRow('Greeting') as HTMLElement)
 
     rerender(page(false, keyHandlerRef))
     rerender(page(true, keyHandlerRef))
     expect(screen.getByRole('button', { name: 'Undo' })).toBeTruthy()
-    expect(screen.getByText('Greeting').closest('button')?.getAttribute('data-selected')).toBe(
+    expect(railRow('Greeting')?.getAttribute('data-selected')).toBe(
       'true'
     )
     expect(keyHandlerRef.current).not.toBeNull()
@@ -1060,7 +1085,7 @@ describe('PreServiceMode, kept alive across page switches', () => {
     installHelmStub(baseState)
     const keyHandlerRef: ModeKeyHandlerRef = { current: null }
     const { rerender } = render(page(true, keyHandlerRef))
-    await screen.findByText('Greeting')
+    await mounted()
 
     fireEvent.contextMenu(screen.getByText('Psalm 122:1').closest('button') as HTMLElement)
     expect(await screen.findByRole('menu')).toBeTruthy()
@@ -1080,7 +1105,7 @@ describe('PreServiceMode, the card rail resizes like every other side rail', () 
   it('drags from its divider and remembers the width', async () => {
     installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     expect(rail().style.width).toBe('320px')
     const divider = screen.getByTitle('Drag to resize')
@@ -1094,7 +1119,7 @@ describe('PreServiceMode, the card rail resizes like every other side rail', () 
   it('stops at the widest rail the transport still fits beside', async () => {
     installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
 
     fireEvent.mouseDown(screen.getByTitle('Drag to resize'), { clientX: 100 })
     fireEvent.mouseMove(window, { clientX: 400 })
@@ -1106,13 +1131,13 @@ describe('PreServiceMode, the card rail resizes like every other side rail', () 
     localStorage.setItem('helmPreRailW', '280')
     installHelmStub(baseState)
     renderMode()
-    await screen.findByText('Greeting')
+    await mounted()
     expect(rail().style.width).toBe('280px')
   })
 })
 
 describe('PreServiceMode: reordering the loop', () => {
-  const rowFor = (title: string): HTMLElement => screen.getByText(title).closest('button') as HTMLElement
+  const rowFor = railRow
 
   const THREE: PreState = {
     ...baseState,

@@ -14,6 +14,8 @@ const baseProps = (variant: SermonCenterProps['variant']): SermonCenterProps => 
   liveKey: null,
   cuedIsLive: false,
   accent: '#c9a55c',
+  headerTitle: 'Title',
+  headerMeta: 'Meta',
   heroLabel: 'Label',
   ondeckTag: 'SLIDE',
   ondeckTagColor: '#c9a55c',
@@ -146,20 +148,20 @@ describe('SermonCenter — hero labels readable when cued but not live (#47)', (
     return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
   }
 
-  it('verse hero label and version tag use dim, not faint', () => {
+  it('verse version tag uses dim, not faint', () => {
     render(<SermonCenter {...baseProps('verse')} />)
-    expect(screen.getByText('Label').style.color).toBe(rgb(T.dim))
+    // The reference is the header row's title now; the hero keeps the version tag.
+    expect(screen.queryByText('Label')).toBeNull()
     expect(screen.getByText('KJV').style.color).toBe(rgb(T.dim))
   })
 
-  it('quote label and source line use dim, not faint', () => {
-    render(<SermonCenter {...baseProps('quote')} quoteText="Grace abounds" quoteSource="— Author" />)
+  it('quote label uses dim, not faint', () => {
+    render(<SermonCenter {...baseProps('quote')} quoteText="Grace abounds" />)
     expect(screen.getByText('Label').style.color).toBe(rgb(T.dim))
-    expect(screen.getByText('— Author').style.color).toBe(rgb(T.dim))
   })
 
   it('the live hero label still uses the track accent', () => {
-    render(<SermonCenter {...baseProps('verse')} cuedIsLive />)
+    render(<SermonCenter {...baseProps('quote')} quoteText="Grace abounds" cuedIsLive />)
     expect(screen.getByText('Label').style.color).toBe(rgb('#c9a55c'))
   })
 })
@@ -264,12 +266,27 @@ describe('SermonCenter: live and queued signals (rule 1, decision 7)', () => {
 // and Pre-service.
 describe('SermonCenter, the status chip sits top right', () => {
   it.each(['verse', 'quote', 'slide'] as const)(
-    'right-aligns the chip above the %s hero',
+    'ends the header row above the %s hero',
     (variant) => {
-      render(<SermonCenter {...baseProps(variant)} />)
+      const { container } = render(<SermonCenter {...baseProps(variant)} />)
       const chip = document.querySelector('[data-status-chip]') as HTMLElement
-      expect(chip).toBeTruthy()
-      expect(chip.style.alignSelf).toBe('flex-end')
+      const row = document.querySelector('[data-page-header]') as HTMLElement
+      expect(row.lastElementChild).toBe(chip)
+      expect(chip.style.flexShrink).toBe('0')
+      expect((container.firstElementChild as HTMLElement).firstElementChild).toBe(row)
     }
   )
+
+  it.each(['verse', 'quote', 'slide'] as const)('names what is cued at the left of the %s header row', (variant) => {
+    render(<SermonCenter {...baseProps(variant)} />)
+    const row = document.querySelector('[data-page-header]') as HTMLElement
+    expect(within(row).getByText('Title').style.textOverflow).toBe('ellipsis')
+    expect(within(row).getByText('Meta').style.textOverflow).toBe('ellipsis')
+  })
+
+  it('keeps the header row the same height while nothing is cued', () => {
+    render(<SermonCenter {...baseProps('quote')} headerTitle="" headerMeta="" />)
+    expect((document.querySelector('[data-page-title]') as HTMLElement).textContent).toBe('\u00A0')
+    expect((document.querySelector('[data-hero-meta]') as HTMLElement).style.height).toBe('22px')
+  })
 })
