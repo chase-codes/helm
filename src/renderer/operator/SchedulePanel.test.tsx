@@ -234,8 +234,7 @@ describe('SchedulePanel: live and queued signals (rule 1, decisions 3 and 7)', (
     render(<SchedulePanel {...baseProps} rows={rows({ isCurrent: true })} />)
     expect(row().style.boxShadow).toContain(T.scripture)
     expect(within(row()).queryByText('LIVE')).toBeNull()
-    const dot = row().querySelector('[data-cued-dot]') as HTMLElement
-    expect(dot.style.background).toBe(rgb(T.scripture))
+    expect((within(row()).getByText('CUED') as HTMLElement).style.color).toBe(rgb(T.dim))
   })
 
   it('the live row wears the red ring and the LIVE badge', () => {

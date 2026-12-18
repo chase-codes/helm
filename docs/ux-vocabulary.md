@@ -14,7 +14,7 @@ the "Status" line under the table says which change delivers it.
 | Word | Means | Where it appears | Retired |
 |---|---|---|---|
 | **Live** | The congregation sees this now. Always red (`T.live`). When another page owns the screen, the page chip says `LIVE FROM SONGS`, `LIVE FROM SERMON` or `LIVE FROM PRE-SERVICE`, in faint (`T.faint`), never red: the Header already carries the red. | Row badges (`LIVE`), page status chip (`LIVE ON SCREEN`), Header chip | PROJECTING, ON SCREEN as a badge, ANOTHER FLOW LIVE |
-| **Cued** | Selected and previewed: what Go live would put up. | Row badges (`CUED`), hero ring | ARMED |
+| **Cued** | Selected and previewed: what Go live would put up. | Row badges (`CUED`, one grey badge on every rail, schedule and library: `CuedBadge`), hero ring | ARMED, a bare dot, a track-colour `CUED` |
 | **Queued** | Something lined up behind what is live, waiting for Go live. | `QUEUED` badge on Songs, Slides, Message and the Scripture schedule | NEXT and NEXT? as badges |
 | **Up next** | The item after the cued one, in sequence. | The on-deck strip (`UP NEXT`) | "Cue next", "TAP OR PRESS" |
 | **Go live** | Put the cued thing on screen. Green (`T.go`), right-most slot. | Button, Enter (Shortcuts label `Go live`), double-click | "Go live / take down" |

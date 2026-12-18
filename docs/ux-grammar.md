@@ -30,6 +30,12 @@ heroes. The cued item, the delete-selection and the `QUEUED` badge wear the trac
 (`T.accent` for Songs and Pre-service, `T.scripture`, `T.message`, `T.sermon` for Slides),
 never red.
 
+The cued item says so with one badge, `CuedBadge`: a dot and `CUED` in quiet grey (`T.dim`)
+on every rail, schedule and library, whatever the track, so the only coloured state words
+are the red `LIVE` and the track-colour `QUEUED`. On Pre-service, where a click cues, the
+ring of a card that is only picked (a right-click, or the card the cue moved on from) is
+quieter than the cued card's ring.
+
 Every page reports the screen in one place: the status chip at the top right of the centre
 pane, the right end of its first row, directly under the header's own chip. Page text to
 its left truncates; the chip keeps its footprint.
@@ -42,7 +48,7 @@ its left truncates; the chip keeps its footprint.
 - `src/renderer/operator/transport.ts:11-13` — `go` documented as "the only colour that ever means put this on screen".
 - `src/renderer/operator/PreServiceMode.test.tsx:506` — "paints LIVE ON SCREEN with %s live" pins the chip to `T.live` across two families and asserts `#3fb950` never renders; `src/shared/presentation/screenOwner.test.ts`, `SermonCenter.test.tsx:169` and `SongsMode.test.tsx:1375` pin the `LIVE FROM <PAGE>` words and the faint tone.
 - `src/renderer/operator/railTint.ts:135` `liveRing`, `:166` `scheduleRowStyle` (live outranks the selection), `:61` `railRowStyle` (live ring is red, outranks a range).
-- `src/renderer/operator/StateBadge.tsx` — `LiveBadge`, `QueuedBadge`, `RowStateMark` (LIVE over QUEUED over the cue dot).
+- `src/renderer/operator/StateBadge.tsx` — `LiveBadge`, `CuedBadge`, `QueuedBadge`, `RowStateMark` (LIVE over QUEUED over CUED). `CuedBadge` is the only place `CUED` is drawn in the operator window: the three rails (`SectionRail.tsx`, `ChapterRail.tsx`, `ParagraphRail.tsx`), the Songs rail (`SongSearchRail.tsx`), the schedules and the media library through `RowStateMark`, and the Pre-service rail and preview header (`PreServiceMode.tsx`, with the ring order in its `rowStyle`; `PreServiceMode.test.tsx` "a picked card wears a quieter ring than the cued one").
 - `src/renderer/operator/SermonCenter.tsx:191`, `SongsMode.tsx:956` — `data-hero-card`: red ring and LIVE badge only while the hero is on screen.
 - Tests: `railTint.test.ts` and `StateBadge.test.tsx` "live and queued signals"; the "live and queued signals" describes in `SchedulePanel.test.tsx`, `SlidesTrack.test.tsx`, `MessageSearchRail.test.tsx`, `SongSearchRail.test.tsx`; `theme.test.ts` "the Slides track colour is not a second green".
 - The three chip sites, all `data-status-chip`: `SongsMode.tsx:938` (end of the title row), `SermonCenter.tsx:94-100` (`nowBarStyle`, `alignSelf: 'flex-end'`), `PreServiceMode.tsx:512` (end of the status row). Pinned by "the status chip sits top right" in `SongsMode.test.tsx` and `SermonCenter.test.tsx`, and "centre pane layout matches Songs and Sermon" in `PreServiceMode.test.tsx`.

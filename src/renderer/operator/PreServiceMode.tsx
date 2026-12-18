@@ -29,7 +29,7 @@ import {
 import { preVerbs, runPreVerb } from './preTransport';
 import { screenStatus } from '../../shared/presentation/screenOwner';
 import { liveRing } from './railTint';
-import { LiveBadge } from './StateBadge';
+import { CuedBadge, LiveBadge } from './StateBadge';
 import { MONO } from '../shared/fonts';
 import { railHint } from './railHints';
 import { RowNumber } from './RowNumber';
@@ -492,6 +492,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
             const isShowing = isCardLive(card);
             const isArmed = !isShowing && i === idxC;
             const isSelected = sel.isSelected(card.id);
+            const inRange = isSelected && sel.selectedIds.length > 1;
             const rowStyle: CSSProperties = {
               display: 'block',
               width: '100%',
@@ -501,18 +502,20 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
               cursor: 'pointer',
               userSelect: 'none',
               opacity: drag?.id === card.id ? 0.4 : card.enabled || isShowing || isArmed ? 1 : 0.55,
-              // Live gets the filled treatment and the red ring (rule 1); armed gets a
-              // track-colour ring only, so the operator can tell "this is on the screen"
-              // from "this is queued up". Live outranks a delete-selection ring, as on every
-              // other list, so the card on screen always reads red; the selection ring
-              // outranks armed, so what Delete would take stays unambiguous.
+              // Live gets the filled treatment and the red ring (rule 1); the cued card gets
+              // the track-colour ring the Songs and Sermon rails give theirs. The selection
+              // is the quietest of the three: a click here cues, so a picked card is only
+              // what the right-click menu would act on, and its ring must never outshine
+              // the cue it was left behind by (Next, or a right-click on another card).
+              // Inside a Shift-click range the selection ring takes the cued card too, so
+              // what "Delete 3 cards" would take stays unambiguous; CUED still marks it.
               background: isShowing ? T.selBg : T.panel2,
               boxShadow: isShowing
                 ? liveRing(T)
-                : isSelected
-                  ? `inset 0 0 0 1.5px ${T.accent}`
-                  : isArmed
-                    ? `inset 0 0 0 1.5px ${T.accent}44`
+                : isArmed && !inRange
+                  ? `inset 0 0 0 1.5px ${T.accent}66`
+                  : isSelected
+                    ? `inset 0 0 0 1px ${T.accent}55`
                     : `inset 0 0 0 1px ${T.hairline}`
             };
             const labelStyle: CSSProperties = {
@@ -561,15 +564,6 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
               background: card.enabled ? `${T.accent}1c` : 'transparent',
               boxShadow: card.enabled ? 'none' : `inset 0 0 0 1px ${T.border}`
             };
-            const armedBadge: CSSProperties = {
-              fontFamily: MONO,
-              fontSize: '9px',
-              letterSpacing: '0.06em',
-              fontWeight: 600,
-              color: T.accent,
-              whiteSpace: 'nowrap',
-              flexShrink: 0
-            };
             return (
               <div
                 key={card.id}
@@ -607,7 +601,6 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
                 onContextMenu={(e) => {
                   // Edit opens one card, so it is offered for the row under the pointer only,
                   // never inside a range.
-                  const inRange = isSelected && sel.selectedIds.length > 1;
                   const edit: ContextMenuItem[] =
                     !inRange ? [{ label: 'Edit', onSelect: () => openEditor(card) }] : [];
                   const addItem: ContextMenuItem[] =
@@ -644,7 +637,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                     {isShowing && <LiveBadge theme={T} />}
-                    {isArmed && <span style={armedBadge}>● CUED</span>}
+                    {isArmed && <CuedBadge theme={T} />}
                     {card.type === 'list' && (
                       <span
                         style={editChipStyle}
@@ -731,11 +724,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
         <div style={statusRowStyle}>
           <span style={{ flex: 1, minWidth: 0, display: 'inline-flex', alignItems: 'center', gap: '9px' }}>
             <span style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>PREVIEW — CURRENT CARD</span>
-            {armed && (
-              <span style={{ fontFamily: MONO, fontSize: '9.5px', letterSpacing: '0.06em', fontWeight: 600, color: T.accent }}>
-                ● CUED
-              </span>
-            )}
+            {armed && <CuedBadge theme={T} />}
           </span>
           <div style={projBarStyle} data-status-chip>
             <span style={projDotStyle} />

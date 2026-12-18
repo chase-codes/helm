@@ -199,7 +199,7 @@ describe('MessageSearchRail: live and queued signals (rule 1, decision 7)', () =
   it('a current quote that is not on screen gets the message colour, never red', () => {
     render(<MessageSearchRail {...baseProps} scheduleRows={[scheduleRow({ isCurrent: true })]} />)
     expect(row().style.boxShadow).not.toContain(T.live)
-    expect((row().querySelector('[data-cued-dot]') as HTMLElement).style.background).toBe(rgb(T.message))
+    expect((within(row()).getByText('CUED') as HTMLElement).style.color).toBe(rgb(T.dim))
   })
 
   it('the live quote rings red with LIVE; a queued one says QUEUED', () => {

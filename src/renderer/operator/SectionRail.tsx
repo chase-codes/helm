@@ -9,7 +9,8 @@ import {
 } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { SongSection } from '../../shared/types';
-import { liveRing, railBadgeStyle, railFont, railLabelStyle } from './railTint';
+import { liveRing, railFont, railLabelStyle } from './railTint';
+import { CuedBadge, LiveBadge } from './StateBadge';
 import { railHint } from './railHints';
 
 export interface SectionRailProps {
@@ -132,7 +133,6 @@ export function SectionRail({
     userSelect: 'none'
   });
   const secLabelStyle = (isCued: boolean): CSSProperties => railLabelStyle(T, T.accent, isCued);
-  const secBadgeStyle = (isLive: boolean): CSSProperties => railBadgeStyle(T, isLive);
   const secLineStyle = (isCued: boolean): CSSProperties => ({
     fontSize: `${secFont}px`,
     lineHeight: 1.45,
@@ -190,17 +190,11 @@ export function SectionRail({
         {sections.map((sc, i) => {
           const isCued = i === cuedIndex;
           const isLive = isSectionLive(i);
-          const showBadge = isCued || isLive;
           const isEditing = i === editingIndex;
           const header = (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
               <div style={secLabelStyle(isCued)}>{sc.label}</div>
-              {showBadge && (
-                <div style={secBadgeStyle(isLive)}>
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'currentColor', display: 'inline-block' }} />
-                  {isLive ? 'LIVE' : 'CUED'}
-                </div>
-              )}
+              {isLive ? <LiveBadge theme={T} /> : isCued && <CuedBadge theme={T} />}
             </div>
           );
           if (isEditing) {

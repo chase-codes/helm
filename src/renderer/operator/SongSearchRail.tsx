@@ -4,7 +4,7 @@ import type { SearchField } from '../../shared/types';
 import { SearchIcon } from '../shared/icons';
 import { ListEmpty } from './ListEmpty';
 import { liveRing } from './railTint';
-import { LiveBadge, QueuedBadge } from './StateBadge';
+import { CuedBadge, LiveBadge, QueuedBadge } from './StateBadge';
 import { MONO } from '../shared/fonts';
 import { DangerGhostButton } from './DangerGhostButton';
 import { UndoToast } from './UndoToast';
@@ -128,7 +128,6 @@ interface RowProps {
   hovered: boolean;
   style: CSSProperties;
   snippetStyle: CSSProperties;
-  activeBadgeStyle: CSSProperties;
   onHover: (id: string | null) => void;
   onSelect: (id: string, e: ReactMouseEvent) => void;
   onActivate: (id: string, e: ReactMouseEvent) => void;
@@ -162,7 +161,6 @@ function Row({
   hovered,
   style,
   snippetStyle,
-  activeBadgeStyle,
   onHover,
   onSelect,
   onActivate,
@@ -249,7 +247,7 @@ function Row({
       {r.isLive ? (
         <LiveBadge theme={T} style={{ marginTop: mt('3px') }} />
       ) : (
-        r.isActive && <div style={{ ...activeBadgeStyle, marginTop: mt('3px') }}>●</div>
+        r.isActive && <CuedBadge theme={T} style={{ marginTop: mt('3px') }} />
       )}
       {/* The key slot (rule 5): a fixed width that fits C#m, the same when empty, at the very
           right so keys line up down the rail. A missing key is not a warning: no colour, no nag. */}
@@ -395,7 +393,6 @@ export function SongSearchRail({
     WebkitLineClamp: 2,
     WebkitBoxOrient: 'vertical'
   };
-  const activeBadgeStyle: CSSProperties = { fontSize: '10px', color: T.accent, flexShrink: 0, marginTop: '3px' };
   const addChipStyle: CSSProperties = {
     width: '100%',
     height: '34px',
@@ -478,7 +475,6 @@ export function SongSearchRail({
         hovered={hoveredId === r.id}
         style={schedule ? { ...rowStyle(r), ...pinned, width: undefined, flex: 1, minWidth: 0 } : { ...rowStyle(r), ...pinned }}
         snippetStyle={snippetStyle}
-        activeBadgeStyle={activeBadgeStyle}
         onHover={setHoveredId}
         onSelect={(id) => onSelect(id)}
         onActivate={(id) => onActivate(id)}
@@ -530,7 +526,6 @@ export function SongSearchRail({
       hovered={false}
       style={compactRowStyle(r)}
       snippetStyle={snippetStyle}
-      activeBadgeStyle={activeBadgeStyle}
       onHover={() => {}}
       onSelect={(id) => onSelect(id)}
       onActivate={(id) => onActivate(id)}
@@ -555,7 +550,6 @@ export function SongSearchRail({
         hideKey={!anyKey}
         dimTitle={r.isSung}
         snippetStyle={snippetStyle}
-        activeBadgeStyle={activeBadgeStyle}
         onHover={(id) => setHoveredId(id === null ? null : `schedule:${r.rowId}`)}
         onSelect={(_id, e) => schedule?.onRowClick(r.rowId, e)}
         onActivate={(_id, e) => schedule?.onRowDoubleClick(r.rowId, e)}

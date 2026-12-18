@@ -1,6 +1,7 @@
 import { useMemo, type CSSProperties, type JSX } from 'react';
 import type { Theme } from '../../shared/theme';
-import { railBadgeStyle, railLabelStyle, railRowStyle, railTextStyle } from './railTint';
+import { railLabelStyle, railRowStyle, railTextStyle } from './railTint';
+import { CuedBadge, LiveBadge } from './StateBadge';
 import type { MessageParagraph } from '../../shared/types';
 import { MONO } from '../shared/fonts';
 import { railHint } from './railHints';
@@ -49,7 +50,6 @@ export function ParagraphRail({
     railRowStyle(T, T.message, dark, { live, cued, planned });
   const labelStyle = (cued: boolean, planned: boolean): CSSProperties =>
     railLabelStyle(T, T.message, cued || planned);
-  const badgeStyle = (live: boolean): CSSProperties => railBadgeStyle(T, live);
   const textStyle = (cued: boolean, planned: boolean): CSSProperties =>
     railTextStyle(T, { cued, planned, fontPx: 12.5 });
 
@@ -67,7 +67,6 @@ export function ParagraphRail({
           const planned = plannedSet.has(p.ord);
           const cued = p.ord === cuedOrd;
           const live = isLive(p.ord);
-          const showBadge = cued || live;
           return (
             <button key={p.ord} style={rowStyle(live, cued, planned)} onClick={() => onSelect(p.ord)} onDoubleClick={() => onActivate(p.ord)}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
@@ -79,12 +78,7 @@ export function ParagraphRail({
                     </span>
                   )}
                 </div>
-                {showBadge && (
-                  <div style={badgeStyle(live)}>
-                    <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: 'currentColor', display: 'inline-block' }} />
-                    {live ? 'LIVE' : 'CUED'}
-                  </div>
-                )}
+                {live ? <LiveBadge theme={T} /> : cued && <CuedBadge theme={T} />}
               </div>
               <div style={textStyle(cued, planned)}>{p.text}</div>
             </button>

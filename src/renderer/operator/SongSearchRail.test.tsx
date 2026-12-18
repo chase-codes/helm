@@ -232,6 +232,14 @@ describe('SongSearchRail: live and queued signals (rule 1, decision 7)', () => {
     expect(within(row('Amazing Grace')).queryByText('LIVE')).toBeNull()
   })
 
+  it('the cued song says CUED in the same grey as every other rail; the live one does not', () => {
+    const { rerender } = render(<SongSearchRail {...baseProps} rows={[{ ...LIVE_ROW, isLive: false }, QUEUED_ROW]} />)
+    expect((within(row('Amazing Grace')).getByText('CUED') as HTMLElement).style.color).toBe(rgb(T.dim))
+    expect(within(row('Blessed Assurance')).queryByText('CUED')).toBeNull()
+    rerender(<SongSearchRail {...baseProps} rows={[LIVE_ROW, QUEUED_ROW]} locked />)
+    expect(screen.queryByText('CUED')).toBeNull()
+  })
+
   it('the rail eyebrow dot is the Songs colour, not Scripture blue', () => {
     render(<SongSearchRail {...baseProps} />)
     const dot = document.querySelector('[data-rail-eyebrow-dot]') as HTMLElement
