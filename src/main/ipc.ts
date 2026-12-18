@@ -69,6 +69,8 @@ export interface IpcDeps {
   screenLook: ScreenLookStore;
   installer: BibleInstaller;
   messagesRepo: MessagesRepo;
+  /** Quote search off the main process (messageSearchPool); absent, it runs on messagesRepo. */
+  searchMessages?: (q: string, scope: string | null) => Promise<ReturnType<MessagesRepo['search']>>;
   messagesScheduleRepo: MessagesScheduleRepo;
   songScheduleRepo: SongScheduleRepo;
   messageInstaller: MessageInstaller;
@@ -91,6 +93,7 @@ export function registerIpc(deps: IpcDeps): void {
     screenLook,
     installer,
     messagesRepo,
+    searchMessages,
     messagesScheduleRepo,
     songScheduleRepo,
     messageInstaller,
@@ -166,7 +169,7 @@ export function registerIpc(deps: IpcDeps): void {
   handleApi<HelmApi['screenLook']['importPicture']>(CH.screenLookImportPicture, () => screenLook.importPicture());
 
   handleApi<HelmApi['message']['search']>(CH.messageSearch, (q, scope) =>
-    messagesRepo.search(q, scope),
+    searchMessages ? searchMessages(q, scope) : messagesRepo.search(q, scope),
   );
   handleApi<HelmApi['message']['list']>(CH.messageList, () => messagesRepo.list());
   handleApi<HelmApi['message']['get']>(CH.messageGet, (id) => messagesRepo.get(id));

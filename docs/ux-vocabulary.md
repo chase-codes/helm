@@ -64,6 +64,13 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   `Whole paragraph` is the button beside the hero label that drops the part; it is always
   drawn and ghosts while the whole paragraph is cued. **Sentence** is the page noun the
   hero's hint uses.
+- **Screens** (Message, Chase 2026-12-17): a paragraph longer than 55 words goes up a
+  screen at a time, whole sentences each, and Next › walks through them before the next
+  paragraph, as Scripture walks verses. Always written with its count: `2 of 3` after the
+  hero label, on the break line in the hero where screen 2 starts, and at the end of the
+  source line on the audience screen; `3 screens` on the paragraph card. A part picked by
+  hand is still a part, and `Whole paragraph` shows all of it at once. Not to be confused
+  with the audience screen itself, which keeps its own words (Live, Take down).
 - **The results' keys line** (Message search, shown while results are up):
   `↑ ↓ move · Enter cues · again goes live` (`RESULT_KEYS_HINT`).
 - **Clear** empties a field or a list (`Clear field`, `Clear all`). It never means the

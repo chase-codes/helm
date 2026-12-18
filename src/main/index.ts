@@ -23,6 +23,8 @@ import { createMessageSource } from './messageSource'
 import { createPdfReader } from './messagePdfPool'
 import { transcriptFromPdf } from './messagePdf'
 import spawnPdfWorker from './messagePdfWorker?nodeWorker'
+import spawnSearchWorker from './messageSearchWorker?nodeWorker'
+import { createSearchRunner } from './messageSearchPool'
 import { createPreCardsRepo } from './preCardsRepo'
 import { createPreserviceEngine } from './preserviceEngine'
 import { createMediaRepo } from './mediaRepo'
@@ -301,6 +303,11 @@ app.whenReady().then(() => {
   const installer = createBibleInstaller(biblesRepo, broadcastAll(CH.biblesProgress))
 
   const messagesRepo = createMessagesRepo(db)
+  const searchMessages = createSearchRunner(() => spawnSearchWorker({ workerData: { dbPath: backupPaths.dbPath } }), messagesRepo.search)
+  // The first quote search starts the worker and reads the library's word list (about a
+  // third of a second on the full tape library). Do that shortly after launch, in the
+  // background, so the operator's first search mid-service is as quick as the rest.
+  setTimeout(() => void searchMessages('warm up the words', null).catch(() => {}), 4000)
   const messagesScheduleRepo = createMessagesScheduleRepo(db)
   const songScheduleRepo = createSongScheduleRepo(db)
   const broadcastMessageInstallProgress = broadcastAll(CH.messageInstallProgress)
@@ -376,6 +383,7 @@ app.whenReady().then(() => {
     screenLook,
     installer,
     messagesRepo,
+    searchMessages,
     messagesScheduleRepo,
     songScheduleRepo,
     messageInstaller,

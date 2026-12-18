@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS paragraphs (
 CREATE VIRTUAL TABLE IF NOT EXISTS paragraph_fts USING fts5(
   text, tokenize='unicode61 remove_diacritics 2'
 );
+CREATE VIRTUAL TABLE IF NOT EXISTS paragraph_vocab USING fts5vocab(paragraph_fts, 'row');
 CREATE TABLE IF NOT EXISTS paragraph_timings (
   message_id TEXT NOT NULL, ord INTEGER NOT NULL, t_start REAL NOT NULL, t_end REAL NOT NULL,
   PRIMARY KEY (message_id, ord)

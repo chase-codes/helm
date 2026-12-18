@@ -189,6 +189,10 @@ export interface TextSignals {
                        // song scorer withholds the full band's per-token credit from
                        // them, so a song holding the exact or prefix form still outranks
                        // one that only holds a sibling inflection.
+  wordMask: Map<string, number>; // per word: bitmask of the query tokens it matches within
+                                 // tolerance (first PHRASE_MAX_TOKENS tokens). Lets a caller
+                                 // walk positions without a second fuzzy pass (quote search's
+                                 // phrase pieces). Additive: other consumers ignore it.
 }
 
 // Shared relevance pass for the song and message scorers. One fuzzy pass over the
@@ -196,7 +200,36 @@ export interface TextSignals {
 // of query tokens it matches within tolerance (feeds the phrase run) and the best
 // distance per token (feeds coverage). Phrase runs extend within a segment only —
 // segment boundaries (sections, title vs body) block them.
-export function textSignals(segs: string[][], qts: string[]): TextSignals {
+/** What one word is to a fixed list of query tokens: remembered across the many texts one
+ * search scores (see `textSignals`' `memo`), because a sermon library says the same few
+ * thousand words in every paragraph and the fuzzy pass is most of a search's time. */
+export interface WordFuzz { mask: number; plain: number; solid: number; exact: number; near: number; dist: number[] }
+export type FuzzMemo = Map<string, WordFuzz | null>;
+
+export function fuzzWord(w: string, qts: string[]): WordFuzz | null {
+  let f: WordFuzz | null = null;
+  for (let j = 0; j < qts.length; j++) {
+    const d = matchDist(qts[j], w);
+    if (d > matchTol(qts[j].length)) continue;
+    f ??= { mask: 0, plain: 0, solid: 0, exact: 0, near: 0, dist: qts.map(() => 99) };
+    f.dist[j] = d;
+    // Bit ops hold 31 tokens; a longer query keeps coverage (dist) for the rest.
+    if (j < PHRASE_MAX_TOKENS) {
+      f.mask |= 1 << j;
+      if (d === 0) f.exact |= 1 << j;
+      if (d <= 1) f.near |= 1 << j;
+      if (d !== 1 || w.startsWith(qts[j]) || !stemsPair(qts[j], w)) f.plain |= 1 << j;
+      // Solid: see isSolidMatch — equal-or-longer word (exact/prefix/typo-fix), OR
+      // a single-edit fuzz onto a word long enough (>=5) not to be stopword-noise.
+      if (isSolidMatch(qts[j], w, d)) f.solid |= 1 << j;
+    }
+  }
+  return f;
+}
+
+// `memo` carries the per-word fuzzy results from one text to the next. It is only valid
+// for ONE token list: the caller makes a fresh Map per query and passes it for every row.
+export function textSignals(segs: string[][], qts: string[], memo?: FuzzMemo): TextSignals {
   const counts = new Map<string, number>();
   for (const seg of segs) for (const w of seg) counts.set(w, (counts.get(w) ?? 0) + 1);
   const bestDist: number[] = qts.map(() => 99);
@@ -206,19 +239,20 @@ export function textSignals(segs: string[][], qts: string[]): TextSignals {
   const plain: boolean[] = qts.map(() => false);
   const wordMask = new Map<string, number>();
   for (const w of counts.keys()) {
-    let mask = 0;
-    for (let j = 0; j < qts.length; j++) {
-      const d = matchDist(qts[j], w);
-      if (d <= matchTol(qts[j].length)) {
-        if (j < PHRASE_MAX_TOKENS) mask |= 1 << j;
-        if (d < bestDist[j]) bestDist[j] = d;
-        if (d !== 1 || w.startsWith(qts[j]) || !stemsPair(qts[j], w)) plain[j] = true;
-        // Solid: see isSolidMatch — equal-or-longer word (exact/prefix/typo-fix), OR
-        // a single-edit fuzz onto a word long enough (>=5) not to be stopword-noise.
-        if (isSolidMatch(qts[j], w, d)) solid[j] = true;
-      }
+    let f = memo?.get(w);
+    if (f === undefined) {
+      f = fuzzWord(w, qts);
+      memo?.set(w, f);
     }
-    if (mask) wordMask.set(w, mask);
+    if (!f) continue;
+    for (let j = 0; j < qts.length; j++) {
+      const d = f.dist[j];
+      if (d === 99) continue;
+      if (d < bestDist[j]) bestDist[j] = d;
+      if (j >= PHRASE_MAX_TOKENS ? d !== 1 || w.startsWith(qts[j]) || !stemsPair(qts[j], w) : (f.plain >> j) & 1) plain[j] = true;
+      if (j >= PHRASE_MAX_TOKENS ? isSolidMatch(qts[j], w, d) : (f.solid >> j) & 1) solid[j] = true;
+    }
+    if (f.mask) wordMask.set(w, f.mask);
   }
   let matched = 0; let strong = 0; let strongSolid = 0; let covWeight = 0; let tf = 0; let dist = 0; let stemRescued = 0;
   for (let j = 0; j < qts.length; j++) {
@@ -245,5 +279,5 @@ export function textSignals(segs: string[][], qts: string[]): TextSignals {
       const swap = prev; prev = cur; cur = swap;
     }
   }
-  return { matched, strong, strongSolid, covWeight, tf, phrase, dist, bestDist, stemRescued };
+  return { matched, strong, strongSolid, covWeight, tf, phrase, dist, bestDist, stemRescued, wordMask };
 }
