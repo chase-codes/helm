@@ -211,3 +211,72 @@ describe('found in review', () => {
     expect(Date.now() - t0).toBeLessThan(1500)
   })
 })
+
+describe('found in the second review', () => {
+  test.each([
+    ['ACTS 2:38 - 3 POINTS', ['Acts', [2, 38, 38]]],
+    ['Acts 2:38 - 3 Points', ['Acts', [2, 38, 38]]],
+    ['ACTS 2:4, 38 MEMBERS CAME', ['Acts', [2, 4, 4]]],
+    ['Luke 15\nparables of the lost', ['Luke', [15, null, null]]],
+    ['John 3\nnicodemus comes by night', ['John', [3, null, null]]],
+    ['Psalm 23\nPsalms are songs', ['Psalm', [23, null, null]]],
+    ['Ps 23', ['Psalm', [23, null, null]]],
+    ['Ps. 91 is next', ['Psalm', [91, null, null]]],
+    ['(Jn 3)', ['John', [3, null, null]]],
+    ['Acts 2:38-3', ['Acts', [2, 38, 38]]]
+  ])('%s', (text, want) => {
+    expect(one(text)).toEqual(want)
+  })
+
+  test.each([
+    'LUKE 10 MINUTES',
+    'MARK 3 POINTS',
+    'Dan 7:00 PM',
+    'Titus 2:00 nap',
+    'Mark 6:30 pm',
+    'James 5:15pm',
+    'So 3, then 4',
+    'Is 5 enough',
+    'He 3 times said it'
+  ])('not a reference: %s', (text) => {
+    expect(verses(text)).toEqual([])
+  })
+
+  test.each([
+    ['65-1204 ¶84 & 85', ['84', '85']],
+    ['65-1204 pars. 86, 87, 88', ['86', '87', '88']],
+    ['65-1204 paragraphs 80 and 81', ['80', '81']],
+    ['64-0112 #46-47', ['46', '47']],
+    ['65-0725M - 200, 201', ['200', '201']],
+    ['65-1204 - The Rapture - 79', ['79']],
+    ['65-1204 ¶76 and 2 Timothy 3:16', ['76']]
+  ])('paragraph lists: %s', (text, cited) => {
+    expect([...tapes(text)[0].cited].sort()).toEqual(cited)
+  })
+
+  test('two tapes on a line each keep their own paragraph', () => {
+    expect(tapes('65-1204 ¶76; 63-0318 ¶100').map((t) => t.cited)).toEqual([['76'], ['100']])
+    expect(tapes('65-0725M ¶40\n¶45 of 65-0725M').map((t) => t.cited)).toEqual([['40'], ['45']])
+  })
+
+  test('a list number after the pasted quote is not its paragraph number', () => {
+    const quote =
+      'Now, the Rapture is made up of three things. First is a shout, then a voice, and then a trump.'
+    expect(tapes(`1. He said in 65-1204:\n"${quote}"\n2. My next point.`)[0].leading).toEqual([])
+  })
+
+  test('a quote of several paragraphs opens each one and closes only the last', () => {
+    const a = 'He said many things that day to all of the people who came'
+    const b = 'For God so loved the world, that he gave his only begotten Son'
+    const said = scanNotes(`“${a}\n“${b}”\nMy point.`).filter((x) => x.kind === 'said')
+    expect(said.map((x) => (x.kind === 'said' ? x.text : ''))).toEqual([a, b])
+  })
+
+  test('a quotation mark left open mid-line does not swallow the quote on the next line', () => {
+    const b = 'For God so loved the world, that he gave his only begotten Son'
+    const said = scanNotes(`He said "Amen and went on.\n"${b}"\nMy point.`).filter(
+      (x) => x.kind === 'said'
+    )
+    expect(said.map((x) => (x.kind === 'said' ? x.text : ''))).toEqual([b])
+  })
+})

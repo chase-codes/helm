@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'vitest'
 import { strToU8, zipSync } from 'fflate'
-import { docxXmlToText, markdownToText, pdfRunsToText, readNotesFile } from './notesFile'
+import {
+  docxXmlToText,
+  dropRunningLines,
+  markdownToText,
+  pdfRunsToText,
+  readNotesFile
+} from './notesFile'
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
 const p = (...runs: string[]): string =>
@@ -40,9 +46,9 @@ describe('Word', () => {
     )
   })
 
-  test('a .docx file is read whatever it is called, and only its main text', async () => {
+  test('a .docx file is read whatever it is called, its footnotes after its main text', async () => {
     const res = await readNotesFile('Sunday notes', docx(p(r('Romans 8:28')) + p(r('And we know'))))
-    expect(res).toEqual({ ok: true, text: 'Romans 8:28\nAnd we know' })
+    expect(res).toEqual({ ok: true, text: 'Romans 8:28\nAnd we know\n\na footnote' })
   })
 
   test('files Helm cannot read say what to do instead', async () => {
@@ -119,4 +125,42 @@ test('PDF runs become lines, with spaces where the page left a gap and blank lin
     run('65-1204', 50, 640)
   ])
   expect(text).toBe('John 1:1-3\nIn the beginning was the Word,\n\n65-1204')
+})
+
+describe('found in the second review', () => {
+  test('Word footnotes and endnotes are read after the notes', async () => {
+    const part = (tag: string, text: string): Uint8Array =>
+      strToU8(
+        `<w:${tag}><w:footnote><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:footnote></w:${tag}>`
+      )
+    const res = await readNotesFile(
+      'notes.docx',
+      zipSync({
+        'word/document.xml': strToU8(
+          '<w:document><w:body><w:p><w:r><w:t>John 1:1</w:t></w:r></w:p></w:body></w:document>'
+        ),
+        'word/footnotes.xml': part('footnotes', 'See also 1 Peter 1:18-19'),
+        'word/endnotes.xml': part('endnotes', '65-1204 ¶76')
+      })
+    )
+    expect(res).toEqual({ ok: true, text: 'John 1:1\n\nSee also 1 Peter 1:18-19\n\n65-1204 ¶76' })
+  })
+
+  test('a header that tops every page of a PDF is kept once, and page numbers go', () => {
+    const pages = [
+      'Sunday AM – Malachi 4:5-6\nBehold, I will send you Elijah\n1',
+      'Sunday AM – Malachi 4:5-6\nthe prophet before the coming\n2',
+      'Sunday AM – Malachi 4:5-6\nof the great and dreadful day\n3'
+    ]
+    expect(dropRunningLines(pages)).toEqual([
+      'Sunday AM – Malachi 4:5-6\nBehold, I will send you Elijah',
+      'the prophet before the coming',
+      'of the great and dreadful day'
+    ])
+  })
+
+  test('pages that only happen to start alike once are left alone', () => {
+    const pages = ['John 1:1\ntext', 'Romans 8:28\nmore', 'John 1:1\nagain', 'Luke 2\nend']
+    expect(dropRunningLines(pages)).toEqual(pages)
+  })
 })

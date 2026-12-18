@@ -191,8 +191,11 @@ filed until the button at the foot is pressed. Fully offline.
 | **Printed under it / Printed before it** | Where Helm found the words it compared with the header: after the reference, or straight before one written after its text. | The flag on a row |
 | **Read as Philippians / Read as 64-0823M** | Helm read a misspelt book, or a tape number written without its letter, as the nearest one it has. | The row's quiet line |
 | **A whole chapter, named in passing. Tick it to add.** | A bare chapter in the middle of a sentence (`Revelation 10 said...`). Listed, but unticked: a whole chapter is a lot to file on a mention. | The row's quiet line |
+| **The whole chapter: the notes name no verses.** | A bare chapter standing as a header with nothing printed under it files the whole chapter, and says so. | The row's quiet line |
+| **The words under it are Romans 8:28.** | The words printed under a header are another verse altogether: a slip of the number. Both / As headed / As printed. | The flag on a row |
+| **Read from the verse numbers** | The wording under the header is a translation Helm does not have, so the printed verse numbers were compared instead. | The flag on a row |
 | **Found by its words** | A quoted line with no reference that Helm placed in the Bible or the tapes. | The row's quiet line |
-| **Already in the schedule / Same as the one just above** | Why a row starts unticked: the schedule holds it already, or the notes say the same thing twice in one spot. | The row's quiet line |
+| **Already in the schedule / Same as the one just above / Part of the one just above** | Why a row starts unticked: the schedule holds it already, the notes say the same thing twice in one spot, or a sub-point cites a verse of the reading right above it. Added to the row's flag when it has one. | The row's quiet line |
 | **Also on line 12. Filed again here.** | The notes come back to a verse or a quote further down. It stays ticked and files a second time, so the schedule follows the sermon. | The row's quiet line |
 | **Add 9 verses and 3 quotes** | File the ticked rows. Counts are schedule rows. Mod+Enter is its key. Followed by `Added 9 verses and 3 quotes` with Undo for five seconds. | The dialog's button, and the rail's toast |
 

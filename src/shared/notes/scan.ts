@@ -97,14 +97,35 @@ const MORE_RE = /^\s*(?:[,;&]|and)\s*/i
 const NOT_A_COUNT =
   /^(?:says?|is|was|has|does|his|this|thus|us|as|jesus|christ|moses|tells|shows|reads|speaks|verses?|vs)$/i
 const counts = (after: string): boolean => {
-  const w = /^\s+([a-z]{2,})/.exec(after)
-  if (!w || NOT_A_COUNT.test(w[1])) return false
-  return /s$/.test(w[1]) || /^(?:people|men|women|children|fish|of)$/.test(w[1])
+  // On the same line only, in any case, and never a book's own name ("Psalm 23 Psalms...").
+  const w = /^[ \t]+([a-z]{2,})/i.exec(after)
+  if (!w || NOT_A_COUNT.test(w[1]) || matchBookExact(norm(w[1]))) return false
+  return /s$/i.test(w[1]) || /^(?:people|men|women|children|fish|of)$/i.test(w[1])
 }
 
 const NEXT_BOOK_RE = /^\d\s*([A-Za-z]+)\.?\s*\d/
 
 const BOOK_NAMES = BOOKS.map((b) => ({ name: b.name, plain: norm(b.name) }))
+const EVERYDAY = new Set([
+  'is',
+  'so',
+  'am',
+  'he',
+  're',
+  'no',
+  'do',
+  'to',
+  'we',
+  'me',
+  'of',
+  'on',
+  'in',
+  'at',
+  'it',
+  'la',
+  'mi',
+  'ho'
+])
 const EXTRA: Record<string, string> = { rv: 'Revelation', phlm: 'Philemon', hebr: 'Hebrews' }
 
 /** A book written a way the list does not hold: a shortened name ("Lu", "1 Thes") or a
@@ -134,7 +155,8 @@ function bookOf(
   num: string | undefined,
   word: string,
   hasVerse: boolean,
-  dotted: boolean
+  dotted: boolean,
+  alone = false
 ): { book: string; guessed: boolean } | null {
   const w = norm(word)
   const capital = /^[A-Z]/.test(word)
@@ -153,7 +175,12 @@ function bookOf(
   if (FULL_NAMES.has(w)) return hasVerse || capital ? { book, guessed: false } : null
   // Abbreviations. Two letters ("Is", "So", "Am") are words first: they need a capital and
   // a verse. Longer ones need one or the other, or the full stop that marks them ("Rom.").
-  if (w.length <= 2) return capital && hasVerse ? { book, guessed: false } : null
+  // "Ps. 23" and a "Jn 3" that ends its line or its item pass too, unless the two letters
+  // are an everyday word.
+  if (w.length <= 2)
+    return capital && (hasVerse || ((dotted || alone) && !EVERYDAY.has(w)))
+      ? { book, guessed: false }
+      : null
   return hasVerse || capital || dotted ? { book, guessed: false } : null
 }
 
@@ -166,6 +193,8 @@ function readVerses(s: string, ch: number): { segs: RefSeg[]; used: number } {
     const m = RANGE_RE.exec(s.slice(i))
     if (!m) break
     const from = Number(m[1])
+    // No chapter has a verse 0: "Dan 7:00 PM" is a time.
+    if (from === 0) break
     if (m[2] !== undefined && Number(m[2]) > chapter) {
       // "1:40-2:5": to the end of this chapter, whole chapters between, then into the last.
       const lastCh = Number(m[2])
@@ -183,7 +212,8 @@ function readVerses(s: string, ch: number): { segs: RefSeg[]; used: number } {
         i += /^\d{1,3}[ab]?/i.exec(m[0])?.[0].length ?? m[0].length
         break
       }
-      segs.push({ ch: chapter, from: Math.min(from, to), to: Math.max(from, to) })
+      // "Acts 2:38-3": a range that runs backwards is not a range. Keep the verse.
+      segs.push({ ch: chapter, from, to: Math.max(from, to) })
     }
     i += m[0].length
     const more = MORE_RE.exec(s.slice(i))
@@ -225,13 +255,24 @@ const LEADING_RE = /^[ \t]*[«([]?(?:E-)?(\d{1,4})[»)\].:]?[ \t]+(?=["“‘']?
 const LINE_LABEL_RE =
   /\bE-(\d{1,4})\b|#\s?(\d{1,4})\b|\bpp?\.\s?(\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?(?!\d)|\((\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?\)|,\s?(\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?\s*$/gi
 
+/** Numbers that close the tape number's line after a dash, a colon, a comma or a stroke:
+ * "- The Rapture - 79", "- 200, 201", "/ 85", ", 76-78", "#46-47". */
+const TAIL_LABELS_RE =
+  /(?:[-–—:,/#]|^)\s*((?:E-)?\d{1,3}(?:\s*(?:,|&|and|[-–])\s*(?:E-)?\d{1,3})*)\s*[.)]?\s*$/i
+
 function lineLabels(line: string): string[] {
   const out: string[] = []
   for (const m of line.matchAll(LINE_LABEL_RE)) {
     const a = Number(m[1] ?? m[2] ?? m[3] ?? m[5] ?? m[7])
     const b = Number(m[4] ?? m[6] ?? m[8] ?? a)
-    for (let n = Math.min(a, b); n <= Math.max(a, b) && n - Math.min(a, b) < 40; n++)
-      out.push(String(n))
+    pushRange(out, a, b)
+  }
+  const tail = TAIL_LABELS_RE.exec(line)
+  if (tail) {
+    for (const part of tail[1].split(/\s*(?:,|&|and)\s*/i)) {
+      const [a, b] = part.split(/\s*[-–]\s*/).map((x) => Number(x.replace(/^E-/i, '')))
+      if (Number.isInteger(a)) pushRange(out, a, Number.isInteger(b) ? b : a)
+    }
   }
   return out
 }
@@ -239,11 +280,23 @@ function lineLabels(line: string): string[] {
 /** A paragraph named after the tape number: on the rest of its line, or opening the next. */
 function citedAfter(block: string): string[] {
   const lines = block.split('\n')
-  const next = lines.slice(1).find((l) => l.trim() !== '') ?? ''
+  let next = lines.slice(1).find((l) => l.trim() !== '') ?? ''
+  let first = lines[0]
+  // "¶45 of" running into the next tape number is that tape's paragraph, not this one's.
+  if (LEADS_ON_RE.test(next)) next = ''
+  if (lines.length === 1 && LEADS_ON_RE.test(first)) first = first.slice(0, lastBreak(first))
   return [
-    ...labelsIn(lines[0] + (/^\s*(?:¶|§|par)/i.test(next) ? ` ${next}` : '')),
-    ...lineLabels(lines[0])
+    ...labelsIn(first + (/^\s*(?:¶|§|par)/i.test(next) ? ` ${next}` : '')),
+    ...lineLabels(first)
   ]
+}
+
+const LEADS_ON_RE = /\b(?:of|from|in)\s*$/i
+/** Where the last item of a line starts: after its last ";", ",", "&" or "and". */
+function lastBreak(s: string): number {
+  let at = 0
+  for (const m of s.matchAll(/[;,&]|\band\b/gi)) at = (m.index ?? 0) + m[0].length
+  return at
 }
 
 /** The lines in quotation marks: curly quotes by nesting (a quote inside a quote is part
@@ -271,6 +324,19 @@ function quotedSpans(text: string): [number, number][] {
       // A quotation mark left open does not run on into the next paragraph.
       depth = 0
       straight = -1
+    } else if (
+      c === '\n' &&
+      (depth > 0 || straight >= 0) &&
+      /^[ \t]*["“]/.test(text.slice(i + 1, i + 12))
+    ) {
+      // The next line opens a quote of its own. A quote of several paragraphs opens each
+      // one and closes only the last, so a mark that opened this line holds the line;
+      // one left open in the middle of a line is a slip, and holds nothing.
+      const from = depth > 0 ? open : straight
+      const lineStart = text.lastIndexOf('\n', from - 1) + 1
+      if (text.slice(lineStart, from).trim() === '') out.push([from, i + 1])
+      depth = 0
+      straight = -1
     }
   }
   return out.filter(([a, b]) => b - a >= 32 && b - a <= 2002)
@@ -291,7 +357,9 @@ function leadingLabels(block: string): string[] {
     if (out.length === 0) {
       seen += 1
       if (m) out.push(Number(m[1]))
-      else if (seen >= LEADING_WITHIN) break
+      // A title, a name or a link may come first; a paragraph of text may not: after it, a
+      // number that opens a line is the pastor's next point.
+      else if (seen >= LEADING_WITHIN || line.trim().split(/\s+/).length > 12) break
     } else if (m && Number(m[1]) === out[out.length - 1] + 1) {
       out.push(Number(m[1]))
     }
@@ -299,13 +367,32 @@ function leadingLabels(block: string): string[] {
   return out.map(String)
 }
 
+/** More numbers after the first: "¶84 & 85", "pars. 86, 87, 88", "paragraphs 80 and 81". */
+const MORE_LABELS_RE = new RegExp(
+  `^\\s*(?:,|&|and)\\s*(?:E-)?(\\d{1,4})(?!\\d|:)(?:\\s*${DASH}\\s*(?:E-)?(\\d{1,4})(?!\\d))?`,
+  'i'
+)
+
+function pushRange(out: string[], a: number, b: number): void {
+  for (let n = Math.min(a, b); n <= Math.max(a, b) && n - Math.min(a, b) < 40; n++)
+    out.push(String(n))
+}
+
 function labelsIn(s: string): string[] {
   const out: string[] = []
   for (const m of s.matchAll(LABEL_RE)) {
     const a = Number(m[2])
-    const b = m[3] !== undefined ? Number(m[3]) : a
-    for (let n = Math.min(a, b); n <= Math.max(a, b) && n - Math.min(a, b) < 40; n++)
-      out.push(String(n))
+    pushRange(out, a, m[3] !== undefined ? Number(m[3]) : a)
+    let at = (m.index ?? 0) + m[0].length
+    for (;;) {
+      const more = MORE_LABELS_RE.exec(s.slice(at))
+      if (!more) break
+      // "¶76 and 2 Timothy 3:16": the number belongs to the book after it.
+      const word = /^\s*([A-Za-z]+)/.exec(s.slice(at + more[0].length))
+      if (word && matchBookExact(`${more[1]} ${norm(word[1])}`)) break
+      pushRange(out, Number(more[1]), more[2] !== undefined ? Number(more[2]) : Number(more[1]))
+      at += more[0].length
+    }
   }
   return out
 }
@@ -372,11 +459,12 @@ export function scanNotes(raw: string): ScanItem[] {
     const colon = /^\s*:\s*(?=\d)|^\.(?=\d)/.exec(after) ?? VERSE_WORD_RE.exec(after)
     const hasVerse = !!colon
     const num = m[1] ?? (m[2] ? NUMBER_WORD[m[2].toLowerCase()] : undefined)
-    let found = bookOf(num, m[3], hasVerse, m[4] === '.')
+    const alone = /^[ \t]*(?:[;,)]|\r?\n|$)/.test(after)
+    let found = bookOf(num, m[3], hasVerse, m[4] === '.', alone)
     let refStart = start
     if (!found && num) {
       // "Point 2 Mark 5:1": the number is not part of the book, so read the word alone.
-      found = bookOf(undefined, m[3], hasVerse, m[4] === '.')
+      found = bookOf(undefined, m[3], hasVerse, m[4] === '.', alone)
       refStart = text.indexOf(m[3], start)
     }
     if (!found) {
@@ -388,6 +476,8 @@ export function scanNotes(raw: string): ScanItem[] {
     let segs: RefSeg[]
     let end = chEnd
     if (hasVerse && colon) {
+      // "Dan 7:00 PM", "Titus 2:00": no chapter has a verse 0. A time, not a reference.
+      if (/^0/.test(after.slice(colon[0].length))) continue
       const r = readVerses(after.slice(colon[0].length), ch)
       if (r.segs.length === 0) {
         segs = [{ ch, from: null, to: null }]
@@ -418,6 +508,8 @@ export function scanNotes(raw: string): ScanItem[] {
         end += more[0].length
       }
     }
+    // "Mark 6:30 pm": a time of day.
+    if (hasVerse && /^\s*[ap]\.?m\b/i.test(text.slice(end, end + 6))) continue
     // No chapter has a verse 200: a year or a page number followed the colon.
     segs = segs.filter((g) => g.from === null || g.from <= 176)
     if (segs.length === 0) continue
@@ -506,7 +598,13 @@ export function scanNotes(raw: string): ScanItem[] {
     if (f.kind === 'verse') return { ...f, line, block, pre }
     // A paragraph named just before the number, on its line ("¶76 of 65-1204"), or after it.
     const lineStart = starts[line - 1]
-    const before = text.slice(Math.max(lineStart, f.start - 40), f.start)
+    let before = text.slice(
+      Math.max(lineStart, f.start - 40, i > 0 ? finds[i - 1].end : 0),
+      f.start
+    )
+    // "65-1204 ¶76; 63-0318 ¶100": what follows the tape before, up to the break, is its.
+    if (i > 0 && finds[i - 1].kind === 'tape' && finds[i - 1].end > lineStart)
+      before = before.slice(lastBreak(before))
     const cited = [...new Set([...labelsIn(before), ...citedAfter(block)])]
     return { ...f, line, block, pre, cited, leading: leadingLabels(block) }
   })
