@@ -41,16 +41,17 @@ export function anyTwoOfMatch(groups: string[][]): string {
 }
 
 /** The quote search's first gate: the typed words as one consecutive phrase, the last one
- * a prefix because it may still be being typed. */
-export function phrasePrefixMatch(tokens: string[]): string {
-  return `"${tokens.map((t) => t.replace(/"/g, '""')).join(' ')}"*`;
+ * a prefix because it may still be being typed (`prefix` false when the caller knows it is
+ * a whole word: "the" as a word start is hundreds of index terms). */
+export function phrasePrefixMatch(tokens: string[], prefix = true): string {
+  return `"${tokens.map((t) => t.replace(/"/g, '""')).join(' ')}"${prefix ? '*' : ''}`;
 }
 
 /** Every token present (AND); only the last is a prefix, since it is the one still being
  * typed. Exact terms keep the match set small on a large corpus, where a prefix on every
  * word of "the lord is in the house" matches most of the library. */
-export function andMatch(tokens: string[]): string {
-  return tokens.map((t, i) => ftsTerm(t, i === tokens.length - 1)).join(' AND ');
+export function andMatch(tokens: string[], prefix = true): string {
+  return tokens.map((t, i) => ftsTerm(t, prefix && i === tokens.length - 1)).join(' AND ');
 }
 
 // Words too common to anchor a phrase piece on their own: "of the" or "and i" is in most

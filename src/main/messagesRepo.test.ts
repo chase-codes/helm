@@ -229,6 +229,49 @@ describe('messagesRepo', () => {
       expect(quotes.every((q) => Number(q.msgId.slice(1)) >= 5)).toBe(true);
     });
 
+    it('finds a paraphrase: the small words left out and two words the wrong way round', () => {
+      big({ 512: 'god is bringing his sons into manifestation in these last days', 900: 'manifestation is a word, and sons are sons' });
+      expect(r.search('god bringing sons manifestation days last', null).quotes[0].label).toBe('513');
+    });
+
+    it('finds a quote through a word the library does not hold (a typo) and another ending', () => {
+      big({ 77: 'as the eagle stirreth her nest and fluttereth over her young' });
+      expect(r.search('the eagel stirring her nest', null).quotes[0].label).toBe('78');
+    });
+
+    it('puts the quote itself above a very long paragraph that holds the same words apart', () => {
+      const pad = Array.from({ length: 40 }, (_, i) => `padding${i}`).join(' ');
+      big({
+        30: `the eagle flew ${pad} and something stirreth ${pad} over her own ${pad} in the nest`,
+        77: 'as the eagle stirreth her nest and fluttereth over her young'
+      });
+      expect(r.search('the eagle stirreth her nest', null).quotes[0].label).toBe('78');
+    });
+
+    it('a last word of one or two letters is still being typed and is left out', () => {
+      big({ 77: 'as the eagle stirreth her nest and fluttereth over her young' });
+      const labels = (q: string): string[] => r.search(q, null).quotes.map((x) => x.label);
+      expect(labels('the eagle stirreth he')).toEqual(labels('the eagle stirreth'));
+      expect(labels('the eagle stirreth he')[0]).toBe('78');
+      // A space after it says the short word is finished.
+      expect(labels('the eagle stirreth up ')).toEqual(labels('the eagle stirreth up x'));
+    });
+
+    it('sees a tape installed after the first search (its own write resets what it remembers)', () => {
+      big({});
+      expect(r.search('seven thunders uttered voices', null).quotes).toEqual([]);
+      r.installIndex([{ id: 'new', tapeNo: '63-0324', title: 'The Seventh Seal', date: '', durationS: 1 }]);
+      r.installSermon('new', [{ label: '1', text: 'when the seven thunders uttered their voices' }], []);
+      const res = r.search('seven thunders uttered voices', null);
+      expect(res.quotes[0]?.msgId).toBe('new');
+      expect(r.search('seventh seal', null).tapes[0]?.id).toBe('new');
+    });
+
+    it('hands the renderer plain rows, without the scorer\'s working columns', () => {
+      big({ 77: 'as the eagle stirreth her nest and fluttereth over her young' });
+      expect(Object.keys(r.search('the eagle stirreth her nest', null).quotes[0]).sort()).toEqual(['label', 'msgId', 'ord', 'tapeNo', 'text', 'title']);
+    });
+
     it('ranks the exact word above longer words that start with it', () => {
       big({ 10: 'the trumpets and trumpets sounded, trumpets', 20: 'with the trump of God' });
       expect(r.search('trump', null).quotes[0].label).toBe('21');

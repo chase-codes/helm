@@ -94,14 +94,36 @@ describe('messageScore relevance', () => {
 
 describe('forgiving quote ranking (three or more words)', () => {
   const row = (ord: number, text: string): QuoteRow => ({ msgId: 'm', tapeNo: '65-1204', title: 'T', ord, label: String(ord), text })
-  it('puts the word-perfect phrase first, then the one with a word off, and drops scattered words', () => {
+  it('puts the word-perfect phrase first, then the one with a word off, the same words shuffled last, and drops another quote', () => {
     const rows = [
       row(1, 'the seed of the woman shall bruise the serpent'),
       row(2, 'the seed shall not be heir with the shuck'),
       row(3, 'the seeds shall not be heir with the shuck'),
       row(4, 'not heir but seed of shuck shall be')
     ]
-    expect(rankQuotesLoose('the seed shall not be heir', rows).map((r) => r.ord)).toEqual([2, 3])
+    expect(rankQuotesLoose('the seed shall not be heir', rows).map((r) => r.ord)).toEqual([2, 3, 4])
+  })
+  it('scores the best stretch, so a long paragraph holding the words far apart loses to the quote', () => {
+    const pad = Array.from({ length: 30 }, (_, i) => `pad${i}`).join(' ')
+    const rows = [row(1, `the seed ${pad} shall not ${pad} be heir ${pad}`), row(2, 'and the seed shall not be heir with the shuck')]
+    expect(rankQuotesLoose('the seed shall not be heir', rows).map((r) => r.ord)).toEqual([2])
+  })
+  it('finds the quote later in a long paragraph that has the same words scattered early', () => {
+    const pad = Array.from({ length: 12 }, (_, i) => `pad${i}`).join(' ')
+    const long = row(1, `heir be not shall seed the ${pad} ${pad} and the seed shall not be heir with the shuck`)
+    const other = row(2, 'the seed shall not be here')
+    expect(rankQuotesLoose('the seed shall not be heir', [other, long])[0].ord).toBe(1)
+  })
+  it('a rare word found outweighs a common one found, when the repo passes weights', () => {
+    const rows = [row(1, 'now the seed shall be planted'), row(2, 'so is the manifestation shall come')]
+    // "the ... shall" holds both rows up; row 2 has the rare word, row 1 the common one.
+    const q = 'the seed manifestation shall'
+    expect(rankQuotesLoose(q, rows, undefined, 12, [0.4, 0.6, 2.4, 0.6])[0].ord).toBe(2)
+    expect(rankQuotesLoose(q, rows, undefined, 12, [0.4, 2.4, 0.6, 0.6])[0].ord).toBe(1)
+  })
+  it('the word itself beats a close match, and of two equal the shorter paragraph comes first', () => {
+    const rows = [row(1, 'the seeds shall not be heir'), row(2, 'now then the seed shall not be heir today'), row(3, 'the seed shall not be heir')]
+    expect(rankQuotesLoose('the seed shall not be heir', rows).map((r) => r.ord)).toEqual([3, 2, 1])
   })
   it('needs three words', () => {
     expect(scoreQuoteLoose('seed heir', { title: '', tapeNo: '', text: 'seed heir' }).score).toBe(0)
