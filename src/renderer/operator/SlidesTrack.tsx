@@ -9,7 +9,7 @@ import {
 } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { ModalShell } from './ModalShell';
-import { modalDoneStyle } from './controls';
+import { modalDoneStyle, railAddStyle } from './controls';
 import { usePresentationState, useVideoState } from '../shared/useHelm';
 import { keyForMedia, slidesOf } from '../../shared/media/slides';
 import { isQueuedBehind, logoSlide, sameFlow } from '../../shared/presentation/core';
@@ -468,19 +468,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
   const thumbBoxStyle: CSSProperties = { width: '74px', aspectRatio: '16/9', borderRadius: '6px', overflow: 'hidden', position: 'relative', flexShrink: 0, boxShadow: `inset 0 0 0 1px ${T.border}` };
   // The add chip every rail carries at the top (Scripture's schedAddStyle, Songs' addChip),
   // in this track's colour. Import is the verb because the source is a file.
-  const importChipStyle: CSSProperties = {
-    width: '100%',
-    height: '34px',
-    borderRadius: '9px',
-    background: `${T.sermon}22`,
-    color: T.sermon,
-    fontSize: '12.5px',
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    whiteSpace: 'nowrap'
-  };
+  const importChipStyle: CSSProperties = railAddStyle(T.sermon);
   const importPopStyle: CSSProperties = {
     position: 'absolute',
     top: '38px', // opens DOWNWARD from the add chip (was bottom: 46px)

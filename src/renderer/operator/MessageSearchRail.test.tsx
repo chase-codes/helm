@@ -130,6 +130,19 @@ describe('MessageSearchRail — quote schedule list kit (#90, #88, #86)', () => 
     expect(onImportMessages).toHaveBeenCalledTimes(1)
   })
 
+  // A real secondary button, not a text link: the add chip's footprint with an outline
+  // in place of the track tint (controls.ts railSecondaryStyle).
+  it('+ Import is an outlined button the size of the add chip', () => {
+    render(<MessageSearchRail {...baseProps} add={{ label: '+ Add ¶3', onAdd: vi.fn(), planned: false }} />)
+    const add = screen.getByRole('button', { name: '+ Add ¶3' })
+    const imp = screen.getByRole('button', { name: '+ Import' })
+    expect(imp.style.height).toBe(add.style.height)
+    expect(imp.style.borderRadius).toBe(add.style.borderRadius)
+    expect(imp.style.fontSize).toBe(add.style.fontSize)
+    expect(imp.style.boxShadow).toContain('inset 0 0 0 1px')
+    expect(imp.style.background).toBe('transparent')
+  })
+
   it('Clear all sits in the QUOTE SCHEDULE header once the schedule has rows', () => {
     const onClearAll = vi.fn()
     render(<MessageSearchRail {...baseProps} scheduleRows={[scheduleRow()]} onClearAll={onClearAll} />)

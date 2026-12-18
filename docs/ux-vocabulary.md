@@ -232,7 +232,8 @@ Each is visible on the surface, so the operator is never surprised.
   cursor follows** across chapters while live. Both are stated in their rail hints.
 - **Pre-service** has the loop: `Start loop` / `Stop loop`, `Show this card`, the dwell
   control, and `IN LOOP` / `SKIPPED` instead of "planned". Where `Start loop` sits in the
-  row is decision 4, still open.
+  row is decision 4, still open. Its add chip says `+ Add a card` and nothing
+  more; the kinds of card are named in its tooltip and in the editor.
 - **Libraries confirm** (songs and media).
 - **Page tools**: chorus / bridge / tag jumps (Songs), the translation picker (Scripture),
   the tape player and `Follow along ›` (Message), video Play / Pause / Mute (Slides).

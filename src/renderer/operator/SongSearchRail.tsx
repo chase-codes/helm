@@ -9,6 +9,7 @@ import { MONO } from '../shared/fonts';
 import { DangerGhostButton } from './DangerGhostButton';
 import { UndoToast } from './UndoToast';
 import { railHint } from './railHints';
+import { railAddStyle } from './controls';
 import { useWindowedList } from '../shared/useWindowedList';
 
 export interface SongRow {
@@ -393,20 +394,7 @@ export function SongSearchRail({
     WebkitLineClamp: 2,
     WebkitBoxOrient: 'vertical'
   };
-  const addChipStyle: CSSProperties = {
-    width: '100%',
-    height: '34px',
-    marginTop: '8px',
-    padding: '0 10px',
-    borderRadius: '9px',
-    background: `${T.accent}22`,
-    color: T.accent,
-    fontSize: '12.5px',
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center'
-  };
+  const addChipStyle: CSSProperties = { ...railAddStyle(T.accent), marginTop: '8px' };
   const fillKeysRowStyle: CSSProperties = {
     width: '100%',
     height: '26px',
@@ -697,9 +685,7 @@ export function SongSearchRail({
           ))}
         </div>
         <button style={addChipStyle} onClick={onAddSong}>
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {q.trim() ? `+ Add “${q.trim()}” as a new song` : '+ Add a song'}
-          </span>
+          {q.trim() ? `+ Add “${q.trim()}” as a new song` : '+ Add a song'}
         </button>
         {/* A library chore, so it steps aside while the set has the rail. */}
         {onFillKeys && !showSchedule && (
