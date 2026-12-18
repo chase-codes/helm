@@ -8,6 +8,7 @@ import { ModeErrorBoundary } from './ModeErrorBoundary';
 import { dispatchModeKey } from './keyDispatch';
 import { PreServiceMode } from './PreServiceMode';
 import { SermonMode } from './SermonMode';
+import type { SermonTrack } from './SchedulePanel';
 import { SettingsModal, type SettingsSection } from './SettingsModal';
 import { SongsMode } from './SongsMode';
 import { ThemeCtx } from './ThemeCtx';
@@ -17,6 +18,8 @@ import { interactionVars } from './interactionVars';
 import { sanitizeOverrides, type AppActionId, type HotkeyOverrides } from '../../shared/hotkeys/actions';
 import type { ResolvedHotkey } from '../../shared/hotkeys/match';
 import { SANS } from '../shared/fonts';
+import { TourOverlay } from './tour/TourOverlay';
+import { useTour } from './tour/useTour';
 
 export type Mode = 'pre' | 'songs' | 'sermon';
 export type { ThemeMode } from '../../shared/theme';
@@ -79,6 +82,20 @@ function App(): JSX.Element {
   // dialog, and neither owns a mode.
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   useEffect(() => window.helm.feedback.onOpen(() => setFeedbackOpen(true)), []);
+
+  // The walkthrough (tour/): a step can send the operator to a page, a Sermon track or a
+  // Settings section, so it is driven from here, where all three live.
+  const [tourTrack, setTourTrack] = useState<SermonTrack | null>(null);
+  const tour = useTour({
+    page: mode,
+    goTo: useCallback((place) => {
+      if (place.page) setMode(place.page);
+      setTourTrack(place.track ?? null);
+      setFeedbackOpen(false);
+      if (place.settings) setSettingsSection(place.settings);
+      setSettingsOpen(!!place.settings);
+    }, [])
+  });
 
   // Bumped by SettingsModal after a successful bible uninstall (which, unlike install,
   // has no IPC progress broadcast for SermonMode to piggyback on) so App can mediate the
@@ -149,7 +166,9 @@ function App(): JSX.Element {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void =>
       dispatchModeKey(e, {
-        settingsOpen: settingsOpen || feedbackOpen,
+        // A walkthrough holds the keyboard the way a dialog does; its own keys stop in
+        // TourOverlay before they get here.
+        settingsOpen: settingsOpen || feedbackOpen || tour.open,
         closeSettings: () => { setSettingsOpen(false); setFeedbackOpen(false); },
         handler: keyHandlerRef.current,
         scope: mode === 'songs' ? 'songs' : mode === 'sermon' ? 'scripture' : null,
@@ -158,7 +177,7 @@ function App(): JSX.Element {
       });
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, feedbackOpen, mode, hotkeyOverrides, onAppAction]);
+  }, [settingsOpen, feedbackOpen, tour.open, mode, hotkeyOverrides, onAppAction]);
 
   // Release DOM focus from mouse-clicked buttons so the last-clicked control doesn't keep
   // a lingering :focus-visible ring once keyboard navigation begins (BUG-001). See
@@ -221,12 +240,15 @@ function App(): JSX.Element {
                 onOpenSettings={openSettings}
                 biblesRevision={biblesRevision}
                 lookupNonce={lookupNonce}
+                tourTrack={tourTrack}
               />
             </ModeErrorBoundary>
           </div>
         </div>
         {settingsOpen && (
           <SettingsModal
+            // A walkthrough step names its section; a fresh mount is how the dialog takes it.
+            key={tour.open ? settingsSection : 'settings'}
             open={settingsOpen}
             onClose={() => setSettingsOpen(false)}
             initialSection={settingsSection}
@@ -240,9 +262,14 @@ function App(): JSX.Element {
             setFamily={setFamily}
             themeMode={themeMode}
             setThemeMode={setThemeMode}
+            onStartWalkthrough={tour.startWalkthrough}
+            onStartWhatsNew={tour.startWhatsNew}
           />
         )}
         {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
+        {tour.active && (
+          <TourOverlay tour={tour.active.tour} index={tour.active.index} onNext={tour.next} onPrevious={tour.previous} onEnd={tour.end} />
+        )}
       </div>
       </ScreenLookProvider>
     </ThemeCtx.Provider>

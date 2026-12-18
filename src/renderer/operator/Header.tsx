@@ -188,7 +188,7 @@ export function Header({
           Sunday Service
         </div>
       </div>
-      <div style={modeWrapStyle}>
+      <div style={modeWrapStyle} data-tour="pages">
         {MODE_TABS.map((t) => (
           <button key={t.id} style={modeTabStyle(mode === t.id)} onClick={() => setMode(t.id)}>
             <t.Icon size={15} />
@@ -197,6 +197,9 @@ export function Header({
         ))}
       </div>
       <div style={{ flex: 1, minWidth: 0 }} />
+      {/* One box around both, for the walkthrough's ring (tour/tours.ts). `contents`
+          would keep the header's own gap but has no box to ring. */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexShrink: 0 }} data-tour="outputs">
       <ReleaseToggle hotkeyOverrides={hotkeyOverrides} />
       <div ref={outputsContainerRef} style={{ position: 'relative', flexShrink: 0 }}>
         <button
@@ -211,10 +214,12 @@ export function Header({
           <OutputViewPopover onClose={() => setViewsOpen(false)} containRef={outputsContainerRef} />
         )}
       </div>
+      </div>
       <button
         style={liveStatusStyle}
         onClick={handleLiveClick}
         data-inert={isLive ? undefined : ''}
+        data-tour="screen-chip"
         title={isLive ? 'Black the audience screen' : 'Nothing on screen'}
       >
         <span style={{ ...liveDotStyle, flexShrink: 0 }} />
@@ -231,7 +236,7 @@ export function Header({
         <button style={themeBtnStyle} onClick={toggleTheme} title="Light/dark">
           {themeMode === 'dark' ? <SunIcon size={17} /> : <MoonIcon size={17} />}
         </button>
-        <button style={themeBtnStyle} onClick={onOpenSettings} title="Settings">
+        <button style={themeBtnStyle} onClick={onOpenSettings} title="Settings" data-tour="settings">
           <SettingsIcon size={17} />
         </button>
         <button style={themeBtnStyle} onClick={onOpenFeedback} title="Send feedback">

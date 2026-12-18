@@ -1257,7 +1257,7 @@ export function SongsMode({
             <SlideHero slide={heroSlide} testId="song-hero" />
           </div>
 
-          <div style={railWrapStyle} data-testid="rail-wrap">
+          <div style={railWrapStyle} data-testid="rail-wrap" data-tour="songs-sections">
             {railCollapsed ? (
               <button
                 style={railStubStyle}

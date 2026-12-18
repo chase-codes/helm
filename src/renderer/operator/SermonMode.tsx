@@ -73,6 +73,9 @@ export interface SermonModeProps {
   // Bumped by App's scripture-lookup hotkey; the effects below force the scripture
   // track and focus the entry.
   lookupNonce: number;
+  // The track a walkthrough step is about (tour/tours.ts); null when no walkthrough is
+  // pointing at this page. The page shows that track for as long as the step is up.
+  tourTrack?: SermonTrack | null;
 }
 
 const SERMON_LEFT = { def: 270, min: 200, max: 420, anchor: 'left' } as const;
@@ -89,7 +92,8 @@ export function SermonMode({
   active,
   onOpenSettings,
   biblesRevision,
-  lookupNonce
+  lookupNonce,
+  tourTrack = null
 }: SermonModeProps): JSX.Element {
   const T = useContext(ThemeCtx);
   const dark = themeMode === 'dark';
@@ -236,6 +240,13 @@ export function SermonMode({
     const t = setTimeout(() => setTrack('scripture'), 0);
     return () => clearTimeout(t);
   }, [lookupNonce]);
+
+  // A walkthrough step about one track brings that track up, deferred for the reason above.
+  useEffect(() => {
+    if (!tourTrack) return;
+    const t = setTimeout(() => setTrack(tourTrack), 0);
+    return () => clearTimeout(t);
+  }, [tourTrack]);
 
   // Scripture-lookup hotkey, part 2: once `track` actually reads 'scripture' — either
   // already did (this effect then fires on the same tick as the nonce bump) or only after

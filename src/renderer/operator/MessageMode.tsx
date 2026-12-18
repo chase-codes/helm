@@ -913,7 +913,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
 
   return (
     <div style={rootStyle}>
-      <div style={railStyle}>
+      <div style={railStyle} data-tour="message-rail">
         <div style={{ padding: '12px 12px 10px', flexShrink: 0 }}>
           <TrackTabs theme={T} track={track} setTrack={setTrack} />
         </div>

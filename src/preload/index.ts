@@ -169,5 +169,8 @@ const api: HelmApi = {
     fallbackUrl: (p) => ipcRenderer.invoke(CH.feedbackFallbackUrl, p),
     onOpen: sub(CH.feedbackOpen),
   },
+  tour: {
+    onOpen: sub(CH.tourOpen),
+  },
 };
 contextBridge.exposeInMainWorld('helm', api);

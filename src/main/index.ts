@@ -159,6 +159,10 @@ function buildMenu(): void {
       label: 'Help',
       submenu: [
         {
+          label: 'Show the Walkthrough',
+          click: () => broadcastAll(CH.tourOpen)(null)
+        },
+        {
           label: 'Send Feedback…',
           click: () => broadcastAll(CH.feedbackOpen)(null)
         }
