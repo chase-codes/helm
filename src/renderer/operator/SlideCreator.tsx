@@ -274,8 +274,9 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
           <div>
             <div style={sectionLabel}>ADD TO</div>
             <div style={pillsWrap}>
-              <button style={{ ...pill(addToMatch), minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} onClick={() => setAddToMatch(true)} title={matched.title}>
-                {matched.title}
+              <button style={pill(addToMatch)} onClick={() => setAddToMatch(true)} title={matched.title}>
+                {/* The pill is a flex box, so the ellipsis has to live on the text itself. */}
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{matched.title}</span>
               </button>
               <button style={pill(!addToMatch)} onClick={() => setAddToMatch(false)}>New presentation</button>
             </div>
