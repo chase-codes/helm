@@ -54,6 +54,13 @@ describe('the type and corner scale (grammar rule 12)', () => {
     expect(own).toEqual([]);
   });
 
+  // A size table (`{ radius: '7px', font: '12.5px' }`) feeds `fontSize` and `borderRadius`
+  // through a name, which the two checks above cannot see.
+  it.each(sources)('%s keeps no font or radius in a table of its own', (file) => {
+    const src = readFileSync(join(dir, file), 'utf8');
+    expect(src.match(/\b\w*(?:font|radius)\w*:\s*'[0-9.]+px'/gi) ?? []).toEqual([]);
+  });
+
   it('keeps every fitted-text exception in use', () => {
     for (const [file, exprs] of Object.entries(FITTED)) {
       const src = readFileSync(join(dir, file), 'utf8');
