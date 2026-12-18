@@ -45,7 +45,7 @@ export function TrackTabs({ theme: T, track, setTrack }: TrackTabsProps): JSX.El
   });
 
   return (
-    <div style={trackWrapStyle}>
+    <div style={trackWrapStyle} data-tour="tracks">
       {TRACK_TABS.map((t) => (
         <button key={t.id} style={trackTabStyle(t.id)} onClick={() => setTrack(t.id)}>
           {t.label}

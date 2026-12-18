@@ -764,7 +764,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   const railStyle: CSSProperties = { width: `${leftPanel.width}px`, flexShrink: 0, background: T.panel, display: 'flex', flexDirection: 'column', minHeight: 0 };
   return (
     <div style={rootStyle}>
-      <div style={railStyle}>
+      <div style={railStyle} data-tour="message-rail">
         <div style={{ padding: '12px 12px 10px', flexShrink: 0 }}>
           <TrackTabs theme={T} track={track} setTrack={setTrack} />
         </div>

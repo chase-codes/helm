@@ -39,6 +39,13 @@ const app = await electron.launch({
 await sleep(6_000)
 const op = app.windows().find((w) => w.url().includes('operator')) ?? (await app.firstWindow())
 
+// A fresh profile opens the first-run walkthrough over the console. Escape ends it; the
+// shots are of the app under it.
+if (await op.locator('[data-tour-overlay]').count()) {
+  await op.keyboard.press('Escape')
+  await sleep(400)
+}
+
 // deviceScaleFactor is fixed at launch, so the retina shots come from resizing the real
 // window rather than a viewport override (Electron ignores setViewportSize). The operator
 // window is picked by URL, not by index: displays.ts auto-attaches an output window to

@@ -533,6 +533,30 @@ Everything drawn on the audience screen is outside the scale, as it is outside t
 
 **Why:** nineteen font sizes, ten of them half-pixel steps, and twelve corner radii meant near-identical controls sat slightly off beside each other, and every new surface picked a twentieth.
 
+## The walkthrough
+
+Not a thirteenth rule, but a surface that leans on several. The walkthrough
+(`src/renderer/operator/tour/`) is one engine for the first launch and for a what's-new
+tour after an update: `tours.ts` holds the steps as data, `TourOverlay.tsx` draws any of
+them. What it promises:
+
+- **It can never touch the screen.** Nothing under the overlay can be clicked, its keys
+  (Right, Enter, Left, Escape) stop in the capture phase, and App treats an open tour as
+  an open dialog, so Enter never reaches Go live. It does not open at launch while
+  something is live (`tourAtLaunch`, `tourState.ts`); the next launch asks again.
+- **It is shown once.** However a tour ends (Done, Skip, Escape), the profile remembers
+  its id under the `tours` setting. The first-run walkthrough also marks every what's-new
+  tour shipped at that moment, so a new install is never told what is new.
+- **It points at the real thing.** A step names a `data-tour` attribute, and
+  `tours.test.ts` fails if nothing in the operator window carries it. The engine takes
+  the operator to the page, Sermon track or Settings section the step is about, and puts
+  them back on the page they started from at the end.
+- **Its buttons hold still** (rule 2): `‹ Previous` ghosts on the first step and `Next ›`
+  becomes `Done` on the last, in the same slots at the same width.
+
+To add a what's-new tour for a release, append to `WHATS_NEW` in `tours.ts`; the note at
+the top of that file is the how-to.
+
 ## Known gaps
 
 Facts as of 2026-10-12, not tasks:

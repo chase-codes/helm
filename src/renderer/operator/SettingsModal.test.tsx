@@ -59,8 +59,12 @@ function renderModal({
   onClose = () => {},
   onSongsImported = () => {},
   songSchedule = false,
-  onSongScheduleChange = () => {}
+  onSongScheduleChange = () => {},
+  onStartWalkthrough = () => {},
+  onStartWhatsNew
 }: {
+  onStartWalkthrough?: () => void
+  onStartWhatsNew?: () => void
   initialSection?: SettingsSection
   onClose?: () => void
   onSongsImported?: () => void
@@ -83,6 +87,8 @@ function renderModal({
         setFamily={() => {}}
         themeMode="dark"
         setThemeMode={() => {}}
+        onStartWalkthrough={onStartWalkthrough}
+        onStartWhatsNew={onStartWhatsNew}
       />
     </ThemeCtx.Provider>
   )
@@ -288,5 +294,22 @@ describe('SettingsModal: one solid button per section (grammar rule 11)', () => 
     renderModal({ initialSection: 'songs' })
     await act(async () => {})
     expect(document.querySelectorAll('[data-settings-hint]').length).toBe(2)
+  })
+})
+
+describe('SettingsModal: Walkthrough', () => {
+  it('starts the walkthrough from its own section, the last in the list', () => {
+    const onStartWalkthrough = vi.fn()
+    renderModal({ initialSection: 'walkthrough', onStartWalkthrough })
+    fireEvent.click(screen.getByText('Start the walkthrough'))
+    expect(onStartWalkthrough).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('See what’s new')).toBeNull()
+  })
+
+  it('offers what’s new once an update has shipped a tour', () => {
+    const onStartWhatsNew = vi.fn()
+    renderModal({ initialSection: 'walkthrough', onStartWhatsNew })
+    fireEvent.click(screen.getByText('See what’s new'))
+    expect(onStartWhatsNew).toHaveBeenCalledTimes(1)
   })
 })

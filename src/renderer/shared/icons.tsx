@@ -195,6 +195,15 @@ export function MoonIcon(p: IconProps): JSX.Element {
   )
 }
 
+export function WalkthroughIcon(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <circle cx="10" cy="10" r="7" />
+      <path d="M12.8 7.2l-1.5 4.1-4.1 1.5 1.5-4.1z" />
+    </Icon>
+  )
+}
+
 export function FeedbackIcon(p: IconProps): JSX.Element {
   return (
     <Icon {...p}>

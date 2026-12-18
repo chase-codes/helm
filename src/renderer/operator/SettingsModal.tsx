@@ -30,7 +30,8 @@ import {
   SermonIcon,
   ShortcutsIcon,
   SongsIcon,
-  ThemesIcon
+  ThemesIcon,
+  WalkthroughIcon
 } from '../shared/icons'
 import type {
   BibleInstallProgress,
@@ -66,6 +67,10 @@ export interface SettingsModalProps {
   setFamily: (f: ThemeFamily) => void
   themeMode: ThemeMode
   setThemeMode: (m: ThemeMode) => void
+  // Settings → Walkthrough. App closes Settings and starts the tour; `whatsNew` is absent
+  // while no update has shipped one.
+  onStartWalkthrough: () => void
+  onStartWhatsNew?: () => void
 }
 
 const SECTIONS = [
@@ -76,7 +81,8 @@ const SECTIONS = [
   { id: 'message', label: 'Message', Icon: MessageIcon },
   { id: 'screenLook', label: 'Screen look', Icon: ScreenLookIcon },
   { id: 'shortcuts', label: 'Shortcuts', Icon: ShortcutsIcon },
-  { id: 'songs', label: 'Songs', Icon: SongsIcon }
+  { id: 'songs', label: 'Songs', Icon: SongsIcon },
+  { id: 'walkthrough', label: 'Walkthrough', Icon: WalkthroughIcon }
 ] as const
 export type SettingsSection = (typeof SECTIONS)[number]['id']
 
@@ -95,7 +101,9 @@ export function SettingsModal({
   family,
   setFamily,
   themeMode,
-  setThemeMode
+  setThemeMode,
+  onStartWalkthrough,
+  onStartWhatsNew
 }: SettingsModalProps): JSX.Element | null {
   const T = useContext(ThemeCtx)
   // The parent only mounts this component while `open` is true (matching QuickAdd's
@@ -407,7 +415,7 @@ export function SettingsModal({
           Settings
         </div>
         <div style={bodyStyle}>
-          <div style={navStyle}>
+          <div style={navStyle} data-tour="settings-nav">
             {SECTIONS.map((s) => (
               <button
                 key={s.id}
@@ -420,7 +428,7 @@ export function SettingsModal({
             ))}
             <UpdateFooter />
           </div>
-          <div style={contentStyle}>
+          <div style={contentStyle} data-tour="settings-pane">
             {section === 'appearance' && (
               <AppearanceSettings
                 family={family}
@@ -481,6 +489,21 @@ export function SettingsModal({
                       </button>
                     ))}
                   </div>
+                </div>
+              </>
+            )}
+            {section === 'walkthrough' && (
+              <>
+                <SettingsHead title="Walkthrough" hint={SETTINGS_HINT.walkthrough} />
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button style={installBtnStyle} title={SETTINGS_TIP.walkthrough} onClick={onStartWalkthrough}>
+                    Start the walkthrough
+                  </button>
+                  {onStartWhatsNew && (
+                    <button style={ghostBtnStyle(false)} title={SETTINGS_TIP.whatsNew} onClick={onStartWhatsNew}>
+                      See what’s new
+                    </button>
+                  )}
                 </div>
               </>
             )}

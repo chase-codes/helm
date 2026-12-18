@@ -102,7 +102,7 @@ export function SchedulePanel({
   const schedAddStyle: CSSProperties = { ...railAddStyle(T.scripture), marginTop: '8px' };
 
   return (
-    <div style={panelStyle}>
+    <div style={panelStyle} data-tour="scripture-rail">
       <div style={{ padding: '12px 12px 10px', flexShrink: 0 }}>
         <TrackTabs theme={T} track={track} setTrack={setTrack} />
       </div>

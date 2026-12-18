@@ -413,6 +413,7 @@ export const CH = {
   feedbackContext: 'feedback:context', feedbackSend: 'feedback:send',
   feedbackFallbackUrl: 'feedback:fallbackUrl',
   feedbackOpen: 'feedback:open',             // main → operator (Help menu)
+  tourOpen: 'tour:open',                     // main → operator (Help menu)
 } as const;
 
 /** Payload carried by each main → renderer push channel. Pairing the channel constant
@@ -431,6 +432,7 @@ export interface PushPayloads {
   [CH.updatesStatus]: UpdateStatus;
   [CH.screenLookChanged]: ScreenLook;
   [CH.feedbackOpen]: null;
+  [CH.tourOpen]: null;
 }
 
 export interface InstalledVersion { id: string; abbr: string; name: string; language: string }
@@ -672,6 +674,10 @@ export interface HelmApi {
     context(): Promise<FeedbackContext>;
     send(p: FeedbackPayload): Promise<FeedbackSendResult>;
     fallbackUrl(p: FeedbackPayload): Promise<string>;
+    onOpen(cb: (_: null) => void): () => void;
+  };
+  /** The walkthrough (Help → Show the Walkthrough). */
+  tour: {
     onOpen(cb: (_: null) => void): () => void;
   };
 }
