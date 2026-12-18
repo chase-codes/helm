@@ -4,6 +4,7 @@ import { ModalShell } from './ModalShell';
 import type { MessageImportResult, MessageMeta } from '../../shared/types';
 import { Z_STACKED_MODAL } from './zLayers';
 import { MONO } from '../shared/fonts';
+import { modalCancelStyle, modalPrimaryStyle } from './controls';
 
 export interface MessageImportProps {
   open: boolean;
@@ -123,26 +124,8 @@ export function MessageImport({ open, onClose, onSaved }: MessageImportProps): J
     padding: '15px 22px',
     borderTop: `1px solid ${T.hairline}`
   };
-  const cancelStyle: CSSProperties = {
-    height: '38px',
-    padding: '0 18px',
-    borderRadius: '10px',
-    background: T.panel2,
-    boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '13.5px',
-    color: T.dim
-  };
-  const saveBtnStyle = (enabled: boolean): CSSProperties => ({
-    height: '38px',
-    padding: '0 20px',
-    borderRadius: '10px',
-    background: T.accent,
-    color: T.accentInk,
-    fontWeight: 700,
-    fontSize: '13.5px',
-    opacity: enabled ? 1 : 0.5,
-    cursor: enabled ? 'pointer' : 'not-allowed'
-  });
+  const cancelStyle = modalCancelStyle(T);
+  const saveBtnStyle = (enabled: boolean): CSSProperties => modalPrimaryStyle(T, enabled);
   const errorStyle: CSSProperties = { fontSize: '13px', color: T.live };
   const noParasStyle: CSSProperties = { fontSize: '12px', color: T.dim, padding: '0 22px 10px' };
 

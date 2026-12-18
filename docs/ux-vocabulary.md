@@ -208,7 +208,11 @@ Enter in the title, is its key. Items it makes list as `Made in Helm · N slides
 - No Bible installed: "Install a Bible in Settings → Bibles" (`INSTALL_HINT`,
   `src/shared/scripture/labels.ts`), everywhere it is needed.
 - Settings → Message: `Install the tapes` downloads the sermon transcripts; a stopped
-  install shows why with `Retry`, the same shape as a Bible install.
+  install shows why with `Retry`, the same shape as a Bible install. Under it, `+ Import a transcript` brings in one file.
+  With no tapes at all the Message rail says: "No tapes yet. **Install the tapes** in
+  Settings → Message, or bring one in with **+ Import**."
+- Settings → Bibles: an installed translation has `Delete`, then `Really delete?` in place,
+  the same two clicks as `Delete from library`. Retired: `Remove`, `Remove — sure?`.
 - Empty lists name the control that fills them in bold (grammar rule 7).
 
 ## Allowed per-page differences

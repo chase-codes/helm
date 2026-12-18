@@ -8,6 +8,7 @@ import { TitleKeyReview, type TitleKeyReviewRow } from './TitleKeyReview';
 import { defaultChecked, titleKeyNote } from './songKeysText';
 import { Z_STACKED_MODAL } from './zLayers';
 import { MONO } from '../shared/fonts';
+import { modalCancelStyle, modalPrimaryStyle } from './controls';
 
 export interface SongImportProps {
   open: boolean;
@@ -189,14 +190,8 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
     fontFamily: MONO, fontSize: '10px', letterSpacing: '0.06em',
     color, flexShrink: 0
   });
-  const cancelStyle: CSSProperties = {
-    height: '38px', padding: '0 18px', borderRadius: '10px', background: T.panel2,
-    boxShadow: `inset 0 0 0 1px ${T.border}`, fontSize: '13.5px', color: T.dim
-  };
-  const primaryStyle: CSSProperties = {
-    height: '38px', padding: '0 20px', borderRadius: '10px', background: T.accent,
-    color: T.accentInk, fontWeight: 700, fontSize: '13.5px'
-  };
+  const cancelStyle = modalCancelStyle(T);
+  const primaryStyle = modalPrimaryStyle(T);
 
   const newCount = step.name === 'review' ? step.rows.filter((r) => r.status === 'new').length : 0;
   const keysFound = step.name === 'review' ? step.titleKeys.filter((r) => r.key).length : 0;

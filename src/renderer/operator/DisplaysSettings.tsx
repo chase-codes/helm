@@ -4,6 +4,7 @@ import { useDisplayStatus } from '../shared/useHelm'
 import { OUTPUT_ROLES, OUTPUT_VIEWS } from '../../shared/displays/roles'
 import type { OutputRole, OutputViewMode } from '../../shared/types'
 import { MONO } from '../shared/fonts'
+import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor } from './controls'
 
 const VIEW_LABEL: Record<OutputViewMode, string> = {
   slides: 'Slides',
@@ -58,21 +59,8 @@ export function DisplaysSettings(): JSX.Element {
     fontWeight: 600,
     color: T.text
   }
-  const segWrapStyle: CSSProperties = {
-    display: 'flex',
-    gap: '3px',
-    background: T.panel2,
-    padding: '3px',
-    borderRadius: '8px'
-  }
-  const segStyle = (active: boolean): CSSProperties => ({
-    padding: '4px 9px',
-    borderRadius: '6px',
-    fontSize: '11.5px',
-    fontWeight: active ? 700 : 600,
-    color: active ? T.accentInk : T.dim,
-    background: active ? T.accent : 'transparent'
-  })
+  const segWrapStyle = segWrapStyleFor(T, 'sm')
+  const segStyle = (active: boolean): CSSProperties => segBtnStyleFor(T, active, 'sm')
 
   return (
     <>

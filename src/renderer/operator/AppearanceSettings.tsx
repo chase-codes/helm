@@ -1,6 +1,7 @@
 import { useContext, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { FAMILIES, type ThemeFamily, type ThemeMode } from '../../shared/theme'
+import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor } from './controls'
 
 export interface AppearanceSettingsProps {
   family: ThemeFamily
@@ -57,21 +58,8 @@ export function AppearanceSettings({
     background: bg,
     boxShadow: `inset 0 0 0 1px ${T.border}`
   })
-  const segWrapStyle: CSSProperties = {
-    display: 'inline-flex',
-    gap: '4px',
-    background: T.panel2,
-    padding: '4px',
-    borderRadius: '10px'
-  }
-  const segBtnStyle = (active: boolean): CSSProperties => ({
-    padding: '7px 16px',
-    borderRadius: '7px',
-    fontSize: '13px',
-    fontWeight: active ? 700 : 600,
-    color: active ? T.accentInk : T.dim,
-    background: active ? T.accent : 'transparent'
-  })
+  const segWrapStyle = segWrapStyleFor(T)
+  const segBtnStyle = (active: boolean): CSSProperties => segBtnStyleFor(T, active)
 
   return (
     <>

@@ -341,6 +341,7 @@ chrome. `LeaderView` renders operator-dark by design (`theme.ts:42`) and uses `D
 - `src/renderer/operator/railTint.ts:5-16`, `:25-40` — `railTint` / `tintChip`, hex-token-plus-alpha only (#91, #140).
 - `src/renderer/operator/ModalShell.tsx:27-35` — `T.scrim` / `T.modalShadow` replaced six hand-rolled rgba pairs.
 - `src/renderer/operator/zLayers.ts`, `src/renderer/shared/fonts.ts`.
+- `src/renderer/operator/controls.ts` — the one segmented control (`segWrapStyle`, `segBtnStyle`, in two sizes) and the one modal footer (`modalCancelStyle`, `modalPrimaryStyle`, whose disabled look is the transport's ghost). Settings, the popovers and every modal take these; the page-level switches (Header tabs, `TrackTabs`, the Songs rail's Schedule / Library) keep their own, a size up.
 - `src/renderer/operator/global.css:44` — the interaction layer: hover and press wash, `button:focus-visible`, the field ring (`[data-field]` for a bare input inside a framed wrapper). `src/renderer/operator/interactionVars.ts:21` `interactionVars` (set on the root at `App.tsx:162`) and `:31` `focusRing`; `interactionVars.test.ts` holds every palette's `text` to a 6-digit hex so the wash cannot silently vanish.
 - `src/shared/theme.test.ts` — contrast floor on the palettes.
 - `src/renderer/operator/PreServiceMode.test.tsx:449` — the one literal-hex guard.

@@ -6,6 +6,7 @@ import {
   FADE_SETTING,
   normalizeFadeMs
 } from '../../shared/presentation/fade'
+import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor } from './controls'
 
 /** Settings › Displays: the fade between slides. Saving the setting is the whole job: main
  *  pushes it to the screens as it is stored (ipc.ts), so a change shows on the very next
@@ -40,21 +41,8 @@ export function FadeSettings(): JSX.Element {
     marginBottom: '16px'
   }
   // The Appearance section's segmented control, value for value.
-  const segWrapStyle: CSSProperties = {
-    display: 'inline-flex',
-    gap: '4px',
-    background: T.panel2,
-    padding: '4px',
-    borderRadius: '10px'
-  }
-  const segBtnStyle = (active: boolean): CSSProperties => ({
-    padding: '7px 16px',
-    borderRadius: '7px',
-    fontSize: '13px',
-    fontWeight: active ? 700 : 600,
-    color: active ? T.accentInk : T.dim,
-    background: active ? T.accent : 'transparent'
-  })
+  const segWrapStyle = segWrapStyleFor(T)
+  const segBtnStyle = (active: boolean): CSSProperties => segBtnStyleFor(T, active)
 
   return (
     <>

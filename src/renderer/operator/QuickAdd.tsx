@@ -6,6 +6,7 @@ import { sectionsToText } from '../../shared/songs/sectionsToText';
 import type { NewSongInput, Song, SongWebCandidate, UpdateSongInput } from '../../shared/types';
 import { MONO } from '../shared/fonts';
 import { KeyPickerPopover } from './KeyPicker';
+import { modalCancelStyle, modalPrimaryStyle, segBtnStyle, segWrapStyle } from './controls';
 
 export interface QuickAddProps {
   open: boolean;
@@ -151,15 +152,9 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
     window.helm.songs.add(input).then(done, fail);
   };
 
-  const tabsWrapStyle: CSSProperties = { display: 'flex', gap: '4px', background: T.panel2, padding: '4px', borderRadius: '10px' };
+  const tabsWrapStyle = segWrapStyle(T);
   const qaTab = (active: boolean, disabled: boolean): CSSProperties => ({
-    height: '32px',
-    padding: '0 14px',
-    borderRadius: '8px',
-    fontSize: '12.5px',
-    fontWeight: active ? 700 : 600,
-    color: active ? T.accentInk : T.dim,
-    background: active ? T.accent : 'transparent',
+    ...segBtnStyle(T, active),
     opacity: disabled ? 0.5 : 1,
     cursor: disabled ? 'not-allowed' : 'pointer'
   });
@@ -188,26 +183,8 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
   };
   const previewPanelStyle: CSSProperties = { width: '320px', flexShrink: 0, display: 'flex', flexDirection: 'column', background: T.appBg };
   const cardStyle: CSSProperties = { background: T.panel2, borderRadius: '10px', padding: '11px 13px', boxShadow: `inset 0 0 0 1px ${T.hairline}` };
-  const cancelStyle: CSSProperties = {
-    height: '40px',
-    padding: '0 18px',
-    borderRadius: '10px',
-    background: T.panel2,
-    boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '14px',
-    color: T.dim
-  };
-  const saveStyle: CSSProperties = {
-    height: '40px',
-    padding: '0 20px',
-    borderRadius: '10px',
-    background: T.accent,
-    color: T.accentInk,
-    fontWeight: 700,
-    fontSize: '14px',
-    opacity: canSave ? 1 : 0.5,
-    cursor: canSave ? 'pointer' : 'not-allowed'
-  };
+  const cancelStyle = modalCancelStyle(T);
+  const saveStyle = modalPrimaryStyle(T, canSave);
 
   return (
     <ModalShell onClose={onClose} width="860px" maxWidth="96vw" height="88vh">

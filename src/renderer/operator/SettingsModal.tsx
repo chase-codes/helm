@@ -22,7 +22,6 @@ import {
   BackupsIcon,
   DisplayIcon,
   ScreenLookIcon,
-  ImportIcon,
   MessageIcon,
   SermonIcon,
   ShortcutsIcon,
@@ -66,10 +65,10 @@ const SECTIONS = [
   { id: 'backups', label: 'Backups', Icon: BackupsIcon },
   { id: 'bibles', label: 'Bibles', Icon: SermonIcon },
   { id: 'displays', label: 'Displays', Icon: DisplayIcon },
+  { id: 'message', label: 'Message', Icon: MessageIcon },
   { id: 'screenLook', label: 'Screen look', Icon: ScreenLookIcon },
   { id: 'shortcuts', label: 'Shortcuts', Icon: ShortcutsIcon },
-  { id: 'songs', label: 'Songs', Icon: SongsIcon },
-  { id: 'message', label: 'Message', Icon: MessageIcon }
+  { id: 'songs', label: 'Songs', Icon: SongsIcon }
 ] as const
 type SettingsSection = (typeof SECTIONS)[number]['id']
 
@@ -424,7 +423,7 @@ export function SettingsModal({
             style={ghostBtnStyle(confirmId === entry.id)}
             onClick={() => handleRemoveClick(entry.id)}
           >
-            {confirmId === entry.id ? 'Remove — sure?' : 'Remove'}
+            {confirmId === entry.id ? 'Really delete?' : 'Delete'}
           </button>
         </>
       )
@@ -490,7 +489,7 @@ export function SettingsModal({
               <>
                 <div style={sectionTitleStyle}>Bibles</div>
                 <div style={sectionHintStyle}>
-                  Installed translations appear in the sermon-mode compare picker. KJV ships with
+                  Installed translations appear in the translation picker on the Sermon page. KJV ships with
                   Helm and can&rsquo;t be removed.
                 </div>
                 <div>
@@ -577,7 +576,7 @@ export function SettingsModal({
                     style={{ ...ghostBtnStyle(false), display: 'inline-flex', alignItems: 'center', gap: '7px' }}
                     onClick={() => setMessageImportOpen(true)}
                   >
-                    <ImportIcon size={14} /> Import file…
+                    + Import a transcript
                   </button>
                 </div>
               </>

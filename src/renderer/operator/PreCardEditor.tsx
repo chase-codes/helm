@@ -21,6 +21,7 @@ import { SlideCanvas } from '../shared/SlideCanvas';
 import { PreVersePicker } from './PreVersePicker';
 import { usePreVerse } from './usePreVerse';
 import { CONFIRM_ARM_GUARD_MS, LIBRARY_CONFIRM_MS, LIBRARY_DELETE_ARMED } from './useLibraryDelete';
+import { modalCancelStyle, modalPrimaryStyle, segBtnStyle, segWrapStyle } from './controls';
 
 export interface PreCardEditorProps {
   card: PreCard | null;
@@ -380,45 +381,9 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
     textAlign: 'center',
     whiteSpace: 'nowrap'
   };
-  const smallGhost: CSSProperties = {
-    height: '46px',
-    padding: '0 14px',
-    borderRadius: '11px',
-    background: 'transparent',
-    boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '13px',
-    fontWeight: 600,
-    color: T.dim,
-    display: 'flex',
-    alignItems: 'center'
-  };
-  const primaryBtn: CSSProperties = {
-    height: '46px',
-    padding: '0 22px',
-    borderRadius: '11px',
-    background: blocked ? T.panel2 : T.accent,
-    color: blocked ? T.faint : T.accentInk,
-    boxShadow: blocked ? `inset 0 0 0 1px ${T.border}` : 'none',
-    fontSize: '14.5px',
-    fontWeight: 700,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '7px',
-    whiteSpace: 'nowrap'
-  };
-  const tabStyle = (active: boolean): CSSProperties => ({
-    flex: 1,
-    height: '32px',
-    borderRadius: '8px',
-    fontSize: '12.5px',
-    fontWeight: active ? 700 : 600,
-    color: active ? T.accentInk : T.dim,
-    background: active ? T.accent : T.panel2,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center'
-  });
+  const smallGhost = modalCancelStyle(T);
+  const primaryBtn = modalPrimaryStyle(T, blocked === null);
+  const tabStyle = (active: boolean): CSSProperties => segBtnStyle(T, active, 'md', true);
   const suggestStyle: CSSProperties = {
     height: '26px',
     padding: '0 10px',
@@ -429,19 +394,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
     background: `${T.accent}1c`,
     whiteSpace: 'nowrap'
   };
-  const segStyle = (on: boolean): CSSProperties => ({
-    flex: 1,
-    height: '28px',
-    borderRadius: '7px',
-    fontSize: '12px',
-    fontWeight: on ? 700 : 600,
-    color: on ? T.accentInk : T.dim,
-    background: on ? T.accent : T.panel2,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    whiteSpace: 'nowrap'
-  });
+  const segStyle = (on: boolean): CSSProperties => segBtnStyle(T, on, 'md', true);
   const columnStyle: CSSProperties = { flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column' };
 
   const cardNameField = (placeholder: string): JSX.Element => (
@@ -515,7 +468,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
         <div style={{ padding: '20px 24px 0', flexShrink: 0 }}>
           <div style={{ fontWeight: 700, fontSize: '18px' }}>{isNew ? 'Add a card to the loop' : 'Edit card'}</div>
           {isNew && (
-            <div style={{ display: 'flex', gap: '6px', marginTop: '14px' }}>
+            <div style={{ ...segWrapStyle(T, 'md', true), marginTop: '14px' }}>
               {TYPE_TABS.map((t) => (
                 <button key={t.id} style={tabStyle(t.id === peType)} onClick={() => setPeType(t.id)}>
                   {t.label}
@@ -533,7 +486,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
               <div style={{ ...columnStyle, gap: '12px' }}>
                 {preview}
                 {isNew && verse.parts.length > 1 && (
-                  <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }} data-split>
+                  <div style={segWrapStyle(T, 'md', true)} data-split>
                     <button style={segStyle(!split)} onClick={() => setSplit(false)}>
                       One card
                     </button>

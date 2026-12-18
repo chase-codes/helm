@@ -407,13 +407,14 @@ export function MessageSearchRail({
             {scheduleRows.length === 0 &&
               (hasTapes ? (
                 // Names the chip at the top of the rail (#88), which files the cued paragraph.
-                <ListEmpty>No quotes yet. Find one above or tap a paragraph, then add it with <b>+ Add</b>.</ListEmpty>
+                <ListEmpty>No quotes yet. Find one above or click a paragraph, then add it with <b>+ Add</b>.</ListEmpty>
               ) : (
                 // Nothing installed at all: a search box the operator cannot make match
-                // anything is not an invitation, so name the import instead (#88) — the
-                // + Import at the top of the rail, the same verb the Slides rail teaches.
+                // anything is not an invitation, so name what fills it instead (#88): the
+                // tape install in Settings (the fixed message in ux-vocabulary.md), then the
+                // + Import at the top of the rail for a single file.
                 <ListEmpty>
-                  No messages yet — import one with <b>+ Import</b> to search its quotes.
+                  No tapes yet. <b>Install the tapes</b> in Settings → Message, or bring one in with <b>+ Import</b>.
                 </ListEmpty>
               ))}
             {scheduleRows.map((r, i) => (

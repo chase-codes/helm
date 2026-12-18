@@ -3,7 +3,7 @@ import { ThemeCtx } from './ThemeCtx';
 import { usePreState, usePresentationState } from '../shared/useHelm';
 import { preSlideFor } from '../../shared/preservice/cards';
 import { SlideCanvas } from '../shared/SlideCanvas';
-import { ScreenBlackIcon } from '../shared/icons';
+import { GoLiveIcon, ScreenBlackIcon } from '../shared/icons';
 import { PreCardEditor } from './PreCardEditor';
 import { ListEmpty } from './ListEmpty';
 import { UndoToast } from './UndoToast';
@@ -802,6 +802,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
             title={verbs.primary.title}
             data-primary-verb
           >
+            <GoLiveIcon size={14} />
             {verbs.primary.label}
           </button>
         </div>

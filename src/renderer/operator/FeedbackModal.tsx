@@ -3,6 +3,7 @@ import { ModalShell } from './ModalShell'
 import { ThemeCtx } from './ThemeCtx'
 import { FEEDBACK_TEXT_MAX } from '../../shared/feedbackIssue'
 import type { FeedbackContext, FeedbackPayload, FeedbackSendResult, FeedbackType } from '../../shared/types'
+import { modalCancelStyle, modalPrimaryStyle, segBtnStyle, segWrapStyle } from './controls'
 
 type Phase = { k: 'edit' } | { k: 'sending' } | { k: 'sent'; url: string } | { k: 'failed'; fallback: string } | { k: 'unconfigured'; fallback: string }
 
@@ -89,12 +90,8 @@ export function FeedbackModal({ onClose }: { onClose: () => void }): JSX.Element
   const bodyStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: '14px', height: '100%' }
   const h1: CSSProperties = { fontSize: '18px', fontWeight: 700, color: T.text }
   const sub: CSSProperties = { fontSize: '13px', color: T.dim, lineHeight: 1.5 }
-  const pillsWrap: CSSProperties = { display: 'flex', gap: '4px', background: T.panel2, padding: '4px', borderRadius: '10px', alignSelf: 'flex-start' }
-  const pill = (active: boolean): CSSProperties => ({
-    height: '32px', padding: '0 14px', borderRadius: '8px', fontSize: '12.5px',
-    fontWeight: active ? 700 : 600, color: active ? T.accentInk : T.dim,
-    background: active ? T.accent : 'transparent', cursor: 'pointer',
-  })
+  const pillsWrap: CSSProperties = { ...segWrapStyle(T), alignSelf: 'flex-start' }
+  const pill = (active: boolean): CSSProperties => segBtnStyle(T, active)
   const area: CSSProperties = {
     width: '100%', minHeight: '150px', padding: '10px 12px', background: T.inputBg,
     borderRadius: '9px', boxShadow: `inset 0 0 0 1px ${T.border}`, fontSize: '13.5px', lineHeight: 1.55, resize: 'vertical',
@@ -102,12 +99,8 @@ export function FeedbackModal({ onClose }: { onClose: () => void }): JSX.Element
   const faint: CSSProperties = { fontSize: '11.5px', color: T.faint }
   const disclosure: CSSProperties = { ...faint, cursor: 'pointer', fontWeight: 600, letterSpacing: '0.04em', background: 'none', padding: 0, textAlign: 'left' }
   const row: CSSProperties = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: 'auto' }
-  const cancel: CSSProperties = { height: '40px', padding: '0 18px', borderRadius: '10px', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.border}`, fontSize: '14px', color: T.dim }
-  const primary = (enabled: boolean): CSSProperties => ({
-    height: '40px', padding: '0 20px', borderRadius: '10px', background: T.accent, color: T.accentInk,
-    fontWeight: 700, fontSize: '14px', opacity: enabled ? 1 : 0.5, cursor: enabled ? 'pointer' : 'not-allowed',
-    display: 'inline-flex', alignItems: 'center', textDecoration: 'none',
-  })
+  const cancel = modalCancelStyle(T)
+  const primary = (enabled: boolean): CSSProperties => ({ ...modalPrimaryStyle(T, enabled), textDecoration: 'none' })
   const link: CSSProperties = { color: T.accent, fontSize: '13px', textDecoration: 'underline' }
 
   const contextList = ctx && (

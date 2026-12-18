@@ -104,10 +104,10 @@ describe('MessageSearchRail — quote schedule list kit (#90, #88, #86)', () => 
 
   it('points at the import when no tapes are installed at all (#88)', () => {
     render(<MessageSearchRail {...baseProps} scheduleRows={[]} hasTapes={false} />)
-    expect(screen.getByText(/No messages yet/)).toBeTruthy()
+    expect(screen.getByText(/No tapes yet/)).toBeTruthy()
     // The empty state names the header's + Import rather than carrying a one-off button
     // of its own (the Slides rail's grammar).
-    expect(screen.getByText(/import one with/)).toBeTruthy()
+    expect(screen.getByText(/bring one in with/)).toBeTruthy()
     expect(screen.getByRole('button', { name: '+ Import' })).toBeTruthy()
   })
 
@@ -144,7 +144,7 @@ describe('MessageSearchRail — quote schedule list kit (#90, #88, #86)', () => 
 
   it('shows no empty state once the schedule has rows', () => {
     render(<MessageSearchRail {...baseProps} scheduleRows={[scheduleRow()]} hasTapes={false} />)
-    expect(screen.queryByText(/No messages yet/)).toBeNull()
+    expect(screen.queryByText(/No tapes yet/)).toBeNull()
     expect(screen.queryByText(/Search above to find a quote/)).toBeNull()
   })
 
