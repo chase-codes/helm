@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, cleanup, act, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { HERO_LINE_FONT, SongsMode } from './SongsMode';
+import { HERO_LINE_FONT, NOW_SINGING, SongsMode } from './SongsMode';
 import { LIBRARY_DELETE, LIBRARY_DELETE_ARMED } from './useLibraryDelete';
 import { ThemeCtx } from './ThemeCtx';
 import { themeFor } from '../../shared/theme';
@@ -79,6 +79,13 @@ const renderMode = (keyHandlerRef: ModeKeyHandlerRef, libraryRevision?: number):
       <SongsMode keyHandlerRef={keyHandlerRef} active libraryRevision={libraryRevision} />
     </ThemeCtx.Provider>
   );
+
+/** The hero's label line: the cued section's name, led by `NOW SINGING` only while live. */
+const heroLabel = (): HTMLElement => document.querySelector('[data-hero-label]') as HTMLElement;
+/** Wait until the hero shows this section, live or not: the mount and navigation marker.
+ * Tests about the `NOW SINGING` words themselves read `heroLabel().textContent` instead. */
+const heroShows = (section: string): Promise<void> =>
+  waitFor(() => expect(heroLabel()?.textContent?.replace(`${NOW_SINGING} · `, '')).toBe(section));
 
 const CHORUS_SONG: Song = {
   id: 's2',
@@ -362,9 +369,9 @@ describe('SongsMode hotkey jumps', () => {
     installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     act(() => keyHandlerRef.current?.onAction?.({ id: 'song.chorus' }));
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Chorus')).toBeTruthy());
+    await heroShows('Chorus');
   });
 
   it('chorus jump goes live in the same press when this song is already live', async () => {
@@ -376,7 +383,7 @@ describe('SongsMode hotkey jumps', () => {
     // onAction is registered (truthy) on the very first render, before either promise
     // resolves, so waiting on it alone races the closure below against stale pre-load state
     // (no active song / output still 'black'), and the live-follow branch never fires.
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     act(() => keyHandlerRef.current?.onAction?.({ id: 'song.chorus' }));
     await waitFor(() => expect(goLive).toHaveBeenCalledWith('song:s2:1', expect.objectContaining({ label: 'With Chorus · Chorus' })));
   });
@@ -391,9 +398,9 @@ describe('SongsMode hotkey jumps', () => {
     const { goLive } = installHelmStubWith([CHORUS_SONG], live);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     act(() => keyHandlerRef.current?.onAction?.({ id: 'song.chorus' }));
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Chorus')).toBeTruthy());
+    await heroShows('Chorus');
     expect(goLive).not.toHaveBeenCalled();
   });
 
@@ -406,9 +413,9 @@ describe('SongsMode hotkey jumps', () => {
     installHelmStubWith([CHORUS_SONG], live);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByTitle('Next section'));
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Chorus')).toBeTruthy());
+    await heroShows('Chorus');
     // No pushState: the broadcast is still in flight.
     const btn = screen.getByText('Go live').closest('button') as HTMLButtonElement;
     expect(btn.disabled).toBe(true);
@@ -419,12 +426,12 @@ describe('SongsMode hotkey jumps', () => {
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
     // Same load-timing wait as above — let the library land (and render) before firing.
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     act(() => keyHandlerRef.current?.onAction?.({ id: 'song.chorus' }));
     act(() => keyHandlerRef.current?.onAction?.({ id: 'song.chorus' }));
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Chorus 2')).toBeTruthy());
+    await heroShows('Chorus 2');
     act(() => keyHandlerRef.current?.onAction?.({ id: 'song.verse', digit: 2 }));
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 2')).toBeTruthy());
+    await heroShows('Verse 2');
   });
 
   it('opens QuickAdd with the search query prefilled as the title', async () => {
@@ -522,7 +529,7 @@ describe('SongsMode armed switching', () => {
     const { cue, goLive } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     // The initial-selection cue of s2:0 is a passive effect of the same commit that renders
     // the hero, and waitFor's MutationObserver can resolve on the DOM before that effect
     // flushes (it did, on the loaded Windows release runner) — so wait for the cue itself
@@ -544,7 +551,7 @@ describe('SongsMode armed switching', () => {
     const { goLive } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
     fireEvent.click(screen.getByTitle('Go live with Blessed Assurance'));
     expect(goLive).toHaveBeenCalledWith('song:s3:0', expect.objectContaining({ label: 'Blessed Assurance · Verse 1' }));
@@ -557,7 +564,7 @@ describe('SongsMode armed switching', () => {
     const { goLive, pushState } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
 
     // Arm and commit: goLive fires, selection moves to s3, but the stub's live state
     // (liveKey) hasn't been pushed yet — the broadcast round-trip is still in flight.
@@ -593,7 +600,7 @@ describe('SongsMode armed switching', () => {
     const { goLive } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
 
     // Arm and commit: goLive fires once, pendingSwitchRef latches to s3. The stub's live
     // state is never pushed in this test, so liveParsed stays on the OLD key (song:s2:0)
@@ -620,7 +627,7 @@ describe('SongsMode armed switching', () => {
     const { goLive } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
     act(() => keyHandlerRef.current?.onGoLive());
     expect(goLive).toHaveBeenCalledWith('song:s3:0', expect.anything());
@@ -630,7 +637,7 @@ describe('SongsMode armed switching', () => {
     installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
     expect(screen.getByText('QUEUED')).toBeTruthy();
     fireEvent.click(screen.getByText('Blessed Assurance')); // armed row toggles off
@@ -649,7 +656,7 @@ describe('SongsMode armed switching', () => {
     const { setOutput } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
     expect(screen.getByText('Take down')).toBeTruthy();
     expect(screen.getByTitle('Go live with Blessed Assurance')).toBeTruthy();
@@ -661,7 +668,7 @@ describe('SongsMode armed switching', () => {
     const { pushState, cue } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
     cue.mockClear();
     act(() => pushState({ ...LIVE_ON_S2, output: 'black' }));
@@ -675,7 +682,7 @@ describe('SongsMode armed switching', () => {
     const { pushState } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
     act(() => pushState({ ...LIVE_ON_S2, liveKey: 'scr:kjv:John:3', liveSnap: { kind: 'scripture' } }));
     await waitFor(() => expect(screen.queryByTitle(/^Go live with /)).toBeNull());
@@ -686,7 +693,7 @@ describe('SongsMode armed switching', () => {
     const { pushState } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     // Someone else (or another view) puts a different song live — nothing was armed here.
     act(() => pushState({ ...LIVE_ON_S2, liveKey: 'song:s3:0', cuedKey: 'song:s3:0' }));
     // The reconciler follows: the center snaps to the new live song without any click here.
@@ -697,7 +704,7 @@ describe('SongsMode armed switching', () => {
     const { cue } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
     await waitFor(() => expect(screen.getByText('Fanny Crosby')).toBeTruthy());
     expect(screen.queryByTitle(/^Go live with /)).toBeNull();
@@ -707,7 +714,7 @@ describe('SongsMode armed switching', () => {
   it('the primary keeps its Go live label while a song is queued (rule 2)', async () => {
     installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
     const primary = screen.getByTitle('Go live with Blessed Assurance') as HTMLButtonElement;
     expect(primary.textContent).toContain('Go live');
@@ -720,7 +727,7 @@ describe('SongsMode armed switching', () => {
     add.mockResolvedValue(NEXT_SONG);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('+ Add a song'));
     fireEvent.change(await screen.findByPlaceholderText(/Paste lyrics here/), { target: { value: 'Blessed assurance' } });
     fireEvent.click(screen.getByText('Add to library'));
@@ -735,7 +742,7 @@ describe('SongsMode escape chain', () => {
     const { setOutput } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
 
     let handled: boolean | undefined;
@@ -753,7 +760,7 @@ describe('SongsMode escape chain', () => {
     const { setOutput } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
     expect(screen.getByTitle('Go live with Blessed Assurance')).toBeTruthy();
 
@@ -799,7 +806,7 @@ describe('SongsMode escape chain', () => {
     const { setOutput } = installHelmStubWith([CHORUS_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     const input = screen.getByPlaceholderText(/Title or a lyric line/) as HTMLInputElement;
     input.focus();
     let handled: boolean | undefined;
@@ -813,7 +820,7 @@ describe('SongsMode escape chain', () => {
     installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     expect(keyHandlerRef.current?.onEscape()).toBe(false);
   });
 });
@@ -821,7 +828,7 @@ describe('SongsMode escape chain', () => {
 describe('section quick-edit', () => {
   const openSectionEditor = async (): Promise<HTMLTextAreaElement> => {
     // SONGS has one section, 'Verse 1' / ['Amazing grace']. The line renders twice at
-    // once (hero "NOW SINGING" panel + the SectionRail row) — findAllByText, not
+    // once (the hero panel + the SectionRail row) — findAllByText, not
     // findByText, since a singular query throws on that pre-existing duplicate.
     await screen.findAllByText('Amazing grace');
     fireEvent.contextMenu(screen.getAllByText('Amazing grace').at(-1)!);
@@ -1003,8 +1010,8 @@ describe('double-click to go live (#58)', () => {
   it('takes a section on double-click', async () => {
     const { take } = installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
-    fireEvent.doubleClick(screen.getAllByText('Chorus')[0]);
+    await heroShows('Verse 1');
+    fireEvent.doubleClick(within(screen.getByTestId('rail-wrap')).getByText('Chorus'));
     await waitFor(() =>
       expect(take).toHaveBeenCalledWith('song:s2:1', expect.objectContaining({ kind: 'lyrics' }))
     );
@@ -1014,8 +1021,8 @@ describe('double-click to go live (#58)', () => {
     const live: PresentationState = { output: 'live', liveKey: 'song:s2:0', liveSnap: null, cuedKey: null, cuedSnap: null };
     const { take, goLive, setOutput } = installHelmStubWith([CHORUS_SONG], live);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
-    fireEvent.doubleClick(screen.getAllByText('Verse 1')[0]);
+    await heroShows('Verse 1');
+    fireEvent.doubleClick(within(screen.getByTestId('rail-wrap')).getByText('Verse 1'));
     await waitFor(() => expect(take).toHaveBeenCalledWith('song:s2:0', expect.anything()));
     expect(goLive).not.toHaveBeenCalled();
     expect(setOutput).not.toHaveBeenCalledWith('black');
@@ -1029,8 +1036,8 @@ describe('double-click to go live (#58)', () => {
   it('a no-op take of the live section does not leave the reconciler latched', async () => {
     const { take, pushState } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
-    fireEvent.doubleClick(screen.getAllByText('Verse 1')[0]);
+    await heroShows('Verse 1');
+    fireEvent.doubleClick(within(screen.getByTestId('rail-wrap')).getByText('Verse 1'));
     await waitFor(() => expect(take).toHaveBeenCalledWith('song:s2:0', expect.anything()));
     // No broadcast for that take. The next live change is external; the center must follow.
     act(() => pushState({ ...LIVE_ON_S2, liveKey: 'song:s3:0', cuedKey: 'song:s3:0' }));
@@ -1248,7 +1255,7 @@ describe('SongsMode — Delete from library confirms rather than undoing (#90)',
       fireEvent.click(screen.getByText(LIBRARY_DELETE));
       // Escape out, then open the SECTION menu, which offers only Edit.
       fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
-      fireEvent.contextMenu(screen.getByText('Verse 1').closest('button') as HTMLElement);
+      fireEvent.contextMenu(within(screen.getByTestId('rail-wrap')).getByText('Verse 1').closest('button') as HTMLElement);
       expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeTruthy();
 
       act(() => {
@@ -1346,14 +1353,14 @@ describe('SongsMode — the transport is stable ground (#85)', () => {
   it('renders Take down in every state, ghosted while nothing is on screen', async () => {
     installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     expect(verb(/Take down/).disabled).toBe(true);
   });
 
   it('keeps the primary slot saying Go live once the cued section is on screen', async () => {
     const { goLive } = installHelmStubWith([CHORUS_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     const primary = verb(/Go live/);
     expect(primary.disabled).toBe(true);
     fireEvent.click(primary);
@@ -1366,7 +1373,7 @@ describe('SongsMode — the transport is stable ground (#85)', () => {
     const { goLive, setOutput } = installHelmStubWith([CHORUS_SONG], LIVE_ON_S2);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
 
     act(() => keyHandlerRef.current?.onGoLive());
     expect(goLive).not.toHaveBeenCalled();
@@ -1376,14 +1383,14 @@ describe('SongsMode — the transport is stable ground (#85)', () => {
   it('carries no logo toggle', async () => {
     installHelmStubWith([CHORUS_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     expect(screen.queryByRole('button', { name: /logo/i })).toBeNull();
   });
 
   it('ends with Take down then the primary slot, at a fixed width, armed or not', async () => {
     installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
 
     const order = (): (string | undefined)[] =>
       within(bar())
@@ -1402,7 +1409,7 @@ describe('SongsMode — the transport is stable ground (#85)', () => {
   it('names the armed song in the tooltip, never in the button width', async () => {
     installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     fireEvent.click(screen.getByText('Blessed Assurance'));
 
     const primary = verb(/Go live/);
@@ -1413,7 +1420,7 @@ describe('SongsMode — the transport is stable ground (#85)', () => {
   it('steps with ‹ Previous / Next ›, the unit only in the tooltip (decision 5)', async () => {
     installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     expect(verb(/Previous/).textContent?.trim()).toBe('‹ Previous');
     expect(verb(/Previous/).getAttribute('title')).toBe('Previous section');
     expect(verb(/^Next/).textContent?.trim()).toBe('Next ›');
@@ -1423,7 +1430,7 @@ describe('SongsMode — the transport is stable ground (#85)', () => {
   it('titles Take down "Black the audience screen"', async () => {
     installHelmStubWith([CHORUS_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     expect(verb(/Take down/).getAttribute('title')).toBe('Black the audience screen');
   });
 });
@@ -1461,7 +1468,7 @@ describe('SongsMode — the rail forecasts what a click will do (#89)', () => {
   it('offers NEXT? on hover only while a song holds the screen', async () => {
     installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
 
     const railRow = screen.getByText('Blessed Assurance').closest('button') as HTMLButtonElement;
     fireEvent.mouseEnter(railRow);
@@ -1476,7 +1483,7 @@ describe('SongsMode — the rail forecasts what a click will do (#89)', () => {
   it('stays quiet when nothing is live — a click there only moves the cue', async () => {
     installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
 
     fireEvent.mouseEnter(screen.getByText('Blessed Assurance').closest('button') as HTMLButtonElement);
     expect(screen.queryByText('QUEUE?')).toBeNull();
@@ -1551,27 +1558,77 @@ describe('SongsMode — collapsible section rail', () => {
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     const h = installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     renderMode(keyHandlerRef);
-    await screen.findByText('NOW SINGING · Verse 1');
+    await heroShows('Verse 1');
 
     act(() => keyHandlerRef.current?.onAction?.({ id: 'song.chorus' }));
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Chorus')).toBeTruthy());
+    await heroShows('Chorus');
     expect(h.cue).toHaveBeenCalledWith('song:s2:1', expect.objectContaining({ sectionLabel: 'Chorus' }));
   });
 });
 
-// #47: the section label ("NOW SINGING · …") must stay readable while cued-but-not-live —
+// #47: the section label must stay readable while cued-but-not-live —
 // `dim` clears 4.5:1 on panel in every palette; `faint` fails in 8 of 10.
 describe('song section label readable when not live (#47)', () => {
   it('uses dim, not faint, when the song is not live', async () => {
     installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     const keyHandlerRef: ModeKeyHandlerRef = { current: null };
     renderMode(keyHandlerRef);
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     const T = themeFor('classic', 'dark');
     const n = parseInt(T.dim.slice(1), 16);
-    expect(screen.getByText('NOW SINGING · Verse 1').style.color).toBe(
-      `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`
-    );
+    expect(heroLabel().style.color).toBe(`rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`);
+  });
+});
+
+// Polish review #5: the hero said NOW SINGING with a black screen. It names what the
+// congregation is singing, so it shows only while the cued section is the live one.
+describe('SongsMode: NOW SINGING only while live', () => {
+  it('a cued section with nothing on screen shows its name alone', async () => {
+    installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
+    renderMode({ current: null });
+    await heroShows('Verse 1');
+    expect(heroLabel().textContent).toBe('Verse 1');
+    expect(screen.queryByText(new RegExp(NOW_SINGING))).toBeNull();
+  });
+
+  it('the live section says NOW SINGING, in the accent colour', async () => {
+    installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
+    renderMode({ current: null });
+    await waitFor(() => expect(heroLabel()?.textContent).toBe(`${NOW_SINGING} · Verse 1`));
+    const n = parseInt(themeFor('classic', 'dark').accent.slice(1), 16);
+    expect(heroLabel().style.color).toBe(`rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`);
+  });
+
+  // Within the live song a section change hot-updates the screen (main's applyCue follows
+  // same-flow keys), so the section the hero moves to is the one being sung.
+  it('stepping to another section of the live song keeps the words', async () => {
+    installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
+    renderMode({ current: null });
+    await waitFor(() => expect(heroLabel()?.textContent).toBe(`${NOW_SINGING} · Verse 1`));
+    fireEvent.click(within(screen.getByTestId('rail-wrap')).getByText('Chorus'));
+    await waitFor(() => expect(heroLabel().textContent).toBe(`${NOW_SINGING} · Chorus`));
+  });
+
+  it('the label is one line, so the longer live text cannot wrap and move the lyric (rule 5)', async () => {
+    installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
+    renderMode({ current: null });
+    await heroShows('Verse 1');
+    expect(heroLabel().style.whiteSpace).toBe('nowrap');
+    expect(heroLabel().style.overflow).toBe('hidden');
+    // Too narrow for both: the section name is the last thing to give way.
+    const name = heroLabel().querySelector('[data-hero-section]') as HTMLElement;
+    expect(name.textContent).toBe('Verse 1');
+    expect(name.style.textOverflow).toBe('ellipsis');
+  });
+
+  it('another page owning the screen is not singing', async () => {
+    installHelmStubWith([CHORUS_SONG], {
+      output: 'live', liveKey: 'scr:Genesis:1:1',
+      liveSnap: null, cuedKey: null, cuedSnap: null
+    });
+    renderMode({ current: null });
+    await heroShows('Verse 1');
+    expect(heroLabel().textContent).toBe('Verse 1');
   });
 });
 
@@ -1579,7 +1636,7 @@ describe('SongsMode: red means live (rule 1)', () => {
   it('the live section card wears the red ring', async () => {
     installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     const card = within(screen.getByTestId('rail-wrap')).getByText('LIVE').closest('button') as HTMLButtonElement;
     expect(card.style.boxShadow).toBe(`inset 0 0 0 2px ${themeFor('classic', 'dark').live}`);
   });
@@ -1587,7 +1644,7 @@ describe('SongsMode: red means live (rule 1)', () => {
   it('the live hero wears the red ring and a LIVE badge; a merely cued hero does not', async () => {
     installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     const hero = document.querySelector('[data-hero-card]') as HTMLElement;
     await waitFor(() => expect(hero.style.boxShadow).toBe(`inset 0 0 0 2px ${themeFor('classic', 'dark').live}`));
     expect(within(hero).getByText('LIVE')).toBeTruthy();
@@ -1596,7 +1653,7 @@ describe('SongsMode: red means live (rule 1)', () => {
   it('no red on the hero while nothing is live', async () => {
     installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     const hero = document.querySelector('[data-hero-card]') as HTMLElement;
     expect(hero.style.boxShadow).not.toContain(themeFor('classic', 'dark').live);
     expect(within(hero).queryByText('LIVE')).toBeNull();
@@ -1607,7 +1664,7 @@ describe('SongsMode, the status chip sits top right', () => {
   it('ends the title row with the chip', async () => {
     installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     renderMode({ current: null });
-    await waitFor(() => expect(screen.getByText('NOW SINGING · Verse 1')).toBeTruthy());
+    await heroShows('Verse 1');
     const chip = document.querySelector('[data-status-chip]') as HTMLElement;
     expect(chip).toBeTruthy();
     expect(chip.parentElement?.lastElementChild).toBe(chip);
