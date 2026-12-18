@@ -5,7 +5,7 @@ import { MONO } from '../shared/fonts'
  * discoverable. Same width with or without a digit (rule 5): rows past the ninth keep the
  * column, blank, so titles stay aligned. The colour is passed in, always a theme token
  * (rule 8), because SchedulePanel and MessageSearchRail take their theme as a prop. */
-export function RowNumber({ n, color }: { n: number; color: string }): JSX.Element {
+export function RowNumber({ n, color, style: extra }: { n: number; color: string; style?: CSSProperties }): JSX.Element {
   const style: CSSProperties = {
     fontFamily: MONO,
     fontSize: '11px',
@@ -14,7 +14,8 @@ export function RowNumber({ n, color }: { n: number; color: string }): JSX.Eleme
     flexShrink: 0,
     textAlign: 'center',
     fontVariantNumeric: 'tabular-nums',
-    color
+    color,
+    ...extra
   }
   const shown = n >= 1 && n <= 9
   return (

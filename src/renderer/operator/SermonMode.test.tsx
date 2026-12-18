@@ -2804,7 +2804,7 @@ describe('SermonMode — verse text search from the entry', () => {
   // shows ("Luke 19:5") is then ALSO the hero's label — a bare getByText would find two.
   const resultRow = (label: string): HTMLButtonElement => {
     const rows = Array.from(document.querySelectorAll('[data-search-row]')) as HTMLButtonElement[]
-    const row = rows.find((r) => r.firstElementChild?.textContent === label)
+    const row = rows.find((r) => r.querySelector('[data-row-title]')?.textContent === label)
     if (!row) throw new Error(`no search result row titled "${label}"`)
     return row
   }
@@ -2884,7 +2884,7 @@ describe('SermonMode — verse text search from the entry', () => {
     fireEvent.focus(entry())
     typeInEntry('resurrection')
     await waitFor(() => expect(screen.getByText('+ Add Matthew 28:1–10')).toBeTruthy())
-    const metas = Array.from(document.querySelectorAll('[data-search-row]')).slice(0, 4).map((r) => r.children[1]?.textContent)
+    const metas = Array.from(document.querySelectorAll('[data-search-row]')).slice(0, 4).map((r) => r.querySelector('[data-row-meta]')?.textContent)
     expect(metas).toEqual(['Matthew 28:1–10', 'Mark 16:1–8', 'Luke 24:1–12', 'John 20:1–18'])
     fireEvent.keyDown(entry(), { key: 'ArrowDown' })
     fireEvent.keyDown(entry(), { key: 'ArrowDown' })

@@ -32,7 +32,7 @@ import { Z_POPOVER, Z_POPOVER_SCRIM } from './zLayers';
 import { MONO } from '../shared/fonts';
 import { railHint } from './railHints';
 import { RailHint } from './RailHint';
-import { scheduleRowStyle } from './railTint';
+import { listRowStyle } from './listRows';
 import { LiveBadge, RowStateMark } from './StateBadge';
 import type { ResolvedHotkey } from '../../shared/hotkeys/match';
 
@@ -632,11 +632,14 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
               // The whole name and line, for a name longer than two lines or a clipped kind.
               title={`${item.title} · ${metaFor(item)}`}
               style={{
-                ...scheduleRowStyle(T, T.sermon, {
+                ...listRowStyle(T, T.sermon, {
                   live: isItemLive(item),
                   selected: false,
                   current: item.id === selId
                 }),
+                // The row with a picture: the thumbnail sets its height, so the text centres on it.
+                alignItems: 'center',
+                gap: '10px',
                 padding: '8px 9px'
               }}
               onClick={() => selectItem(item)}

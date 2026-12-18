@@ -54,7 +54,6 @@ import {
   railLabelStyle,
   railRowStyle,
   railTextStyle,
-  scheduleRowStyle,
   tintChip
 } from './railTint'
 import type { CSSProperties } from 'react'
@@ -173,26 +172,6 @@ describe('live and queued signals (rule 1, decision 7)', () => {
     for (const family of FAMILY_KEYS) {
       const t = themeFor(family, 'dark')
       expect(liveRing(t)).toBe(`inset 0 0 0 2px ${t.live}`)
-    }
-  })
-
-  it('scheduleRowStyle: live outranks the selection, which outranks the cue', () => {
-    const ring = (tier: { live: boolean; selected: boolean; current: boolean }): unknown =>
-      scheduleRowStyle(T, T.scripture, tier).boxShadow
-    expect(ring({ live: true, selected: true, current: true })).toBe(liveRing(T))
-    expect(ring({ live: false, selected: true, current: true })).toBe(`inset 0 0 0 1.5px ${T.scripture}`)
-    expect(ring({ live: false, selected: false, current: true })).toBe(`inset 0 0 0 1px ${T.scripture}55`)
-    expect(ring({ live: false, selected: false, current: false })).toBe('none')
-  })
-
-  it('scheduleRowStyle never paints the cue or the selection gold or red', () => {
-    for (const tier of [
-      { live: false, selected: true, current: false },
-      { live: false, selected: false, current: true }
-    ]) {
-      const ring = String(scheduleRowStyle(T, T.message, tier).boxShadow)
-      expect(ring).not.toContain(T.accent)
-      expect(ring).not.toContain(T.live)
     }
   })
 

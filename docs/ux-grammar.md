@@ -54,7 +54,7 @@ under the row names only the part: the section on Songs, the paragraph on Messag
 - `src/renderer/operator/Header.tsx:52` — the global chip's own resolver.
 - `src/renderer/operator/transport.ts:11-13` — `go` documented as "the only colour that ever means put this on screen".
 - `src/renderer/operator/PreServiceMode.test.tsx:506` — "paints LIVE ON SCREEN with %s live" pins the chip to `T.live` across two families and asserts `#3fb950` never renders; `src/shared/presentation/screenOwner.test.ts`, `SermonCenter.test.tsx:169` and `SongsMode.test.tsx:1375` pin the `LIVE FROM <PAGE>` words and the faint tone; the first two also pin `LIVE FROM <TRACK>`.
-- `src/renderer/operator/railTint.ts:135` `liveRing`, `:166` `scheduleRowStyle` (live outranks the selection), `:61` `railRowStyle` (live ring is red, outranks a range).
+- `src/renderer/operator/railTint.ts:135` `liveRing`, `listRows.ts` `listRowStyle` (live outranks the selection), `:61` `railRowStyle` (live ring is red, outranks a range).
 - `src/renderer/operator/StateBadge.tsx` — `LiveBadge`, `CuedBadge`, `QueuedBadge`, `RowStateMark` (LIVE over QUEUED over CUED). `CuedBadge` is the only place `CUED` is drawn in the operator window: the three rails (`SectionRail.tsx`, `ChapterRail.tsx`, `ParagraphRail.tsx`), the Songs rail (`SongSearchRail.tsx`), the schedules and the media library through `RowStateMark`, and the Pre-service rail and preview header (`PreServiceMode.tsx`, with the ring order in its `rowStyle`; `PreServiceMode.test.tsx` "a picked card wears a quieter ring than the cued one").
 - `data-hero-card` on every page (`SongsMode.tsx`, `SermonCenter.tsx`, `PreServiceMode.tsx`), styled by `heroCardStyle` (`heroCard.ts`): red ring and LIVE badge only while the hero is on screen.
 - Tests: `railTint.test.ts` and `StateBadge.test.tsx` "live and queued signals"; the "live and queued signals" describes in `SchedulePanel.test.tsx`, `SlidesTrack.test.tsx`, `MessageSearchRail.test.tsx`, `SongSearchRail.test.tsx`; `theme.test.ts` "the Slides track colour is not a second green".
@@ -297,6 +297,19 @@ control is the one departure from the full-width chip: a fixed `+` slot beside e
 library row, because the chip on this rail already means "write a new song" and the thing
 being filed is the row itself.
 
+Every list is drawn with the same row. A search result (Songs, Scripture, Message), a
+schedule row (all three schedules) and a library row (Songs, Slides) are one row,
+`listRowStyle`: flat at rest, with no card and no icon tile, the title over one quiet line.
+What a row wears is the same on every page: the red ring when it is live (rule 1), a
+1.5px track-colour ring when it is in the delete-selection or under the results' keyboard
+highlight, a thin track-colour ring over a raised ground when it is cued, and the same
+thin ring alone when it is queued. The state word (`LIVE`, `QUEUED`, `CUED`) sits at the
+end of the title line. The row has two heights: two lines, and one dense line for the
+song schedule, whose rows need no second line. A result adds the words that matched under
+its title, clamped (two lines for a verse or a lyric, three for a quote) with the matched
+words in bold. Headings inside a list (`PASSAGES`, `QUOTES`, `ALSO IN LYRICS`) are one
+style too.
+
 Every list explains itself the same way too. A rail or schedule has one hint, the rail
 hint sentence, drawn by `RailHint` under its heading. It shows while the list has three
 rows or fewer (`HINT_MAX_ROWS`), when the operator is likely new to it and there is room;
@@ -310,6 +323,7 @@ register their keyboard delegate only while `active`, so a selection or a pendin
 still there on return. Every side rail resizes through `usePanelWidth` + `PanelDivider`.
 
 **Enforced by**
+- `src/renderer/operator/listRows.ts` (`listRowStyle`, `listTitleStyle`, `listMetaStyle`, `listBodyStyle`, `listHeadingStyle`, `listScrollStyle`) and `ListRow.tsx` (`ScheduleRow`, `RowHits`): the one row. Taken by `SchedulePanel.tsx`, `ScriptureSearchResults.tsx` (and so the card editor's verse finder), `MessageSearchRail.tsx`, `SongSearchRail.tsx` and `SlidesTrack.tsx`. Pinned by `listRows.test.tsx` "every search result and schedule row is the same row".
 - `src/renderer/operator/RailHint.tsx` and `railHints.ts` `HINT_MAX_ROWS` / `railHintShows`: the one hint line; each rail and schedule passes its sentence and row count and puts the same sentence in its heading's `title`. `RailHint.test.tsx`, `railHints.test.ts`, and "gives a long … the room" in `ChapterRail.test.tsx`, `SchedulePanel.test.tsx`, `MessageSearchRail.test.tsx`, `PreServiceMode.test.tsx` and `SongSchedule.test.tsx`.
 - `src/renderer/operator/useListSelection.ts:4-17` — the `ListSelection` API; `:19-26` the kit stated; `:41-55` `selectTo` pivot; `:68-104` `DeleteMenuOptions` and `deleteMenuItems`.
 - `src/shared/scripture/selection.ts:16-22`, `:24-45`, `:68-89` — `RailSelection.anchor`, the anchor precedence ladder, the carried/typed anchor rules (#22, #58).

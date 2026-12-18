@@ -151,36 +151,3 @@ export function queuedBadgeStyle(accent: string, ghost: boolean): CSSProperties 
     whiteSpace: 'nowrap'
   };
 }
-
-export interface ScheduleRowTier {
-  live: boolean;
-  /** In the delete-selection (useListSelection). */
-  selected: boolean;
-  /** The cued item (the hero shows it). */
-  current: boolean;
-}
-
-/** One row look for the three schedule-shaped lists (Scripture schedule, quote schedule,
- *  media library). Live outranks the selection so the item on screen always reads red, even
- *  inside a picked range; the selection and the cue wear the track colour, at two strengths. */
-export function scheduleRowStyle(T: Theme, accent: string, tier: ScheduleRowTier): CSSProperties {
-  const { live, selected, current } = tier;
-  return {
-    display: 'flex',
-    alignItems: 'center',
-    gap: '10px',
-    width: '100%',
-    padding: '10px 11px',
-    borderRadius: '11px',
-    cursor: 'pointer',
-    userSelect: 'none',
-    background: live || current ? T.panel3 : selected ? T.panel2 : 'transparent',
-    boxShadow: live
-      ? liveRing(T)
-      : selected
-        ? `inset 0 0 0 1.5px ${accent}`
-        : current
-          ? `inset 0 0 0 1px ${accent}55`
-          : 'none'
-  };
-}

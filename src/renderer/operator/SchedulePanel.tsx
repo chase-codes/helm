@@ -6,12 +6,11 @@ import { UndoToast } from './UndoToast';
 import { DangerGhostButton } from './DangerGhostButton';
 import { ListEmpty } from './ListEmpty';
 import { ScriptureSearchResults, type ScriptureSearchState } from './ScriptureSearchResults';
-import { scheduleRowStyle } from './railTint';
-import { RowStateMark } from './StateBadge';
+import { ScheduleRow as ScheduleListRow } from './ListRow';
+import { listScrollStyle } from './listRows';
 import { railHint } from './railHints';
 import { RailHint } from './RailHint';
 import { railAddStyle } from './controls';
-import { RowNumber } from './RowNumber';
 import { ScriptureEntry } from './ScriptureEntry';
 
 import type { SermonTrack } from '../../shared/presentation/screenOwner';
@@ -90,18 +89,6 @@ export function SchedulePanel({
 }: SchedulePanelProps): JSX.Element {
   const panelStyle: CSSProperties = { width: `${width}px`, flexShrink: 0, background: T.panel, display: 'flex', flexDirection: 'column', minHeight: 0 };
   const schedAddStyle: CSSProperties = { ...railAddStyle(T.scripture), marginTop: '8px' };
-  const iconStyle: CSSProperties = {
-    width: '28px',
-    height: '28px',
-    borderRadius: '8px',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    flexShrink: 0,
-    fontSize: '13px',
-    color: T.scripture,
-    background: `${T.scripture}22`
-  };
 
   return (
     <div style={panelStyle}>
@@ -145,30 +132,29 @@ export function SchedulePanel({
                 )}
               </div>
               <RailHint theme={T} text={SCHEDULE_HINT} rows={rows.length} style={{ padding: '0 14px 8px' }} />
-              <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 10px 12px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={listScrollStyle()}>
                 {rows.length === 0 && (
                   <ListEmpty>
                     No verses yet — enter a reference above and add it with <b>+ Add</b>.
                   </ListEmpty>
                 )}
                 {rows.map((r, i) => (
-                  <button
+                  <ScheduleListRow
                     key={r.id}
-                    style={scheduleRowStyle(T, T.scripture, { live: r.isLive, selected: r.isSelected, current: r.isCurrent })}
-                    data-schedule-row={r.id}
-                    data-selected={r.isSelected || undefined}
+                    theme={T}
+                    accent={T.scripture}
+                    n={i + 1}
+                    title={r.title}
+                    meta={r.meta}
+                    live={r.isLive}
+                    queued={r.isQueued}
+                    current={r.isCurrent}
+                    selected={r.isSelected}
                     onClick={r.onClick}
                     onDoubleClick={r.onDoubleClick}
                     onContextMenu={r.onContextMenu}
-                  >
-                    <RowNumber n={i + 1} color={T.faint} />
-                    <div style={iconStyle}>&#10013;</div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontWeight: 600, fontSize: '13.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.title}</div>
-                      <div style={{ fontSize: '11px', color: T.faint, marginTop: '1px' }}>{r.meta}</div>
-                    </div>
-                    <RowStateMark theme={T} accent={T.scripture} live={r.isLive} queued={r.isQueued} current={r.isCurrent} />
-                  </button>
+                    attrs={{ 'data-schedule-row': r.id }}
+                  />
                 ))}
               </div>
             </>

@@ -75,16 +75,18 @@ export function RowStateMark({
   accent,
   live,
   queued,
-  current
+  current,
+  style
 }: {
   theme: Theme;
   accent: string;
   live: boolean;
   queued: boolean;
   current: boolean;
+  style?: CSSProperties;
 }): JSX.Element | null {
-  if (live) return <LiveBadge theme={theme} />;
-  if (queued) return <QueuedBadge accent={accent} />;
-  if (current) return <CuedBadge theme={theme} />;
+  if (live) return <LiveBadge theme={theme} style={style} />;
+  if (queued) return <QueuedBadge accent={accent} style={style} />;
+  if (current) return <CuedBadge theme={theme} style={style} />;
   return null;
 }
