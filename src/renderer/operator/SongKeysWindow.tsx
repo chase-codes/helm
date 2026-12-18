@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import {
   useCallback,
   useContext,
@@ -114,7 +115,7 @@ function KeyRow({ r, T, selected, onSelect }: KeyRowProps): JSX.Element {
     marginBottom: `${ROW_GAP}px`,
     padding: '0 10px',
     boxSizing: 'border-box',
-    borderRadius: '10px',
+    borderRadius: RADIUS.lg,
     textAlign: 'left',
     cursor: 'pointer',
     userSelect: 'none',
@@ -126,14 +127,14 @@ function KeyRow({ r, T, selected, onSelect }: KeyRowProps): JSX.Element {
   return (
     <button style={style} onClick={() => onSelect(r.id)} aria-current={selected || undefined} data-key-row={r.id}>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ ...clip, fontWeight: 600, fontSize: '13px', color: selected ? T.accent : T.text }}>{r.title}</div>
-        <div style={{ ...clip, fontSize: '11px', color: T.faint, marginTop: '1px' }}>{r.author}</div>
+        <div style={{ ...clip, fontWeight: 600, fontSize: TYPE.body, color: selected ? T.accent : T.text }}>{r.title}</div>
+        <div style={{ ...clip, fontSize: TYPE.meta, color: T.faint, marginTop: '1px' }}>{r.author}</div>
       </div>
       {/* The key slot, as on the library rail (rule 5): fixed width, empty for no key. A legacy
           value is not a key, so it stays out of the slot and shows as "Was: …" on the right. */}
       <span
         data-key-slot
-        style={{ ...clip, width: '34px', flexShrink: 0, fontFamily: MONO, fontSize: '11px', color: T.dim, textAlign: 'right' }}
+        style={{ ...clip, width: '34px', flexShrink: 0, fontFamily: MONO, fontSize: TYPE.meta, color: T.dim, textAlign: 'right' }}
       >
         {legacy ? '' : r.key}
       </span>
@@ -465,7 +466,7 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
   const progressStyle: CSSProperties = {
     height: '18px',
     marginTop: '4px',
-    fontSize: '13px',
+    fontSize: TYPE.body,
     color: T.dim,
     whiteSpace: 'nowrap',
     overflow: 'hidden',
@@ -478,16 +479,16 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
     height: '36px',
     padding: '0 11px',
     background: T.inputBg,
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     boxShadow: `inset 0 0 0 1px ${T.border}`
   };
-  const tabWrapStyle: CSSProperties = { display: 'flex', gap: '3px', background: T.panel2, padding: '3px', borderRadius: '9px', marginTop: '8px' };
+  const tabWrapStyle: CSSProperties = { display: 'flex', gap: '3px', background: T.panel2, padding: '3px', borderRadius: RADIUS.md, marginTop: '8px' };
   const tabStyle = (on: boolean): CSSProperties => ({
     flex: 1,
     minWidth: 0,
     height: '26px',
-    borderRadius: '7px',
-    fontSize: '11.5px',
+    borderRadius: RADIUS.sm,
+    fontSize: TYPE.small,
     fontWeight: on ? 700 : 600,
     color: on ? T.accentInk : T.faint,
     background: on ? T.accent : 'transparent',
@@ -507,17 +508,17 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
     padding: '0 20px',
     borderBottom: `1px solid ${T.hairline}`,
     background: T.panel2,
-    fontSize: '13px',
+    fontSize: TYPE.body,
     color: T.dim
   };
   const secondaryStyle: CSSProperties = {
     height: '30px',
     padding: '0 14px',
     flexShrink: 0,
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     background: T.panel,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '12.5px',
+    fontSize: TYPE.body,
     fontWeight: 600,
     color: T.text
   };
@@ -540,7 +541,7 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
         </ListEmpty>
       );
     } else if (query) {
-      empty = <div style={{ padding: '14px 8px', color: T.faint, fontSize: '12.5px', lineHeight: 1.5 }}>No match for “{query}”. Try another word.</div>;
+      empty = <div style={{ padding: '14px 8px', color: T.faint, fontSize: TYPE.small, lineHeight: 1.5 }}>No match for “{query}”. Try another word.</div>;
     } else if (tab === 'none') {
       empty = (
         <ListEmpty>
@@ -558,7 +559,7 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
     <ModalShell onClose={onClose} width="900px" maxWidth="96vw" height="min(640px, 90vh)">
       <div style={headerStyle}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div style={{ fontWeight: 700, fontSize: '18px', flex: 1 }}>Song keys</div>
+          <div style={{ fontWeight: 700, fontSize: TYPE.heading, flex: 1 }}>Song keys</div>
           {/* Hidden while a review is open, so a second file never lands on top of the first. */}
           <div style={{ display: 'flex', gap: '8px', visibility: sweep || sheet ? 'hidden' : 'visible' }}>
             <button
@@ -593,14 +594,14 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
 
       {sweep ? (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 16px' }} data-title-key-review>
-          <div style={{ ...clip, height: '20px', flexShrink: 0, marginBottom: '8px', fontSize: '13px', color: T.dim }}>
+          <div style={{ ...clip, height: '20px', flexShrink: 0, marginBottom: '8px', fontSize: TYPE.body, color: T.dim }}>
             Uncheck any title to leave it as it is. Flagged ones, at the top, start unchecked.
           </div>
           <TitleKeyReview rows={reviewRows} checked={sweep.checked} onToggle={toggleSweep} />
         </div>
       ) : sheet ? (
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 16px' }} data-key-sheet>
-          <div style={{ ...clip, height: '20px', flexShrink: 0, marginBottom: '8px', fontSize: '13px', color: T.dim }} data-key-sheet-line>
+          <div style={{ ...clip, height: '20px', flexShrink: 0, marginBottom: '8px', fontSize: TYPE.body, color: T.dim }} data-key-sheet-line>
             {sheet.fileName}
             {leftOutLine(sheet.blank, sheet.same) ? ` · ${leftOutLine(sheet.blank, sheet.same)}` : ''}
           </div>
@@ -616,14 +617,14 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
                 </span>
                 <input
                   ref={searchRef}
-                  style={{ flex: 1, minWidth: 0, fontSize: '13.5px' }}
+                  style={{ flex: 1, minWidth: 0, fontSize: TYPE.body }}
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
                   placeholder="Title or author…"
                   aria-label="Search songs"
                 />
                 {!!q && (
-                  <button style={{ fontSize: '12px', color: T.dim, padding: '4px' }} onClick={() => setQ('')} aria-label="Clear search">
+                  <button style={{ fontSize: TYPE.small, color: T.dim, padding: '4px' }} onClick={() => setQ('')} aria-label="Clear search">
                     ✕
                   </button>
                 )}
@@ -642,7 +643,7 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
                   >
                     <span style={clip}>{t.label}</span>
                     {t.id === 'none' && counts && (
-                      <span data-tab-count style={{ fontFamily: MONO, fontSize: '10.5px', opacity: 0.8 }}>
+                      <span data-tab-count style={{ fontFamily: MONO, fontSize: TYPE.meta, opacity: 0.8 }}>
                         {counts.noKey}
                       </span>
                     )}
@@ -669,19 +670,19 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
           <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', padding: '18px 22px 0', background: T.appBg }}>
             {selected && (
               <>
-                <div style={{ ...clip, fontWeight: 800, fontSize: '22px', letterSpacing: '-0.01em' }} data-key-song-title>
+                <div style={{ ...clip, fontWeight: 800, fontSize: TYPE.display, letterSpacing: '-0.01em' }} data-key-song-title>
                   {selected.title}
                 </div>
-                <div style={{ ...clip, height: '18px', marginTop: '2px', fontSize: '13px', color: T.dim }}>{selected.author}</div>
+                <div style={{ ...clip, height: '18px', marginTop: '2px', fontSize: TYPE.body, color: T.dim }}>{selected.author}</div>
                 {/* Two fixed lines, so the picker below never moves with the lyrics (rule 5). */}
-                <div style={{ height: '42px', marginTop: '10px', fontSize: '13px', lineHeight: '21px', color: T.dim, fontStyle: 'italic' }} data-key-lyrics>
+                <div style={{ height: '42px', marginTop: '10px', fontSize: TYPE.body, lineHeight: '21px', color: T.dim, fontStyle: 'italic' }} data-key-lyrics>
                   {lines.map((l, i) => (
                     <div key={i} style={clip}>
                       {l}
                     </div>
                   ))}
                 </div>
-                <div style={{ ...clip, height: '18px', margin: '8px 0 10px', fontSize: '12px', color: source?.color ?? T.faint }} data-key-source>
+                <div style={{ ...clip, height: '18px', margin: '8px 0 10px', fontSize: TYPE.small, color: source?.color ?? T.faint }} data-key-source>
                   {source?.text ?? ''}
                 </div>
                 {/* Keyed by song and key: a save on Sung lately or All stays on the song, and the
@@ -721,7 +722,7 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
           </>
         ) : sheet ? (
           <>
-            <span style={{ ...clip, flex: 1, minWidth: 0, fontSize: '12px', color: T.faint }}>
+            <span style={{ ...clip, flex: 1, minWidth: 0, fontSize: TYPE.small, color: T.faint }}>
               Only Ready starts checked. A key a person set changes only when you check its row.
             </span>
             <button style={modalCancelStyle(T)} onClick={() => setSheet(null)}>

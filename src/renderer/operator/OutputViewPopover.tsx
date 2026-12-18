@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useEffect, useRef, type CSSProperties, type JSX, type RefObject } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { useDisplayStatus } from '../shared/useHelm'
@@ -54,7 +55,7 @@ export function OutputViewPopover({
     zIndex: Z_STACKED_MODAL,
     minWidth: '300px',
     background: T.panel,
-    borderRadius: '12px',
+    borderRadius: RADIUS.lg,
     boxShadow: `0 12px 40px rgba(0,0,0,0.45), inset 0 0 0 1px ${T.hairline}`,
     padding: '10px',
     display: 'flex',
@@ -70,7 +71,7 @@ export function OutputViewPopover({
   const nameStyle: CSSProperties = {
     flex: 1,
     minWidth: 0,
-    fontSize: '13px',
+    fontSize: TYPE.body,
     fontWeight: 600,
     color: T.text,
     whiteSpace: 'nowrap',
@@ -79,7 +80,7 @@ export function OutputViewPopover({
   }
   const roleStyle: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '10px',
+    fontSize: TYPE.caps,
     letterSpacing: '0.08em',
     textTransform: 'uppercase',
     color: T.faint

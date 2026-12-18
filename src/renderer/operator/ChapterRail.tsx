@@ -1,3 +1,4 @@
+import { TYPE } from './scale';
 import { useEffect, useRef, type CSSProperties, type JSX } from 'react'
 import type { Theme } from '../../shared/theme'
 import { railFont, railLabelStyle, railRowStyle, railTextStyle } from './railTint'
@@ -118,14 +119,14 @@ export function ChapterRail({
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <div
             title={HINT}
-            style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}
+            style={{ fontSize: TYPE.meta, letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}
           >
             {book} {ch}
           </div>
           <div
             style={{
               fontFamily: MONO,
-              fontSize: '10px',
+              fontSize: TYPE.caps,
               color: T.scripture
             }}
           >

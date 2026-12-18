@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import type { CSSProperties } from 'react';
 import type { Theme } from '../../shared/theme';
 import { MONO } from '../shared/fonts';
@@ -65,7 +66,7 @@ export function railRowStyle(T: Theme, accent: string, dark: boolean, tier: Rail
     width: '100%',
     textAlign: 'left',
     padding: '11px 13px',
-    borderRadius: '11px',
+    borderRadius: RADIUS.lg,
     cursor: 'pointer',
     userSelect: 'none',
     background: selected
@@ -93,7 +94,7 @@ export function railRowStyle(T: Theme, accent: string, dark: boolean, tier: Rail
 export function railLabelStyle(T: Theme, accent: string, emphasized: boolean): CSSProperties {
   return {
     fontFamily: MONO,
-    fontSize: '10.5px',
+    fontSize: TYPE.meta,
     letterSpacing: '0.08em',
     textTransform: 'uppercase',
     fontWeight: 500,
@@ -108,7 +109,7 @@ export function railBadgeStyle(T: Theme, live: boolean): CSSProperties {
     alignItems: 'center',
     gap: '5px',
     fontFamily: MONO,
-    fontSize: '9px',
+    fontSize: TYPE.micro,
     letterSpacing: '0.08em',
     fontWeight: 600,
     color: live ? T.live : T.dim
@@ -142,7 +143,7 @@ export function liveRing(T: Theme): string {
 export function queuedBadgeStyle(accent: string, ghost: boolean): CSSProperties {
   return {
     fontFamily: MONO,
-    fontSize: '9px',
+    fontSize: TYPE.micro,
     letterSpacing: '0.08em',
     fontWeight: 700,
     color: accent,

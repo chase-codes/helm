@@ -1,3 +1,4 @@
+import { RADIUS } from './scale';
 import type { CSSProperties, JSX, ReactNode } from 'react';
 import type { Slide } from '../../shared/types';
 import { SlideCanvas } from '../shared/SlideCanvas';
@@ -17,7 +18,7 @@ const boxStyle: CSSProperties = {
   margin: 'auto',
   width: SLIDE_HERO_WIDTH,
   aspectRatio: '16/9',
-  borderRadius: '10px',
+  borderRadius: RADIUS.lg,
   overflow: 'hidden',
   position: 'relative',
   boxShadow: '0 10px 30px rgba(0,0,0,.28)'
@@ -52,7 +53,7 @@ export function SlideThumb({ slide, width = 144 }: { slide: Slide; width?: numbe
   return (
     <div
       data-slide-thumb
-      style={{ width: `${width}px`, flexShrink: 0, aspectRatio: '16/9', borderRadius: '6px', overflow: 'hidden', position: 'relative', boxShadow: '0 4px 14px rgba(0,0,0,.28)' }}
+      style={{ width: `${width}px`, flexShrink: 0, aspectRatio: '16/9', borderRadius: RADIUS.sm, overflow: 'hidden', position: 'relative', boxShadow: '0 4px 14px rgba(0,0,0,.28)' }}
     >
       <SlideCanvas slide={slide} variant="audience" fill />
     </div>

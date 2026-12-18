@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { ModalShell } from './ModalShell';
@@ -162,9 +163,9 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
     height: '44px',
     padding: '0 14px',
     background: T.inputBg,
-    borderRadius: '10px',
+    borderRadius: RADIUS.lg,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '15px',
+    fontSize: TYPE.title,
     fontWeight: 600,
     color: T.text
   };
@@ -173,16 +174,16 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
     minHeight: '300px',
     padding: '14px',
     background: T.inputBg,
-    borderRadius: '10px',
+    borderRadius: RADIUS.lg,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '14px',
+    fontSize: TYPE.lead,
     lineHeight: 1.55,
     color: T.text,
     resize: 'none',
     fontFamily: "'Hanken Grotesk', system-ui"
   };
   const previewPanelStyle: CSSProperties = { width: '320px', flexShrink: 0, display: 'flex', flexDirection: 'column', background: T.appBg };
-  const cardStyle: CSSProperties = { background: T.panel2, borderRadius: '10px', padding: '11px 13px', boxShadow: `inset 0 0 0 1px ${T.hairline}` };
+  const cardStyle: CSSProperties = { background: T.panel2, borderRadius: RADIUS.lg, padding: '11px 13px', boxShadow: `inset 0 0 0 1px ${T.hairline}` };
   const cancelStyle = modalCancelStyle(T);
   const saveStyle = modalPrimaryStyle(T, canSave);
 
@@ -190,7 +191,7 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
     <ModalShell onClose={onClose} width="860px" maxWidth="96vw" height="88vh">
       <div style={{ padding: '16px 22px 0', borderBottom: `1px solid ${T.hairline}` }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <div style={{ fontWeight: 700, fontSize: '18px', flex: 1 }}>{editing ? 'Edit song' : 'Add a song'}</div>
+          <div style={{ fontWeight: 700, fontSize: TYPE.heading, flex: 1 }}>{editing ? 'Edit song' : 'Add a song'}</div>
           {!editing && (
             <div style={tabsWrapStyle}>
               <button style={qaTab(tab === 'search', false)} onClick={openSearchTab}>
@@ -208,7 +209,7 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
             </div>
           )}
         </div>
-        <div style={{ fontSize: '13px', color: T.dim, margin: '6px 0 14px', lineHeight: 1.4 }}>
+        <div style={{ fontSize: TYPE.body, color: T.dim, margin: '6px 0 14px', lineHeight: 1.4 }}>
           {tab === 'search'
             ? 'Search the web for lyrics, or paste a lyrics-page URL. You review before anything is saved.'
             : 'Leave a blank line between each verse or chorus. Helm splits and labels them automatically.'}
@@ -276,20 +277,20 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
               placeholder="Search by title and artist, or paste a lyrics-page URL"
             />
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              {searchState === 'loading' && <div style={{ fontSize: '13px', color: T.dim, padding: '8px 2px' }}>Searching…</div>}
+              {searchState === 'loading' && <div style={{ fontSize: TYPE.body, color: T.dim, padding: '8px 2px' }}>Searching…</div>}
               {searchState === 'empty' && (
-                <div style={{ fontSize: '13px', color: T.dim, padding: '8px 2px' }}>No matches — paste lyrics or try a URL.</div>
+                <div style={{ fontSize: TYPE.body, color: T.dim, padding: '8px 2px' }}>No matches — paste lyrics or try a URL.</div>
               )}
               {searchState === 'url-error' && (
-                <div style={{ fontSize: '13px', color: T.live, padding: '8px 2px' }}>
+                <div style={{ fontSize: TYPE.body, color: T.live, padding: '8px 2px' }}>
                   Couldn&rsquo;t read lyrics from that page — copy them and use Paste lyrics.
                 </div>
               )}
               {searchState === 'error' && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 2px' }}>
-                  <div style={{ fontSize: '13px', color: T.live }}>Couldn&rsquo;t reach the lyrics service — try again.</div>
+                  <div style={{ fontSize: TYPE.body, color: T.live }}>Couldn&rsquo;t reach the lyrics service — try again.</div>
                   <button
-                    style={{ height: '28px', padding: '0 12px', borderRadius: '8px', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.border}`, fontSize: '12.5px', color: T.dim }}
+                    style={{ height: '28px', padding: '0 12px', borderRadius: RADIUS.md, background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.border}`, fontSize: TYPE.body, color: T.dim }}
                     onClick={() => runSearch(query)}
                   >
                     Retry
@@ -303,7 +304,7 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
                     style={{
                       textAlign: 'left',
                       padding: '10px 12px',
-                      borderRadius: '10px',
+                      borderRadius: RADIUS.lg,
                       background: i === highlighted ? `${T.accent}22` : T.panel2,
                       boxShadow: `inset 0 0 0 1px ${i === highlighted ? T.accent : T.hairline}`,
                       display: 'flex',
@@ -313,8 +314,8 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
                     onMouseEnter={() => setHighlighted(i)}
                     onClick={() => pick(c)}
                   >
-                    <div style={{ fontSize: '14px', fontWeight: 600, color: T.text }}>{c.title}</div>
-                    <div style={{ fontSize: '12px', color: T.dim }}>
+                    <div style={{ fontSize: TYPE.lead, fontWeight: 600, color: T.text }}>{c.title}</div>
+                    <div style={{ fontSize: TYPE.small, color: T.dim }}>
                       {c.author}
                       {c.album ? ` · ${c.album}` : ''}
                       {c.duration != null ? ` · ${fmtDur(c.duration)}` : ''}
@@ -326,16 +327,16 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
           </div>
         )}
         <div style={previewPanelStyle}>
-          <div style={{ padding: '14px 18px 10px', fontSize: '12px', letterSpacing: '0.06em', color: T.faint, fontWeight: 600 }}>
+          <div style={{ padding: '14px 18px 10px', fontSize: TYPE.small, letterSpacing: '0.06em', color: T.faint, fontWeight: 600 }}>
             PREVIEW · {slides.length} slides
           </div>
           <div style={{ flex: 1, overflowY: 'auto', padding: '0 14px 14px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             {slides.map((s, i) => (
               <div key={i} style={cardStyle}>
-                <div style={{ fontFamily: MONO, fontSize: '10px', letterSpacing: '0.06em', color: T.accent, marginBottom: '6px' }}>
+                <div style={{ fontFamily: MONO, fontSize: TYPE.caps, letterSpacing: '0.06em', color: T.accent, marginBottom: '6px' }}>
                   {s.label}
                 </div>
-                <div style={{ fontSize: '13px', color: T.dim, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{s.lines.join('\n')}</div>
+                <div style={{ fontSize: TYPE.body, color: T.dim, lineHeight: 1.5, whiteSpace: 'pre-line' }}>{s.lines.join('\n')}</div>
               </div>
             ))}
           </div>
@@ -352,7 +353,7 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
           borderTop: `1px solid ${T.hairline}`
         }}
       >
-        {saveError && <div style={{ fontSize: '13px', color: T.live }}>Couldn&rsquo;t save — try again</div>}
+        {saveError && <div style={{ fontSize: TYPE.body, color: T.live }}>Couldn&rsquo;t save — try again</div>}
         <button style={cancelStyle} onClick={onClose}>
           Cancel
         </button>

@@ -1,3 +1,4 @@
+import { TYPE } from './scale';
 import type { CSSProperties, JSX } from 'react';
 import type { Theme } from '../../shared/theme';
 import { railHintShows } from './railHints';
@@ -20,7 +21,7 @@ export function RailHint({
 }): JSX.Element | null {
   if (!railHintShows(rows)) return null;
   return (
-    <div data-rail-hint style={{ fontSize: '11.5px', color: T.faint, lineHeight: 1.45, flexShrink: 0, ...style }}>
+    <div data-rail-hint style={{ fontSize: TYPE.small, color: T.faint, lineHeight: 1.45, flexShrink: 0, ...style }}>
       {text}
     </div>
   );

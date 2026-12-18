@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useRef, useState, type CSSProperties, type JSX } from 'react'
 import type { Mode, ThemeMode } from './App'
 import type { HotkeyOverrides } from '../../shared/hotkeys/actions'
@@ -74,15 +75,15 @@ export function Header({
     gap: '4px',
     background: T.panel2,
     padding: '4px',
-    borderRadius: '11px'
+    borderRadius: RADIUS.lg
   }
   const modeTabStyle = (active: boolean): CSSProperties => ({
     display: 'inline-flex',
     alignItems: 'center',
     gap: '7px',
     padding: '7px 14px',
-    borderRadius: '8px',
-    fontSize: '13.5px',
+    borderRadius: RADIUS.md,
+    fontSize: TYPE.body,
     whiteSpace: 'nowrap',
     fontWeight: active ? 700 : 600,
     color: active ? T.accentInk : T.dim,
@@ -90,7 +91,7 @@ export function Header({
   })
   const outputsChipStyle: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     letterSpacing: '0.06em',
     color: outputs > 0 ? T.dim : T.faint,
     whiteSpace: 'nowrap',
@@ -101,7 +102,7 @@ export function Header({
     gap: '7px',
     height: isLive ? '32px' : '28px',
     padding: '0 11px',
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     cursor: isLive ? 'pointer' : 'default',
     whiteSpace: 'nowrap',
     // Takes all of the squeeze until it is down to its fixed parts (dot, state word,
@@ -113,7 +114,7 @@ export function Header({
   }
   const outTextStyle: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     letterSpacing: '0.08em',
     flexShrink: 0
   }
@@ -140,13 +141,13 @@ export function Header({
   // because this is a chip inside the header's uppercase-mono status row.
   const takeDownChipStyle: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '9.5px',
+    fontSize: TYPE.micro,
     letterSpacing: '0.08em',
     fontWeight: 700,
     color: T.live,
     background: T.live + '22',
     padding: '3px 7px',
-    borderRadius: '6px',
+    borderRadius: RADIUS.sm,
     marginLeft: '2px',
     flexShrink: 0,
     display: 'inline-flex',
@@ -157,13 +158,13 @@ export function Header({
     width: '34px',
     height: '34px',
     flexShrink: 0,
-    borderRadius: '9px',
+    borderRadius: RADIUS.md,
     background: T.panel2,
     boxShadow: 'inset 0 0 0 1px ' + T.hairline,
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    fontSize: '16px',
+    fontSize: TYPE.title,
     color: T.dim
   }
 
@@ -176,7 +177,7 @@ export function Header({
         <div
           style={{
             fontWeight: 700,
-            fontSize: '16px',
+            fontSize: TYPE.title,
             letterSpacing: '-0.01em',
             minWidth: 0,
             whiteSpace: 'nowrap',
@@ -240,7 +241,7 @@ export function Header({
       <Clock
         style={{
           fontFamily: MONO,
-          fontSize: '15px',
+          fontSize: TYPE.title,
           color: T.dim,
           fontVariantNumeric: 'tabular-nums',
           whiteSpace: 'nowrap',

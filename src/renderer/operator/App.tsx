@@ -1,3 +1,4 @@
+import { TYPE } from './scale';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type JSX, type MutableRefObject } from 'react';
 import { blurOnPointerClick } from './blurOnPointerClick';
 import { suppressSpaceActivation } from './suppressSpaceActivation';
@@ -181,7 +182,7 @@ function App(): JSX.Element {
     background: theme.appBg,
     color: theme.text,
     fontFamily: SANS,
-    fontSize: '14px',
+    fontSize: TYPE.lead,
     overflow: 'hidden',
     // Hover, press and focus colours for the stylesheet's interaction layer (global.css).
     ...interactionVars(theme)

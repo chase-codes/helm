@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useEffect, useState, type CSSProperties, type JSX } from 'react';
 import { useWindowedList } from '../shared/useWindowedList';
 import { ThemeCtx } from './ThemeCtx';
@@ -173,18 +174,18 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
   const footerStyle = modalFooterStyle(T);
   const sourceBtnStyle: CSSProperties = {
     display: 'block', width: '100%', textAlign: 'left', padding: '14px 16px', marginBottom: '8px',
-    borderRadius: '10px', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '14px', fontWeight: 600, color: T.text
+    borderRadius: RADIUS.lg, background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.border}`,
+    fontSize: TYPE.lead, fontWeight: 600, color: T.text
   };
   // Fixed height, single line: the review list is windowed (#24), and the window is
   // arithmetic on ROW_H — a wrapping title would put every row below it out of place.
   const rowStyle: CSSProperties = {
     display: 'flex', alignItems: 'center', gap: '10px', padding: '0 12px', boxSizing: 'border-box',
-    height: `${ROW_H - ROW_GAP}px`, borderRadius: '8px', background: T.panel2, marginBottom: `${ROW_GAP}px`
+    height: `${ROW_H - ROW_GAP}px`, borderRadius: RADIUS.md, background: T.panel2, marginBottom: `${ROW_GAP}px`
   };
   const clipStyle: CSSProperties = { whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   const badgeStyle = (color: string): CSSProperties => ({
-    fontFamily: MONO, fontSize: '10px', letterSpacing: '0.06em',
+    fontFamily: MONO, fontSize: TYPE.caps, letterSpacing: '0.06em',
     color, flexShrink: 0
   });
   const cancelStyle = modalCancelStyle(T);
@@ -201,10 +202,10 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
       else checked.add(id);
       return { ...s, checked };
     });
-  const linkStyle: CSSProperties = { fontSize: '13px', fontWeight: 700, color: T.accent, padding: '0 2px', flexShrink: 0 };
+  const linkStyle: CSSProperties = { fontSize: TYPE.body, fontWeight: 700, color: T.accent, padding: '0 2px', flexShrink: 0 };
   // One line, above the song list and above the key list alike, so See them never moves.
   const keysLine = step.name === 'review' && keysFound > 0 && (
-    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', height: '20px', marginBottom: '10px', fontSize: '13px', color: T.dim }} data-title-keys-line>
+    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', height: '20px', marginBottom: '10px', fontSize: TYPE.body, color: T.dim }} data-title-keys-line>
       <span style={{ ...clipStyle, flex: 1, minWidth: 0 }}>
         {`Keys found in ${plural(keysFound, 'song title', 'song titles')}. They'll move from the title to the song's key.`}
       </span>
@@ -224,8 +225,8 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
       zIndex={Z_STACKED_MODAL}
     >
       <div style={headerStyle}>
-        <div style={{ fontWeight: 700, fontSize: '18px' }}>Import songs</div>
-        <div style={{ fontSize: '13px', color: T.dim, marginTop: '4px', lineHeight: 1.4 }}>
+        <div style={{ fontWeight: 700, fontSize: TYPE.heading }}>Import songs</div>
+        <div style={{ fontSize: TYPE.body, color: T.dim, marginTop: '4px', lineHeight: 1.4 }}>
           Bring an existing song library into Helm. Nothing is saved until you confirm.
         </div>
       </div>
@@ -239,7 +240,7 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
       <div style={bodyStyle} ref={setScrollEl} onScroll={onScroll}>
         {step.name === 'source' && (
           <>
-            <div style={{ fontSize: '12px', color: T.faint, marginBottom: '10px' }}>
+            <div style={{ fontSize: TYPE.small, color: T.faint, marginBottom: '10px' }}>
               WHICH PROGRAM ARE YOU COMING FROM?
             </div>
             {sources.map((s) => (
@@ -250,10 +251,10 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
           </>
         )}
 
-        {step.name === 'scanning' && <div style={{ color: T.dim, fontSize: '13px' }}>Reading the library…</div>}
+        {step.name === 'scanning' && <div style={{ color: T.dim, fontSize: TYPE.body }}>Reading the library…</div>}
 
         {step.name === 'error' && (
-          <div style={{ fontSize: '13.5px', color: T.live, lineHeight: 1.6 }}>
+          <div style={{ fontSize: TYPE.body, color: T.live, lineHeight: 1.6 }}>
             <div>{step.message}</div>
             {step.expected && (
               <div style={{ color: T.dim, marginTop: '8px' }}>
@@ -266,7 +267,7 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
         {step.name === 'review' && (
           <>
             {keysLine}
-            <div style={{ fontSize: '12px', color: T.faint, marginBottom: '10px' }}>
+            <div style={{ fontSize: TYPE.small, color: T.faint, marginBottom: '10px' }}>
               FOUND {plural(step.rows.length, 'SONG', 'SONGS').toUpperCase()}
               {step.withLayouts !== undefined &&
                 (step.withLayouts > 0
@@ -280,8 +281,8 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
                   {r.status === 'new' ? 'NEW' : r.status === 'duplicate' ? 'IN HELM' : 'UNREADABLE'}
                 </span>
                 {r.sourceStanzas !== undefined && <span style={badgeStyle(T.scripture)}>CHECK</span>}
-                <span style={{ ...clipStyle, fontSize: '13.5px', color: T.text, flex: 1, minWidth: 0 }}>{r.title}</span>
-                <span style={{ ...clipStyle, fontSize: '12px', color: T.dim, maxWidth: '45%' }}>
+                <span style={{ ...clipStyle, fontSize: TYPE.body, color: T.text, flex: 1, minWidth: 0 }}>{r.title}</span>
+                <span style={{ ...clipStyle, fontSize: TYPE.small, color: T.dim, maxWidth: '45%' }}>
                   {r.status === 'unreadable'
                     ? r.reason
                     : r.sourceStanzas !== undefined && r.parsedStanzas !== undefined
@@ -295,13 +296,13 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
         )}
 
         {step.name === 'importing' && (
-          <div style={{ color: T.dim, fontSize: '13px' }}>
+          <div style={{ color: T.dim, fontSize: TYPE.body }}>
             Importing… {step.done} of {step.total}
           </div>
         )}
 
         {step.name === 'done' && (
-          <div style={{ fontSize: '14px', color: T.text, lineHeight: 1.7 }}>
+          <div style={{ fontSize: TYPE.lead, color: T.text, lineHeight: 1.7 }}>
             <div style={{ fontWeight: 700 }}>Imported {plural(step.result.imported, 'song', 'songs')}.</div>
             {step.result.skipped > 0 && (
               <div style={{ color: T.dim }}>{plural(step.result.skipped, 'song', 'songs')} already in Helm.</div>
@@ -322,8 +323,8 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
                 <div style={{ marginTop: '10px' }}>
                   {step.result.unreadable.map((u, i) => (
                     <div key={`${u.title}-${i}`} style={rowStyle}>
-                      <span style={{ fontSize: '13.5px', color: T.text, flex: 1, minWidth: 0 }}>{u.title}</span>
-                      <span style={{ fontSize: '12px', color: T.dim }}>{u.reason}</span>
+                      <span style={{ fontSize: TYPE.body, color: T.text, flex: 1, minWidth: 0 }}>{u.title}</span>
+                      <span style={{ fontSize: TYPE.small, color: T.dim }}>{u.reason}</span>
                     </div>
                   ))}
                 </div>

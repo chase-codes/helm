@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { useDisplayStatus } from '../shared/useHelm'
@@ -25,28 +26,28 @@ export function DisplaysSettings(): JSX.Element {
     padding: '12px 4px',
     borderBottom: `1px solid ${T.hairline}`
   }
-  const nameStyle: CSSProperties = { fontSize: '13.5px', fontWeight: 600, color: T.text }
+  const nameStyle: CSSProperties = { fontSize: TYPE.body, fontWeight: 600, color: T.text }
   const specChipStyle: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     color: T.faint
   }
   const operatorTagStyle: CSSProperties = {
-    fontSize: '12.5px',
+    fontSize: TYPE.body,
     fontWeight: 600,
     color: T.accentInk,
     background: T.accent,
     padding: '4px 10px',
-    borderRadius: '6px',
+    borderRadius: RADIUS.sm,
     whiteSpace: 'nowrap'
   }
   const roleSelectStyle: CSSProperties = {
     height: '30px',
     padding: '0 8px',
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     background: T.panel2,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '12.5px',
+    fontSize: TYPE.body,
     fontWeight: 600,
     color: T.text
   }

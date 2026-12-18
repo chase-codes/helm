@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useState, type CSSProperties, type JSX } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { BibleManifestEntry } from '../../shared/types';
@@ -34,12 +35,12 @@ export function VersionPicker({ theme: T, manifest, versions, onPick, onOpenSett
   const versionBtnStyle: CSSProperties = {
     height: '46px',
     padding: '0 14px',
-    borderRadius: '11px',
+    borderRadius: RADIUS.lg,
     background: 'transparent',
     whiteSpace: 'nowrap',
     flexShrink: 0,
     boxShadow: `inset 0 0 0 1px ${versions.length > 1 || open ? T.scripture + '66' : T.border}`,
-    fontSize: '13px',
+    fontSize: TYPE.body,
     fontWeight: 600,
     color: versions.length > 1 ? T.scripture : T.dim,
     display: 'flex',
@@ -50,9 +51,10 @@ export function VersionPicker({ theme: T, manifest, versions, onPick, onOpenSett
     bottom: '46px',
     right: 0,
     zIndex: Z_POPOVER,
-    width: '290px',
+    // Wide enough for the longest name beside `Install…` at the body size.
+    width: '306px',
     background: T.panel3,
-    borderRadius: '12px',
+    borderRadius: RADIUS.lg,
     padding: '10px 8px 8px',
     boxShadow: T.floatShadow
   };
@@ -62,7 +64,7 @@ export function VersionPicker({ theme: T, manifest, versions, onPick, onOpenSett
     gap: '10px',
     width: '100%',
     padding: '9px 9px',
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     cursor: 'pointer',
     background: sel ? `${T.scripture}18` : 'transparent',
     marginBottom: '2px'
@@ -71,7 +73,7 @@ export function VersionPicker({ theme: T, manifest, versions, onPick, onOpenSett
   // faint, so the installed ones read first and its `Install…` is the loudest thing on it.
   const abbrStyle = (installed: boolean, sel: boolean): CSSProperties => ({
     fontFamily: MONO,
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     width: '38px',
     flexShrink: 0,
     fontWeight: 600,
@@ -81,7 +83,7 @@ export function VersionPicker({ theme: T, manifest, versions, onPick, onOpenSett
   const nameStyle = (installed: boolean, sel: boolean): CSSProperties => ({
     flex: 1,
     minWidth: 0,
-    fontSize: '12.5px',
+    fontSize: TYPE.body,
     fontWeight: 500,
     color: sel ? T.text : installed ? T.dim : T.faint,
     textAlign: 'left',
@@ -91,7 +93,7 @@ export function VersionPicker({ theme: T, manifest, versions, onPick, onOpenSett
   });
   const markStyle = (sel: boolean): CSSProperties => ({
     fontFamily: MONO,
-    fontSize: '8.5px',
+    fontSize: TYPE.micro,
     letterSpacing: '0.06em',
     fontWeight: 600,
     color: sel ? T.scripture : T.faint,
@@ -101,7 +103,7 @@ export function VersionPicker({ theme: T, manifest, versions, onPick, onOpenSett
   // `Install…` is something the row does, not a state it is in, so it is written as a
   // control (sentence case, the body face) and not as a PRIMARY / COMPARE tag.
   const installStyle: CSSProperties = {
-    fontSize: '11.5px',
+    fontSize: TYPE.small,
     fontWeight: 600,
     color: T.dim,
     flexShrink: 0,
@@ -123,15 +125,15 @@ export function VersionPicker({ theme: T, manifest, versions, onPick, onOpenSett
     <div style={{ position: 'relative' }}>
       <button style={versionBtnStyle} onClick={() => setOpen((o) => !o)} title="Choose translations">
         <span>{versionLabel}</span>
-        <span style={{ fontSize: '8px', marginLeft: '6px', opacity: 0.7 }}>▲</span>
+        <span style={{ fontSize: TYPE.micro, marginLeft: '6px', opacity: 0.7 }}>▲</span>
       </button>
       {open && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: Z_POPOVER_SCRIM }} onClick={() => setOpen(false)} />
           <div style={verPopStyle}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 9px 8px' }}>
-              <span style={{ fontSize: '10px', letterSpacing: '0.1em', fontWeight: 600, color: T.faint }}>TRANSLATIONS</span>
-              <span style={{ fontSize: '10.5px', color: T.faint }}>Pick two to compare</span>
+              <span style={{ fontSize: TYPE.caps, letterSpacing: '0.1em', fontWeight: 600, color: T.faint }}>TRANSLATIONS</span>
+              <span style={{ fontSize: TYPE.meta, color: T.faint }}>Pick two to compare</span>
             </div>
             {manifest.map((entry) => {
               const idx = versions.indexOf(entry.id);

@@ -1,6 +1,6 @@
 # Helm UX interaction grammar
 
-Eleven rules the operator UI follows. The code already encodes them — mostly as comments
+Twelve rules the operator UI follows. The code already encodes them — mostly as comments
 beside the guard that enforces each one — and this file consolidates them so a new
 surface inherits the rules instead of re-deciding them. Each rule cites the code and tests
 that enforce it. The rules came out of the 2026-08-15 operator UX eval and the issue cluster
@@ -362,7 +362,8 @@ tooltips say why.
 Operator chrome takes every colour from `src/shared/theme.ts` via `ThemeCtx`; tints are
 derived by suffixing a hex token with alpha (`railTint`, `tintChip`), never spelled as raw
 `rgba()`. A new semantic gets a token or it does not ship. Z-index (`zLayers.ts`) and
-type (`fonts.ts`) follow the same one-ladder rule.
+the typefaces (`fonts.ts`) follow the same one-ladder rule; sizes and corners have their
+own ladder (rule 12).
 
 Hover, press and keyboard focus are the one part of operator chrome that lives in a
 stylesheet, because an inline style cannot express them. `global.css` says where they go;
@@ -483,6 +484,55 @@ Cancel at the foot of a dialog, the tinted add chip over an outlined `+ Import` 
 - `SettingsModal.test.tsx` "one solid button per section", `DisplaysSettings.test.tsx` "says so on the page when two screens share one identity" (a caveat that changes what a click does is shown while it applies, not left to a tooltip), `BackupsSettings.test.tsx` "Back up now is the solid button; Restore is outlined".
 
 **Why:** a paragraph over every section is read once and then hides the controls, and a solid button that means "start" in one section and nothing in the next teaches the operator to ignore it.
+
+## 12. Sizes come from the scale, nowhere else.
+
+Type and corners are named, like colours (rule 8). Every `fontSize` and `borderRadius` in
+operator chrome is a step of one scale, `src/renderer/operator/scale.ts`, picked by what
+the thing is and never by eye. Two controls that are meant to match then do, because
+neither wrote its own number.
+
+| `TYPE` | px | What it is |
+|---|---|---|
+| `micro` | 9 | the letters inside a badge or key cap: `LIVE`, `CUED`, `QUEUED` |
+| `caps` | 10 | upper-case, letter-spaced headings over a list or a field |
+| `meta` | 11 | the quiet second line of a row, counts, labels set in mono |
+| `small` | 12 | hints, notes and secondary words; text that wraps in a rail |
+| `body` | 13 | the working size: row titles, controls, fields |
+| `lead` | 14 | the verbs: transport buttons and a dialog's foot; also the app root's size |
+| `title` | 16 | the title of a part of a surface: a Settings section, the service name |
+| `heading` | 18 | the title of a dialog |
+| `display` | 24 | what is cued, at the top of the page |
+
+| `RADIUS` | px | What it is |
+|---|---|---|
+| `bar` | 2 | the ends of a thin bar: a progress track, a drop line, a grip |
+| `sm` | 6 | small things inside something else: badges, key caps, thumbnails, an option in a track |
+| `md` | 8 | controls: buttons, chips, fields, list rows |
+| `lg` | 10 | containers: cards, rail cards, segmented tracks, menus, popovers, the transport verbs |
+| `xl` | 14 | the largest surfaces: the hero card and dialogs |
+| `round` | 50% | dots and round buttons |
+
+Sizes are whole pixels. A thing nested in another takes the corner step below its
+container's, so the two curves stay parallel. Text that wraps inside a rail (an empty
+list's invitation, a hint, a pre-service card's words, a paragraph) is `small`, because a
+rail is narrow and a bigger size re-wraps it. If nothing on the scale fits, the design is
+asking for a new role: add the step to `scale.ts` and to these tables, never a number at
+the call site.
+
+**Carve-outs:** text that is fitted to its box is sized by its fit, not by the scale: the
+verse and section rails size their words from the rail's width (`railFont`, `railTint.ts`),
+and the Message hero's quote from the window's (`SermonCenter.tsx` `quoteTextStyle`).
+Everything drawn on the audience screen is outside the scale, as it is outside the theme
+(rule 8's carve-out). Heights, widths, padding and gaps are layout, not scale.
+
+**Enforced by**
+- `src/renderer/operator/scale.ts` — `TYPE` (and `TYPE_PX` for the one caller that needs a number), `RADIUS`.
+- `src/renderer/operator/scale.test.ts` — reads every operator source file and fails on a `fontSize` or `borderRadius` written as a literal, a ternary's arms included; the fitted-text carve-outs are listed there by file and expression, and the test fails if one stops being used.
+- `src/renderer/operator/controls.ts` — the shared control looks (segmented control, modal foot, rail chips, Settings buttons) take their sizes from the scale, so everything built from them is on it.
+- `src/renderer/operator/global.css` — the two radii a stylesheet has to spell (a bare button's focus ring, the scrollbar thumb) are `RADIUS.sm`'s 6px.
+
+**Why:** nineteen font sizes, ten of them half-pixel steps, and twelve corner radii meant near-identical controls sat slightly off beside each other, and every new surface picked a twentieth.
 
 ## Known gaps
 

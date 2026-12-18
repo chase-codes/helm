@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 
@@ -21,10 +22,10 @@ export function ListEmpty({ children }: ListEmptyProps): JSX.Element {
   const style: CSSProperties = {
     margin: '8px 2px',
     padding: '18px 14px',
-    borderRadius: '11px',
+    borderRadius: RADIUS.lg,
     boxShadow: `inset 0 0 0 1px ${T.border}`,
     color: T.faint,
-    fontSize: '12.5px',
+    fontSize: TYPE.small,
     lineHeight: 1.5,
     textAlign: 'center'
   };

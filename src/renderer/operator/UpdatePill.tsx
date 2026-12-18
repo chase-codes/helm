@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { useDisplayStatus, useUpdateStatus } from '../shared/useHelm'
@@ -19,9 +20,9 @@ export function UpdatePill(): JSX.Element | null {
   const pillStyle: CSSProperties = {
     height: '28px',
     padding: '0 11px',
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     ...tintChip(T.accent),
-    fontSize: '11.5px',
+    fontSize: TYPE.small,
     fontWeight: 600,
     whiteSpace: 'nowrap'
   }

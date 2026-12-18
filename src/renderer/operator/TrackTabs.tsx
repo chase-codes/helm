@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import type { CSSProperties, JSX } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { SermonTrack } from './SchedulePanel';
@@ -20,7 +21,7 @@ export interface TrackTabsProps {
  * track rendered both SchedulePanel (tabs only) and MessageSearchRail as separate
  * sibling columns. */
 export function TrackTabs({ theme: T, track, setTrack }: TrackTabsProps): JSX.Element {
-  const trackWrapStyle: CSSProperties = { display: 'flex', gap: '4px', background: T.panel2, padding: '4px', borderRadius: '10px' };
+  const trackWrapStyle: CSSProperties = { display: 'flex', gap: '4px', background: T.panel2, padding: '4px', borderRadius: RADIUS.lg };
   const trackColor = (id: SermonTrack): string => (id === 'scripture' ? T.scripture : id === 'message' ? T.message : T.sermon);
   const trackTabStyle = (id: SermonTrack): CSSProperties => ({
     // `auto` basis, not equal thirds: at the rail's 200px minimum an equal split gives
@@ -31,8 +32,8 @@ export function TrackTabs({ theme: T, track, setTrack }: TrackTabsProps): JSX.El
     minWidth: 0,
     height: '34px',
     padding: '0 6px',
-    borderRadius: '8px',
-    fontSize: '12.5px',
+    borderRadius: RADIUS.md,
+    fontSize: TYPE.body,
     fontWeight: track === id ? 700 : 600,
     color: track === id ? '#fff' : T.dim,
     background: track === id ? trackColor(id) : 'transparent',

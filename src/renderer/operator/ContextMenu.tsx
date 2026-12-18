@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import {
   useContext,
   useEffect,
@@ -181,7 +182,7 @@ export function ContextMenu({ open, x, y, items, onClose, restoreFocusTo }: Cont
     zIndex: Z_MENU,
     minWidth: '168px',
     background: T.panel3,
-    borderRadius: '10px',
+    borderRadius: RADIUS.lg,
     padding: '5px',
     boxShadow: T.floatShadow,
     outline: 'none'
@@ -192,8 +193,8 @@ export function ContextMenu({ open, x, y, items, onClose, restoreFocusTo }: Cont
     width: '100%',
     textAlign: 'left',
     padding: '8px 10px',
-    borderRadius: '7px',
-    fontSize: '13px',
+    borderRadius: RADIUS.sm,
+    fontSize: TYPE.body,
     fontWeight: 500,
     cursor: it.disabled ? 'default' : 'pointer',
     opacity: it.disabled ? 0.4 : 1,

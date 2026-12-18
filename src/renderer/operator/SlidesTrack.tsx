@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import {
   useContext,
   useEffect,
@@ -485,13 +486,13 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
   // is smaller, the name takes two lines, and the badge sits at the end of the second line,
   // whose text is the only thing that clips. The badge never shares a line with the name, so
   // cueing or going live cannot re-wrap a name or change a row's height (rule 5).
-  const thumbBoxStyle: CSSProperties = { width: '60px', aspectRatio: '16/9', borderRadius: '6px', overflow: 'hidden', position: 'relative', flexShrink: 0, boxShadow: `inset 0 0 0 1px ${T.border}` };
+  const thumbBoxStyle: CSSProperties = { width: '60px', aspectRatio: '16/9', borderRadius: RADIUS.sm, overflow: 'hidden', position: 'relative', flexShrink: 0, boxShadow: `inset 0 0 0 1px ${T.border}` };
   // The add chip every rail carries at the top (Scripture's schedAddStyle, Songs' addChip),
   // in this track's colour. Import is the verb because the source is a file.
   const importChipStyle: CSSProperties = railAddStyle(T.sermon);
   const rowTitleStyle: CSSProperties = {
     fontWeight: 600,
-    fontSize: '13px',
+    fontSize: TYPE.body,
     lineHeight: 1.3,
     display: '-webkit-box',
     WebkitLineClamp: 2,
@@ -501,7 +502,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
     overflowWrap: 'anywhere'
   };
   const rowMetaLineStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px', minHeight: '14px' };
-  const rowMetaStyle: CSSProperties = { flex: 1, minWidth: 0, fontSize: '11px', color: T.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
+  const rowMetaStyle: CSSProperties = { flex: 1, minWidth: 0, fontSize: TYPE.meta, color: T.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   const importPopStyle: CSSProperties = {
     position: 'absolute',
     top: '38px', // opens DOWNWARD from the add chip (was bottom: 46px)
@@ -509,7 +510,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
     zIndex: Z_POPOVER,
     width: '180px',
     background: T.panel3,
-    borderRadius: '12px',
+    borderRadius: RADIUS.lg,
     padding: '6px',
     boxShadow: T.floatShadow
   };
@@ -518,22 +519,22 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
     alignItems: 'center',
     width: '100%',
     padding: '9px 10px',
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     cursor: 'pointer',
-    fontSize: '12.5px',
+    fontSize: TYPE.body,
     fontWeight: 600,
     color: T.text,
     background: 'transparent'
   };
   const importingRowStyle: CSSProperties = {
     display: 'flex', alignItems: 'center', gap: '8px',
-    margin: '4px 2px', padding: '10px 12px', borderRadius: '10px',
-    background: T.panel3, color: T.dim, fontSize: '12.5px', fontWeight: 600
+    margin: '4px 2px', padding: '10px 12px', borderRadius: RADIUS.lg,
+    background: T.panel3, color: T.dim, fontSize: TYPE.body, fontWeight: 600
   };
   const comingPanelStyle: CSSProperties = { width: `${rightPanel.width}px`, flexShrink: 0, background: T.panel, display: 'flex', flexDirection: 'column', minHeight: 0 };
   const numStyle = (isCued: boolean): CSSProperties => ({
     fontFamily: MONO,
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     width: '16px',
     flexShrink: 0,
     textAlign: 'right',
@@ -543,21 +544,21 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
   const thumbStyle = (isCued: boolean, isLive: boolean): CSSProperties => ({
     flex: 1,
     aspectRatio: '16/9',
-    borderRadius: '8px',
+    borderRadius: RADIUS.md,
     overflow: 'hidden',
     position: 'relative',
     // Outset, the thumb's own geometry, so the ring never covers the image; `liveRing` is the
     // inset variant for cards.
     boxShadow: isLive ? `0 0 0 2px ${T.live}, 0 6px 18px rgba(0,0,0,.25)` : isCued ? `0 0 0 2px ${T.sermon}66` : `inset 0 0 0 1px ${T.border}`
   });
-  const deckRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '9px', width: '100%', padding: '5px 6px', borderRadius: '9px', cursor: 'pointer', background: 'transparent', userSelect: 'none' };
+  const deckRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '9px', width: '100%', padding: '5px 6px', borderRadius: RADIUS.md, cursor: 'pointer', background: 'transparent', userSelect: 'none' };
   const transportBtnStyle: CSSProperties = {
-    height: '34px', padding: '0 14px', borderRadius: '9px', background: T.panel2,
-    boxShadow: `inset 0 0 0 1px ${T.border}`, fontSize: '13px', fontWeight: 600, color: T.dim,
+    height: '34px', padding: '0 14px', borderRadius: RADIUS.md, background: T.panel2,
+    boxShadow: `inset 0 0 0 1px ${T.border}`, fontSize: TYPE.body, fontWeight: 600, color: T.dim,
     display: 'flex', alignItems: 'center', justifyContent: 'center', whiteSpace: 'nowrap'
   };
   const transportTimeStyle: CSSProperties = {
-    fontFamily: MONO, fontSize: '12px', color: T.dim, fontVariantNumeric: 'tabular-nums'
+    fontFamily: MONO, fontSize: TYPE.small, color: T.dim, fontVariantNumeric: 'tabular-nums'
   };
 
   // The right-hand panel (deck slide rail / video transport) only renders for those two
@@ -607,7 +608,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
           <div
             // One line: at the rail's 200px minimum the heading truncates rather than
             // wrapping, so the Imported ✓ flash stays on the same line.
-            style={{ fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+            style={{ fontSize: TYPE.caps, letterSpacing: '0.1em', color: T.faint, fontWeight: 600, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
             title="Presentations & media"
           >
             PRESENTATIONS &amp; MEDIA {justImported && <span style={{ color: T.sermon, letterSpacing: 0 }}>· Imported ✓</span>}
@@ -716,8 +717,8 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
           <div style={{ padding: '14px 15px 10px', flexShrink: 0 }}>
             {/* The hint's tooltip sits on the heading row; the name keeps its own (it clips). */}
             <div title={SLIDE_HINT} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-              <div data-deck-title title={selected.title} style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selected.title}</div>
-              <div style={{ fontFamily: MONO, fontSize: '10px', color: T.sermon, flexShrink: 0, whiteSpace: 'nowrap' }}>{countLabel(slides.length)}</div>
+              <div data-deck-title title={selected.title} style={{ fontSize: TYPE.meta, letterSpacing: '0.1em', color: T.faint, fontWeight: 600, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selected.title}</div>
+              <div style={{ fontFamily: MONO, fontSize: TYPE.caps, color: T.sermon, flexShrink: 0, whiteSpace: 'nowrap' }}>{countLabel(slides.length)}</div>
             </div>
             <RailHint theme={T} text={SLIDE_HINT} rows={slides.length} style={{ marginTop: '6px' }} />
           </div>
@@ -742,8 +743,8 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
       {selected && selected.type === 'video' && (
         <div style={comingPanelStyle}>
           <div style={{ padding: '14px 15px 10px', flexShrink: 0 }}>
-            <div style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>VIDEO</div>
-            <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '6px', lineHeight: 1.45 }}>
+            <div style={{ fontSize: TYPE.meta, letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>VIDEO</div>
+            <div style={{ fontSize: TYPE.small, color: T.faint, marginTop: '6px', lineHeight: 1.45 }}>
               Preview plays here muted; the audience hears it once it&rsquo;s live.
             </div>
           </div>
@@ -787,10 +788,10 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
 
       {deckFallback && (
         <ModalShell onClose={() => setDeckFallback(null)} variant="card" width="100%" maxWidth="420px">
-          <div style={{ fontSize: '15px', fontWeight: 700, marginBottom: '10px' }}>
+          <div style={{ fontSize: TYPE.title, fontWeight: 700, marginBottom: '10px' }}>
             {deckFallback === 'no-libreoffice' ? 'PowerPoint import unavailable' : "Couldn't import that file"}
           </div>
-          <div style={{ fontSize: '13px', color: T.dim, lineHeight: 1.5 }}>
+          <div style={{ fontSize: TYPE.body, color: T.dim, lineHeight: 1.5 }}>
             {deckFallback === 'no-libreoffice'
               ? 'Install LibreOffice to import PowerPoint decks, or export your slides as images and add them individually.'
               : "Couldn't convert that presentation or PDF."}

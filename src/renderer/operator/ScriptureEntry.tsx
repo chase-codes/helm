@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useState, type CSSProperties, type JSX, type KeyboardEvent, type RefObject } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { RefGhost } from '../../shared/scripture/refBuilder';
@@ -6,7 +7,7 @@ import { focusRing } from './interactionVars';
 
 /** Shared by the input and its ghost overlay — they must render at the exact same size or
  * the transparent spacer copy drifts out from under the typed text (see Finding 3). */
-const entryFont: CSSProperties = { fontSize: '13.5px', fontFamily: MONO };
+const entryFont: CSSProperties = { fontSize: TYPE.body, fontFamily: MONO };
 
 export interface ScriptureEntryProps {
   theme: Theme;
@@ -55,12 +56,12 @@ export function ScriptureEntry({
     height: '42px',
     padding: '0 12px',
     background: T.inputBg,
-    borderRadius: '10px',
+    borderRadius: RADIUS.lg,
     boxShadow: `inset 0 0 0 1px ${T.border}`
   };
   return (
     <div data-field style={{ ...frameStyle, ...focusRing(accent) }}>
-      <span style={{ fontFamily: MONO, fontSize: '14px', color: accent }}>&rsaquo;</span>
+      <span style={{ fontFamily: MONO, fontSize: TYPE.lead, color: accent }}>&rsaquo;</span>
       <div style={{ position: 'relative', flex: 1, minWidth: 0, display: 'flex' }}>
         <input
           ref={inputRef}

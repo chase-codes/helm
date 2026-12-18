@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useEffect, useRef, type CSSProperties, type JSX, type KeyboardEvent } from 'react';
 import { highlightTokens } from '../../shared/search/highlight';
 import type { Theme } from '../../shared/theme';
@@ -156,7 +157,7 @@ export function SermonCenter({
   const heroCardStyle: CSSProperties = heroCard(T, cuedIsLive);
   const heroLabelStyle: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '12px',
+    fontSize: TYPE.small,
     letterSpacing: '0.14em',
     textTransform: 'uppercase',
     color: cuedIsLive ? accent : T.dim,
@@ -184,7 +185,7 @@ export function SermonCenter({
   const sentenceStyle = (i: number): CSSProperties => ({
     cursor: 'pointer',
     userSelect: 'none',
-    borderRadius: '4px',
+    borderRadius: RADIUS.sm,
     color: quotePart === null || inPart(i) || inPending(i) ? T.text : T.faint,
     background: inPart(i) ? `${accent}22` : 'transparent',
     // Marked, not yet on screen: an outline in the track colour, the way a QUEUED item is
@@ -201,7 +202,7 @@ export function SermonCenter({
     gap: '8px',
     margin: '10px 0 6px',
     fontFamily: MONO,
-    fontSize: '10.5px',
+    fontSize: TYPE.meta,
     letterSpacing: '0.08em',
     color: T.faint,
     userSelect: 'none'
@@ -214,8 +215,8 @@ export function SermonCenter({
     flexShrink: 0,
     height: '24px',
     padding: '0 9px',
-    borderRadius: '7px',
-    fontSize: '11px',
+    borderRadius: RADIUS.sm,
+    fontSize: TYPE.meta,
     fontWeight: 600,
     whiteSpace: 'nowrap',
     color: accent,
@@ -275,15 +276,15 @@ export function SermonCenter({
     ) : (
       sentence
     );
-  const ondeckStyle: CSSProperties = { flexShrink: 0, padding: '12px 15px', borderRadius: '12px', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.hairline}` };
+  const ondeckStyle: CSSProperties = { flexShrink: 0, padding: '12px 15px', borderRadius: RADIUS.lg, background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.hairline}` };
   const ondeckTagStyle: CSSProperties = {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
     padding: '2px 7px',
-    borderRadius: '5px',
+    borderRadius: RADIUS.sm,
     fontFamily: MONO,
-    fontSize: '9px',
+    fontSize: TYPE.micro,
     letterSpacing: '0.06em',
     fontWeight: 500,
     color: ondeckTagColor,
@@ -312,13 +313,13 @@ export function SermonCenter({
             slide ? (
               <SlideHero slide={slide} />
             ) : (
-              <div style={{ margin: 'auto', padding: '22px 30px', textAlign: 'center', fontSize: '13px', color: T.dim }}>{INSTALL_HINT}</div>
+              <div style={{ margin: 'auto', padding: '22px 30px', textAlign: 'center', fontSize: TYPE.body, color: T.dim }}>{INSTALL_HINT}</div>
             )
           ) : variant === 'quote' ? (
             <>
             {/* Inset by the ring's width and rounded to match, so the sticky label's panel
                 background never paints over the card's ring. */}
-            <div style={{ flex: 1, minHeight: 0, margin: '2px 2px 0', borderRadius: '12px 12px 0 0', overflowY: 'auto', display: 'flex', flexDirection: 'column' }} data-quote-scroll>
+            <div style={{ flex: 1, minHeight: 0, margin: '2px 2px 0', borderRadius: `${RADIUS.lg} ${RADIUS.lg} 0 0`, overflowY: 'auto', display: 'flex', flexDirection: 'column' }} data-quote-scroll>
             <div style={{ margin: 'auto', width: '100%', maxWidth: '720px', padding: '0 36px 26px' }}>
               {/* Sticky: in a long paragraph the label, the LIVE badge and Whole paragraph
                   stay in reach however far the quote is scrolled. */}
@@ -338,7 +339,7 @@ export function SermonCenter({
                   </button>
                 )}
               </div>
-              {sentences && <div style={{ fontSize: '11.5px', color: T.faint, lineHeight: 1.45 }}>{SENTENCE_HINT}</div>}
+              {sentences && <div style={{ fontSize: TYPE.small, color: T.faint, lineHeight: 1.45 }}>{SENTENCE_HINT}</div>}
               <div ref={quoteRef} style={quoteTextStyle} data-quote-text>
                 {sentences
                   ? sentences.map((sentence, i) => (
@@ -376,8 +377,8 @@ export function SermonCenter({
               <div style={thumbStripStyle} data-slide-strip>
                 <SlideThumb slide={slide} />
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontFamily: MONO, fontSize: '10px', letterSpacing: '0.12em', color: T.faint }}>THE SLIDE</div>
-                  <div style={{ marginTop: '4px', fontSize: '12px', color: T.dim, lineHeight: 1.4 }}>
+                  <div style={{ fontFamily: MONO, fontSize: TYPE.caps, letterSpacing: '0.12em', color: T.faint }}>THE SLIDE</div>
+                  <div style={{ marginTop: '4px', fontSize: TYPE.small, color: T.dim, lineHeight: 1.4 }}>
                     {cuedIsLive && quotePending === undefined ? SLIDE_ON_SCREEN : SLIDE_ON_GO_LIVE}
                   </div>
                 </div>
@@ -391,14 +392,14 @@ export function SermonCenter({
       </div>
 
       <div style={ondeckStyle}>
-        <div style={{ fontFamily: MONO, fontSize: '10px', letterSpacing: '0.12em', color: T.faint }}>
+        <div style={{ fontFamily: MONO, fontSize: TYPE.caps, letterSpacing: '0.12em', color: T.faint }}>
           UP NEXT
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginTop: '7px' }}>
           <div style={ondeckTagStyle}>{ondeckTag}</div>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontWeight: 600, fontSize: '14px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ondeckTitle}</div>
-            <div style={{ fontSize: '12px', color: T.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ondeckPreview}</div>
+            <div style={{ fontWeight: 600, fontSize: TYPE.lead, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ondeckTitle}</div>
+            <div style={{ fontSize: TYPE.small, color: T.dim, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ondeckPreview}</div>
           </div>
         </div>
       </div>

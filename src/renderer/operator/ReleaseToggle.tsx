@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { useDisplayStatus } from '../shared/useHelm'
@@ -16,11 +17,11 @@ export function ReleaseToggle({ hotkeyOverrides }: { hotkeyOverrides: HotkeyOver
   const chip = binding ? ` (${formatBinding(binding)})` : ''
   const style: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '10px',
+    fontSize: TYPE.caps,
     letterSpacing: '0.07em',
     fontWeight: 700,
     padding: '5px 9px',
-    borderRadius: '7px',
+    borderRadius: RADIUS.sm,
     whiteSpace: 'nowrap',
     color: released ? T.live : T.dim,
     background: released ? T.live + '22' : 'transparent',

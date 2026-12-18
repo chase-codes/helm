@@ -1,3 +1,4 @@
+import { TYPE } from './scale';
 import { useContext, useEffect, useState, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { useDisplayStatus, useUpdateStatus } from '../shared/useHelm'
@@ -36,9 +37,9 @@ export function UpdateFooter(): JSX.Element {
     flexDirection: 'column',
     gap: '6px'
   }
-  const versionStyle: CSSProperties = { fontSize: '11px', color: T.faint, padding: '0 12px' }
+  const versionStyle: CSSProperties = { fontSize: TYPE.meta, color: T.faint, padding: '0 12px' }
   const noteStyle: CSSProperties = {
-    fontSize: '11.5px',
+    fontSize: TYPE.small,
     color: T.dim,
     lineHeight: 1.35,
     padding: '0 12px'

@@ -1,3 +1,4 @@
+import { TYPE } from './scale';
 import type { CSSProperties, JSX, ReactNode } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { ScreenStatus } from '../../shared/presentation/screenOwner';
@@ -18,7 +19,7 @@ export interface PageHeaderRowProps {
 
 const clip: CSSProperties = { minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
 const rowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '14px', flexShrink: 0 };
-const titleStyle: CSSProperties = { ...clip, fontWeight: 800, fontSize: '25px', letterSpacing: '-0.015em', lineHeight: 1.2 };
+const titleStyle: CSSProperties = { ...clip, fontWeight: 800, fontSize: TYPE.display, letterSpacing: '-0.015em', lineHeight: 1.2 };
 
 /** The first row of every page's centre pane (docs/ux-grammar.md, rule 1): what is cued on
  *  the left, the status chip on the right. Both lines keep their height when there is
@@ -32,7 +33,7 @@ export function PageHeaderRow({ theme: T, title, meta, badge, status }: PageHead
     gap: '6px',
     height: '22px',
     marginTop: '2px',
-    fontSize: '13px',
+    fontSize: TYPE.body,
     color: T.dim,
     minWidth: 0,
     whiteSpace: 'nowrap'
@@ -53,7 +54,7 @@ export function PageHeaderRow({ theme: T, title, meta, badge, status }: PageHead
       </div>
       <div style={{ ...statusChipStyle(color), flexShrink: 0 }} data-status-chip>
         <span style={statusDotStyle(color, status.tone === 'live')} />
-        <span style={{ fontFamily: MONO, fontSize: '11.5px', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{status.text}</span>
+        <span style={{ fontFamily: MONO, fontSize: TYPE.small, letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>{status.text}</span>
       </div>
     </div>
   );

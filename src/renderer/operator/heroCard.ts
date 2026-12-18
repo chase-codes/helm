@@ -1,3 +1,4 @@
+import { RADIUS } from './scale';
 import type { CSSProperties } from 'react';
 import type { Theme } from '../../shared/theme';
 import { liveRing } from './railTint';
@@ -12,7 +13,7 @@ export function heroCardStyle(T: Theme, live: boolean): CSSProperties {
     display: 'flex',
     flexDirection: 'column',
     position: 'relative',
-    borderRadius: '14px',
+    borderRadius: RADIUS.xl,
     background: T.panel,
     boxShadow: live ? liveRing(T) : `inset 0 0 0 1px ${T.hairline}`
   };

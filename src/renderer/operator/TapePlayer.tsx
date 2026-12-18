@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useEffect, useRef, useState, type CSSProperties, type JSX, type MouseEvent as ReactMouseEvent } from 'react';
 import { activeOrdAt } from '../../shared/message/timing';
 import type { Theme } from '../../shared/theme';
@@ -117,9 +118,9 @@ export function TapePlayer({ theme: T, msg, audioSrc, timing, downloading, onAct
   const shownPos = Math.min(pos, duration);
   const fillPct = duration > 0 ? Math.min(100, (shownPos / duration) * 100) : 0;
 
-  const tapeCardStyle: CSSProperties = { margin: '0 12px 12px', padding: '11px 12px', borderRadius: '12px', background: T.panel2, boxShadow: 'inset 0 0 0 1px ' + T.hairline, flexShrink: 0 };
-  const tapeBtnStyle: CSSProperties = { width: '34px', height: '34px', borderRadius: '50%', background: T.message + '22', color: T.message, fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: 'inset 0 0 0 1px ' + T.message + '55', cursor: downloading ? 'default' : 'pointer', opacity: downloading ? 0.6 : 1 };
-  const tapeBarStyle: CSSProperties = { height: '4px', borderRadius: '2px', background: T.panel3, marginTop: '10px', overflow: 'hidden', cursor: audioSrc ? 'pointer' : 'default' };
+  const tapeCardStyle: CSSProperties = { margin: '0 12px 12px', padding: '11px 12px', borderRadius: RADIUS.lg, background: T.panel2, boxShadow: 'inset 0 0 0 1px ' + T.hairline, flexShrink: 0 };
+  const tapeBtnStyle: CSSProperties = { width: '34px', height: '34px', borderRadius: RADIUS.round, background: T.message + '22', color: T.message, fontSize: TYPE.small, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, boxShadow: 'inset 0 0 0 1px ' + T.message + '55', cursor: downloading ? 'default' : 'pointer', opacity: downloading ? 0.6 : 1 };
+  const tapeBarStyle: CSSProperties = { height: '4px', borderRadius: RADIUS.bar, background: T.panel3, marginTop: '10px', overflow: 'hidden', cursor: audioSrc ? 'pointer' : 'default' };
   const tapeFillStyle: CSSProperties = { height: '100%', width: `${fillPct.toFixed(1)}%`, background: T.message, transition: 'width 1s linear' };
 
   const tapeBtnLabel = playing ? '❚❚' : '▶';
@@ -132,8 +133,8 @@ export function TapePlayer({ theme: T, msg, audioSrc, timing, downloading, onAct
           {tapeBtnLabel}
         </button>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontWeight: 600, fontSize: '12.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{msg.title}</div>
-          <div style={{ fontFamily: MONO, fontSize: '10.5px', color: T.faint, marginTop: '2px' }}>{tapeTime}</div>
+          <div style={{ fontWeight: 600, fontSize: TYPE.body, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{msg.title}</div>
+          <div style={{ fontFamily: MONO, fontSize: TYPE.meta, color: T.faint, marginTop: '2px' }}>{tapeTime}</div>
         </div>
       </div>
       <div ref={barRef} style={tapeBarStyle} onClick={seek}>

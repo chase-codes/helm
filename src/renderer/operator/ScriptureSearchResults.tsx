@@ -1,3 +1,4 @@
+import { TYPE } from './scale';
 import { Fragment, type CSSProperties, type JSX } from 'react';
 import type { Theme } from '../../shared/theme';
 import { highlightTokens } from '../../shared/search/highlight';
@@ -38,7 +39,7 @@ export interface ScriptureSearchState {
 }
 
 const headerStyle = (T: Theme): CSSProperties => ({
-  fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, padding: '0 14px 6px', flexShrink: 0
+  fontSize: TYPE.caps, letterSpacing: '0.1em', color: T.faint, fontWeight: 600, padding: '0 14px 6px', flexShrink: 0
 });
 
 interface RowProps {

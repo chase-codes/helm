@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, useEffect, useRef, useState, type CSSProperties, type JSX } from 'react'
 import { ModalShell } from './ModalShell'
 import { ThemeCtx } from './ThemeCtx'
@@ -88,20 +89,20 @@ export function FeedbackModal({ onClose }: { onClose: () => void }): JSX.Element
   // ModalShell is given a fixed `height` below, so the body just fills it and
   // scrolls internally (variant="card") if a state's content runs long.
   const bodyStyle: CSSProperties = { display: 'flex', flexDirection: 'column', gap: '14px', height: '100%' }
-  const h1: CSSProperties = { fontSize: '18px', fontWeight: 700, color: T.text }
-  const sub: CSSProperties = { fontSize: '13px', color: T.dim, lineHeight: 1.5 }
+  const h1: CSSProperties = { fontSize: TYPE.heading, fontWeight: 700, color: T.text }
+  const sub: CSSProperties = { fontSize: TYPE.body, color: T.dim, lineHeight: 1.5 }
   const pillsWrap: CSSProperties = { ...segWrapStyle(T), alignSelf: 'flex-start' }
   const pill = (active: boolean): CSSProperties => segBtnStyle(T, active)
   const area: CSSProperties = {
     width: '100%', minHeight: '150px', padding: '10px 12px', background: T.inputBg,
-    borderRadius: '9px', boxShadow: `inset 0 0 0 1px ${T.border}`, fontSize: '13.5px', lineHeight: 1.55, resize: 'vertical',
+    borderRadius: RADIUS.md, boxShadow: `inset 0 0 0 1px ${T.border}`, fontSize: TYPE.body, lineHeight: 1.55, resize: 'vertical',
   }
-  const faint: CSSProperties = { fontSize: '11.5px', color: T.faint }
+  const faint: CSSProperties = { fontSize: TYPE.small, color: T.faint }
   const disclosure: CSSProperties = { ...faint, cursor: 'pointer', fontWeight: 600, letterSpacing: '0.04em', background: 'none', padding: 0, textAlign: 'left' }
   const row: CSSProperties = { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px', marginTop: 'auto' }
   const cancel = modalCancelStyle(T)
   const primary = (enabled: boolean): CSSProperties => ({ ...modalPrimaryStyle(T, enabled), textDecoration: 'none' })
-  const link: CSSProperties = { color: T.accent, fontSize: '13px', textDecoration: 'underline' }
+  const link: CSSProperties = { color: T.accent, fontSize: TYPE.body, textDecoration: 'underline' }
 
   const contextList = ctx && (
     <ul style={{ ...faint, margin: '6px 0 0 16px', lineHeight: 1.7 }}>
@@ -153,7 +154,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }): JSX.Element
               )}
             </div>
             {phase.k === 'failed' && (
-              <div style={{ fontSize: '13px', color: T.dim }}>
+              <div style={{ fontSize: TYPE.body, color: T.dim }}>
                 <span>Couldn&apos;t send right now.</span>{' '}
                 <a href={phase.fallback} target="_blank" rel="noreferrer" style={link}>Open on GitHub instead</a>
                 {' · '}

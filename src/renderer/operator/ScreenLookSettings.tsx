@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import { useContext, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { ScreenLookCtx } from '../shared/ScreenLookCtx'
@@ -47,14 +48,14 @@ export function ScreenLookSettings(): JSX.Element {
   const onPicture = look.background === LOOK_PICTURE
 
   const groupLabelStyle: CSSProperties = {
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     fontWeight: 700,
     letterSpacing: '0.07em',
     textTransform: 'uppercase',
     color: T.dim,
     margin: '18px 0 10px'
   }
-  const rowLabelStyle: CSSProperties = { fontSize: '12.5px', fontWeight: 600, color: T.text, marginBottom: '6px' }
+  const rowLabelStyle: CSSProperties = { fontSize: TYPE.body, fontWeight: 600, color: T.text, marginBottom: '6px' }
   // Pinned while the section scrolls, so the operator sees what a choice does from any
   // control. The negative top pulls it over the pane's own 18px padding, and the panel
   // colour hides the controls sliding underneath.
@@ -70,7 +71,7 @@ export function ScreenLookSettings(): JSX.Element {
     padding: '18px 4px 10px',
     margin: '-18px -4px -10px'
   }
-  const previewStyle: CSSProperties = { borderRadius: '8px', overflow: 'hidden', boxShadow: `inset 0 0 0 1px ${T.border}` }
+  const previewStyle: CSSProperties = { borderRadius: RADIUS.md, overflow: 'hidden', boxShadow: `inset 0 0 0 1px ${T.border}` }
   const ring = (on: boolean): string => (on ? `0 0 0 2px ${T.accent}` : `inset 0 0 0 1px ${T.border}`)
   const swatchRowStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: '10px 8px' }
   const swatchBtnStyle: CSSProperties = {
@@ -83,14 +84,14 @@ export function ScreenLookSettings(): JSX.Element {
   const swatchStyle = (bg: string, on: boolean): CSSProperties => ({
     width: '48px',
     height: '28px',
-    borderRadius: '7px',
+    borderRadius: RADIUS.sm,
     background: bg,
     backgroundSize: 'cover',
     backgroundPosition: 'center',
     boxShadow: ring(on)
   })
   const swatchNameStyle = (on: boolean): CSSProperties => ({
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     fontWeight: on ? 700 : 500,
     color: on ? T.text : T.dim
   })
@@ -108,7 +109,7 @@ export function ScreenLookSettings(): JSX.Element {
   const dotStyle = (color: string, on: boolean): CSSProperties => ({
     width: '24px',
     height: '24px',
-    borderRadius: '50%',
+    borderRadius: RADIUS.round,
     background: color,
     boxShadow: ring(on),
     flexShrink: 0

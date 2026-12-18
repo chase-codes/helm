@@ -1,3 +1,4 @@
+import { RADIUS, TYPE } from './scale';
 import {
   useContext,
   useEffect,
@@ -244,8 +245,8 @@ export function SettingsModal({
   const navItemStyle = (active: boolean): CSSProperties => ({
     height: '34px',
     padding: '0 12px',
-    borderRadius: '8px',
-    fontSize: '13px',
+    borderRadius: RADIUS.md,
+    fontSize: TYPE.body,
     fontWeight: active ? 700 : 600,
     color: active ? T.text : T.dim,
     background: active ? T.panel3 : 'transparent',
@@ -268,37 +269,37 @@ export function SettingsModal({
   }
   const abbrChipStyle: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '11px',
+    fontSize: TYPE.meta,
     fontWeight: 600,
     width: '42px',
     flexShrink: 0,
     color: T.dim
   }
-  const nameStyle: CSSProperties = { flex: 1, fontSize: '13.5px', fontWeight: 500, color: T.text }
+  const nameStyle: CSSProperties = { flex: 1, fontSize: TYPE.body, fontWeight: 500, color: T.text }
   const bundledTagStyle: CSSProperties = {
     fontFamily: MONO,
-    fontSize: '9.5px',
+    fontSize: TYPE.micro,
     letterSpacing: '0.08em',
     fontWeight: 700,
     color: T.dim,
     background: T.panel3,
     padding: '4px 8px',
-    borderRadius: '6px'
+    borderRadius: RADIUS.sm
   }
   const installedTagStyle: CSSProperties = {
-    fontSize: '12.5px',
+    fontSize: TYPE.body,
     color: T.dim,
     whiteSpace: 'nowrap'
   }
   const pulseDotStyle: CSSProperties = {
     width: '7px',
     height: '7px',
-    borderRadius: '50%',
+    borderRadius: RADIUS.round,
     background: T.accent,
     animation: 'lecPulse 1.2s ease-in-out infinite'
   }
-  const progressLabelStyle: CSSProperties = { fontSize: '12.5px', color: T.dim }
-  const errorLabelStyle: CSSProperties = { fontSize: '12.5px', color: T.live, maxWidth: '220px' }
+  const progressLabelStyle: CSSProperties = { fontSize: TYPE.body, color: T.dim }
+  const errorLabelStyle: CSSProperties = { fontSize: TYPE.body, color: T.live, maxWidth: '220px' }
   // Grammar rule 11: the solid button is the one a section is there for (Install, Install
   // the tapes, + Import a song library); the rest are outlined, and red is an outline too.
   const ghostBtnStyle = (armed: boolean): CSSProperties => settingsBtnStyle(T, armed ? 'danger' : 'outline')
@@ -400,7 +401,7 @@ export function SettingsModal({
             padding: '16px 22px',
             borderBottom: `1px solid ${T.hairline}`,
             fontWeight: 700,
-            fontSize: '18px'
+            fontSize: TYPE.heading
           }}
         >
           Settings
