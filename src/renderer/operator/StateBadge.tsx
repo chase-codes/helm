@@ -38,6 +38,18 @@ export function LiveBadge({
   );
 }
 
+/** The one CUED badge: what Go live would put up. Quiet grey (`T.dim`) on every rail,
+ *  schedule and library, in every track, so the only coloured state words are the red LIVE
+ *  and the track-colour QUEUED. */
+export function CuedBadge({ theme: T, style }: { theme: Theme; style?: CSSProperties }): JSX.Element {
+  return (
+    <span data-badge="cued" style={{ ...railBadgeStyle(T, false), flexShrink: 0, whiteSpace: 'nowrap', ...style }}>
+      <span style={DOT} />
+      CUED
+    </span>
+  );
+}
+
 /** QUEUED (decision 7): lined up behind what is live; Go live or a double click takes it. */
 export function QueuedBadge({
   accent,
@@ -57,7 +69,7 @@ export function QueuedBadge({
   );
 }
 
-/** Trailing marker for a schedule row: LIVE, else QUEUED, else the track-colour cue dot. */
+/** Trailing marker for a schedule row: LIVE, else QUEUED, else CUED. */
 export function RowStateMark({
   theme,
   accent,
@@ -73,12 +85,6 @@ export function RowStateMark({
 }): JSX.Element | null {
   if (live) return <LiveBadge theme={theme} />;
   if (queued) return <QueuedBadge accent={accent} />;
-  if (current)
-    return (
-      <span
-        data-cued-dot
-        style={{ width: '8px', height: '8px', borderRadius: '50%', background: accent, flexShrink: 0 }}
-      />
-    );
+  if (current) return <CuedBadge theme={theme} />;
   return null;
 }

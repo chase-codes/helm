@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, cleanup } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { LiveBadge, QueuedBadge, RowStateMark } from './StateBadge'
+import { CuedBadge, LiveBadge, QueuedBadge, RowStateMark } from './StateBadge'
 import { themeFor } from '../../shared/theme'
 
 afterEach(cleanup)
@@ -28,7 +28,15 @@ describe('StateBadge', () => {
     expect(badge.getAttribute('data-badge')).toBe('queued')
   })
 
-  it('RowStateMark picks LIVE over QUEUED over the cue dot, and nothing when idle', () => {
+  it('CUED is the same quiet grey on every track, and holds its footprint', () => {
+    render(<CuedBadge theme={T} />)
+    const badge = screen.getByText('CUED') as HTMLElement
+    expect(badge.style.color).toBe(rgb(T.dim))
+    expect(badge.style.flexShrink).toBe('0')
+    expect(badge.getAttribute('data-badge')).toBe('cued')
+  })
+
+  it('RowStateMark picks LIVE over QUEUED over CUED, and nothing when idle', () => {
     const { rerender, container } = render(<RowStateMark theme={T} accent={T.sermon} live queued current />)
     expect(screen.getByText('LIVE')).toBeTruthy()
     expect(screen.queryByText('QUEUED')).toBeNull()
@@ -37,8 +45,8 @@ describe('StateBadge', () => {
     expect(screen.getByText('QUEUED')).toBeTruthy()
 
     rerender(<RowStateMark theme={T} accent={T.sermon} live={false} queued={false} current />)
-    const dot = container.querySelector('[data-cued-dot]') as HTMLElement
-    expect(dot.style.background).toBe(rgb(T.sermon))
+    // Grey, not the track colour: one CUED badge for every list.
+    expect((screen.getByText('CUED') as HTMLElement).style.color).toBe(rgb(T.dim))
 
     rerender(<RowStateMark theme={T} accent={T.sermon} live={false} queued={false} current={false} />)
     expect(container.innerHTML).toBe('')

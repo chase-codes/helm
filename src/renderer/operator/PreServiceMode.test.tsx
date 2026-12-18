@@ -165,7 +165,7 @@ describe('PreServiceMode', () => {
       renderMode()
       expect(await screen.findByText('NOTHING ON SCREEN')).toBeTruthy()
       // Two by design: the row badge and the preview header both mark the cued card.
-      expect(screen.getAllByText('● CUED')).toHaveLength(2)
+      expect(screen.getAllByText('CUED')).toHaveLength(2)
       expect(screen.queryByText('LIVE')).toBeNull()
     })
 
@@ -182,7 +182,7 @@ describe('PreServiceMode', () => {
       renderMode()
       expect(await screen.findByText('LIVE ON SCREEN')).toBeTruthy()
       expect(screen.getByText('LIVE')).toBeTruthy()
-      expect(screen.queryByText('● CUED')).toBeNull()
+      expect(screen.queryByText('CUED')).toBeNull()
     })
 
     it('the live card and the preview ring red; the cued card stays gold', async () => {
@@ -423,6 +423,32 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
     // Critical: on an engaged loop showCard switches what the congregation sees, and
     // picking rows to delete is not a request to project any of them.
     expect(showCard).not.toHaveBeenCalled()
+  })
+
+  it('a picked card wears a quieter ring than the cued one', async () => {
+    const T = themeFor('classic', 'dark')
+    installHelmStub(THREE)
+    renderMode()
+    await screen.findByText('Announcements')
+    const CUED_RING = `inset 0 0 0 1.5px ${T.accent}66`
+    const PICKED_RING = `inset 0 0 0 1px ${T.accent}55`
+
+    // A right-click picks a card without cueing it: the cue keeps the louder ring.
+    fireEvent.contextMenu(rowFor('Psalm 122:1'))
+    expect(rowFor('Psalm 122:1').getAttribute('data-selected')).toBe('true')
+    expect(rowFor('Psalm 122:1').style.boxShadow).toBe(PICKED_RING)
+    expect(rowFor('Greeting').style.boxShadow).toBe(CUED_RING)
+    expect(within(rowFor('Greeting')).getByText('CUED')).toBeTruthy()
+    fireEvent.keyDown(document, { key: 'Escape' })
+
+    // Inside a range every card wears the selection ring, the cued one included, so the
+    // menu's "Delete 3 cards" names exactly the ringed rows; CUED still marks the cue.
+    fireEvent.click(rowFor('Greeting'))
+    fireEvent.click(rowFor('Announcements'), { shiftKey: true })
+    for (const t of ['Greeting', 'Psalm 122:1', 'Announcements']) {
+      expect(rowFor(t).style.boxShadow).toBe(PICKED_RING)
+    }
+    expect(within(rowFor('Greeting')).getByText('CUED')).toBeTruthy()
   })
 
   it('a batch delete removes every selected card and restores them all in order', async () => {

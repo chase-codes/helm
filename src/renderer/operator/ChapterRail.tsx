@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties, type JSX } from 'react'
 import type { Theme } from '../../shared/theme'
-import { railBadgeStyle, railFont, railLabelStyle, railRowStyle, railTextStyle } from './railTint'
+import { railFont, railLabelStyle, railRowStyle, railTextStyle } from './railTint'
+import { CuedBadge, LiveBadge } from './StateBadge'
 import { MONO } from '../shared/fonts'
 import { railHint } from './railHints'
 
@@ -105,7 +106,6 @@ export function ChapterRail({
     railRowStyle(T, T.scripture, dark, { live: isLive, cued: isCued, planned, selected })
   const labelStyle = (isCued: boolean, planned: boolean): CSSProperties =>
     railLabelStyle(T, T.scripture, isCued || planned)
-  const badgeStyle = (isLive: boolean): CSSProperties => railBadgeStyle(T, isLive)
   const textStyle = (isCued: boolean, planned: boolean): CSSProperties =>
     railTextStyle(T, { cued: isCued, planned, fontPx: verseFont })
 
@@ -150,7 +150,6 @@ export function ChapterRail({
           const planned = plannedSet.has(v)
           const isCued = v === cuedV
           const isLive = isVerseLive(v)
-          const showBadge = isCued || isLive
           const selected =
             selectedRange !== null && v >= selectedRange.from && v <= selectedRange.to
           return (
@@ -172,20 +171,7 @@ export function ChapterRail({
                 }}
               >
                 <div style={labelStyle(isCued, planned)}>Verse {v}</div>
-                {showBadge && (
-                  <div style={badgeStyle(isLive)}>
-                    <span
-                      style={{
-                        width: '6px',
-                        height: '6px',
-                        borderRadius: '50%',
-                        background: 'currentColor',
-                        display: 'inline-block'
-                      }}
-                    />
-                    {isLive ? 'LIVE' : 'CUED'}
-                  </div>
-                )}
+                {isLive ? <LiveBadge theme={T} /> : isCued && <CuedBadge theme={T} />}
               </div>
               <div style={textStyle(isCued, planned)}>{previewOf(v)}</div>
             </button>
