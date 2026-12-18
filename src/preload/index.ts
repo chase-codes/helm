@@ -37,7 +37,7 @@ const api: HelmApi = {
     invalidate: (key) => ipcRenderer.send(CH.presInvalidate, key),
     onState: sub(CH.presState),
   },
-  output: { onSlide: sub(CH.outputSlide) },
+  output: { onSlide: sub(CH.outputSlide), get: () => ipcRenderer.invoke(CH.outputGet) },
   displays: {
     get: () => ipcRenderer.invoke(CH.displaysGet),
     onStatus: sub(CH.displaysStatus),
@@ -151,6 +151,12 @@ const api: HelmApi = {
   },
   app: {
     version: () => ipcRenderer.invoke(CH.appGetVersion),
+  },
+  backups: {
+    list: () => ipcRenderer.invoke(CH.backupsList),
+    now: () => ipcRenderer.invoke(CH.backupsNow),
+    restore: (file) => ipcRenderer.invoke(CH.backupsRestore, file),
+    openFolder: () => ipcRenderer.send(CH.backupsOpenFolder),
   },
   feedback: {
     context: () => ipcRenderer.invoke(CH.feedbackContext),

@@ -6,6 +6,8 @@ import icon from '../../resources/icon.png?asset'
 import { CH } from '../shared/types'
 import { broadcastAll } from './broadcast'
 import { openDb } from './db'
+import { openDbAtStartup, type OpenFailure, type OpenFailureChoice } from './dbStartup'
+import { backupLive, type BackupPaths } from './dbBackup'
 import { createSongsRepo } from './songsRepo'
 import { createSongUsageRecorder } from './songUsage'
 import { createBiblesRepo } from './biblesRepo'
@@ -43,6 +45,17 @@ import {
 } from './displays'
 import { registerMediaProtocol, libraryRoot } from './library'
 import { presentation } from './stateStore'
+import { watchForRecovery } from './windowRecovery'
+import {
+  LIVE_SESSION_KEY,
+  approveQuit,
+  closeNeedsConfirm,
+  createSessionSaver,
+  isQuitApproved,
+  stateToResume,
+  type SavedSession
+} from './liveSession'
+import { installWindowGuards } from './windowGuards'
 import { DEFAULT_FADE_MS, FADE_SETTING } from '../shared/presentation/fade'
 
 protocol.registerSchemesAsPrivileged([
@@ -74,6 +87,27 @@ function createWindow(): void {
     }
   })
   operatorWindow = mainWindow
+  // A crashed operator screen reloads; live state lives in main, so nothing on air changes.
+  // A longer hang grace than outputs: the operator page does more work of its own.
+  watchForRecovery(mainWindow, { label: 'operator', hangGraceMs: 10_000 })
+
+  // Quitting blacks every screen and can't be undone, so ask while the audience sees
+  // something (ux-grammar rule 4's one exception). app.quit() comes through here too.
+  mainWindow.on('close', (e) => {
+    if (isQuitApproved() || !closeNeedsConfirm(presentation.get(), presentation.outputCount())) return
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      title: 'Helm',
+      message: 'Something is on screen.',
+      detail: 'Quitting Helm turns every screen black. Take down first, or quit anyway.',
+      buttons: ['Keep Helm open', 'Quit anyway'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true
+    })
+    if (choice === 1) approveQuit()
+    else e.preventDefault()
+  })
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
@@ -101,11 +135,6 @@ function createWindow(): void {
     operatorWindow = null
     if (moveResyncTimer) clearTimeout(moveResyncTimer)
     closeAllOutputs()
-  })
-
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    shell.openExternal(details.url)
-    return { action: 'deny' }
   })
 
   // HMR for renderer base on electron-vite cli.
@@ -138,10 +167,78 @@ function buildMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
+// One Helm per profile. A second copy would put its own always-on-top screens over the
+// projector and write to the same database, leaving the operator driving screens nobody
+// sees. Opening Helm again brings the running one forward instead.
+const isPrimaryInstance = app.requestSingleInstanceLock()
+if (!isPrimaryInstance) {
+  app.quit()
+} else {
+  app.on('second-instance', () => {
+    if (!app.isReady()) return
+    if (operatorWindow === null || operatorWindow.isDestroyed()) {
+      createWindow()
+      resyncDisplays()
+      return
+    }
+    if (operatorWindow.isMinimized()) operatorWindow.restore()
+    operatorWindow.show()
+    operatorWindow.focus()
+  })
+  // Every window, outputs included: no navigation away from its page (a dropped file
+  // would replace it), and only web and mail links open outside Helm.
+  installWindowGuards(app, (url) => void shell.openExternal(url))
+}
+
+// helm.db wouldn't open: say so, and offer the newest backup. Runs before any window
+// exists, so it is a plain system dialog.
+function askAboutBrokenLibrary(f: OpenFailure): OpenFailureChoice {
+  const detail = String(f.error instanceof Error ? f.error.message : f.error).slice(0, 300)
+  const kept = 'The file that wouldn’t open is kept in the backups folder.'
+  if (!f.canStartFresh) {
+    dialog.showMessageBoxSync({
+      type: 'error',
+      title: 'Helm',
+      message: 'Helm couldn’t open its library.',
+      detail: `Helm may not be allowed to write to its data folder, or the disk may be full.\n\nDetails: ${detail}`,
+      buttons: ['Quit']
+    })
+    return 'quit'
+  }
+  if (f.backup) {
+    const when = new Date(f.backup.at).toLocaleString(undefined, {
+      weekday: 'long', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
+    })
+    const i = dialog.showMessageBoxSync({
+      type: 'error',
+      title: 'Helm',
+      message: 'Helm couldn’t open its library.',
+      detail: `The library file may be damaged. Helm has a backup from ${when}. Restoring it brings back your songs, schedules and settings as they were then.\n\n${kept}\n\nDetails: ${detail}`,
+      buttons: ['Restore the backup', 'Start with an empty library', 'Quit'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true
+    })
+    return (['restore', 'fresh', 'quit'] as const)[i] ?? 'quit'
+  }
+  const i = dialog.showMessageBoxSync({
+    type: 'error',
+    title: 'Helm',
+    message: 'Helm couldn’t open its library.',
+    detail: `The library file may be damaged, and there is no backup to restore. Starting with an empty library lets you keep working.\n\n${kept}\n\nDetails: ${detail}`,
+    buttons: ['Start with an empty library', 'Quit'],
+    defaultId: 0,
+    cancelId: 1,
+    noLink: true
+  })
+  return i === 0 ? 'fresh' : 'quit'
+}
+
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
+  if (!isPrimaryInstance) return
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.helm.app')
 
@@ -152,8 +249,36 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  const dbPath = join(app.getPath('userData'), 'helm.db')
-  const db = openDb(dbPath)
+  // The GPU process restarts itself; log its exits so a crash report has the trail.
+  app.on('child-process-gone', (_e, details) => {
+    if (details.reason !== 'clean-exit') console.warn('[recovery] child process gone:', details.type, details.reason)
+  })
+
+  const backupPaths: BackupPaths = {
+    dbPath: join(app.getPath('userData'), 'helm.db'),
+    dir: join(app.getPath('userData'), 'backups')
+  }
+  const opened = openDbAtStartup({
+    paths: backupPaths,
+    version: app.getVersion(),
+    open: openDb,
+    ask: askAboutBrokenLibrary
+  })
+  if (!opened) {
+    app.quit()
+    return
+  }
+  const db = opened
+  // One copy a day, in the background: SQLite's online backup copies a slice at a time,
+  // so live control never waits on it. Checked again hourly for a Helm left open overnight.
+  const dailyBackup = (): void => {
+    backupLive(backupPaths, 'daily', (dest) => db.backup(dest)).then(
+      (made) => made && console.log(`[backup] saved ${made}`),
+      (err) => console.error('[backup] daily copy failed', err)
+    )
+  }
+  setTimeout(dailyBackup, 20_000)
+  setInterval(dailyBackup, 60 * 60 * 1000)
   const libRoot = libraryRoot()
   registerMediaProtocol(libRoot)
   const repo = createSongsRepo(db)
@@ -164,11 +289,25 @@ app.whenReady().then(() => {
   const biblesRepo = createBiblesRepo(db)
   const scheduleRepo = createScheduleRepo(db)
   const settingsRepo = createSettingsRepo(db)
+  // Back on screen after a crash or power cut mid-service; a clean quit starts on black.
+  const resumed = stateToResume(settingsRepo.get<SavedSession | null>(LIVE_SESSION_KEY, null), Date.now())
+  if (resumed) {
+    presentation.restore(resumed)
+    console.log('[session] resumed after an unclean exit:', resumed.output, resumed.liveKey)
+  }
+  const sessionSaver = createSessionSaver({ write: (s) => settingsRepo.set(LIVE_SESSION_KEY, s) })
+  presentation.watch(sessionSaver.update)
+  sessionSaver.update(presentation.get())
+  app.on('will-quit', () => sessionSaver.flush(true))
   presentation.setFade(settingsRepo.get<unknown>(FADE_SETTING, DEFAULT_FADE_MS))
   const installer = createBibleInstaller(biblesRepo, broadcastAll(CH.biblesProgress))
 
   const messagesRepo = createMessagesRepo(db)
-  const searchMessages = createSearchRunner(() => spawnSearchWorker({ workerData: { dbPath } }), messagesRepo.search)
+  const searchMessages = createSearchRunner(() => spawnSearchWorker({ workerData: { dbPath: backupPaths.dbPath } }), messagesRepo.search)
+  // The first quote search starts the worker and reads the library's word list (about a
+  // third of a second on the full tape library). Do that shortly after launch, in the
+  // background, so the operator's first search mid-service is as quick as the rest.
+  setTimeout(() => void searchMessages('warm up the words', null).catch(() => {}), 4000)
   const messagesScheduleRepo = createMessagesScheduleRepo(db)
   const songScheduleRepo = createSongScheduleRepo(db)
   const broadcastMessageInstallProgress = broadcastAll(CH.messageInstallProgress)
@@ -254,7 +393,11 @@ app.whenReady().then(() => {
     songImport,
     keySheetFiles,
     songSources,
-    updater
+    updater,
+    backups: {
+      paths: backupPaths,
+      copyLive: (dest) => db.backup(dest)
+    }
   })
 
   buildMenu()

@@ -321,6 +321,18 @@ export type UpdateState =
   | 'idle' | 'available' | 'ready'          // background-visible
   | 'checking' | 'downloading'              // manual-only
   | 'upToDate' | 'error' | 'unsupported'    // manual-only, terminal
+/** A copy of helm.db in the backups folder (src/main/dbBackup.ts). */
+export type BackupKind = 'daily' | 'update' | 'manual' | 'restore' | 'damaged';
+export interface BackupInfo {
+  file: string;
+  kind: BackupKind;
+  /** The part of the name after the kind: a day, a version and day, or a time. */
+  label: string;
+  /** When the copy was written (ms since epoch). */
+  at: number;
+  bytes: number;
+}
+
 export interface UpdateStatus {
   state: UpdateState
   version: string | null
@@ -344,6 +356,7 @@ export const CH = {
   presInvalidate: 'presentation:invalidate',
   presState: 'presentation:state',           // main → all windows
   outputSlide: 'output:slide',               // main → output windows
+  outputGet: 'output:get',                   // output window pulls its payload on mount
   displaysGet: 'displays:get', displaysStatus: 'displays:status',
   displaysOpenTest: 'displays:openTest', displaysSetRole: 'displays:setRole',
   displaysSetView: 'displays:setView',
@@ -396,6 +409,8 @@ export const CH = {
   updatesCheck: 'updates:check',
   updatesStatus: 'updates:status',           // main → all windows
   appGetVersion: 'app:getVersion',
+  backupsList: 'backups:list', backupsNow: 'backups:now',
+  backupsRestore: 'backups:restore', backupsOpenFolder: 'backups:openFolder',
   feedbackContext: 'feedback:context', feedbackSend: 'feedback:send',
   feedbackFallbackUrl: 'feedback:fallbackUrl',
   feedbackOpen: 'feedback:open',             // main → operator (Help menu)
@@ -526,7 +541,11 @@ export interface HelmApi {
     invalidate(key: string): void;
     onState(cb: (s: PresentationState) => void): () => void;
   };
-  output: { onSlide(cb: (p: OutputPayload) => void): () => void };
+  output: {
+    onSlide(cb: (p: OutputPayload) => void): () => void;
+    /** This window's current payload, or null if main doesn't know the window. */
+    get(): Promise<OutputPayload | null>;
+  };
   displays: {
     get(): Promise<DisplayStatus>;
     onStatus(cb: (d: DisplayStatus) => void): () => void;
@@ -641,6 +660,16 @@ export interface HelmApi {
   };
   app: {
     version(): Promise<string>;
+  };
+  backups: {
+    /** Newest first. Damaged files are kept on disk but not listed. */
+    list(): Promise<BackupInfo[]>;
+    /** Make a copy now; resolves with the new list. */
+    now(): Promise<BackupInfo[]>;
+    /** Restart Helm with this backup in place of the library. The library in use is
+     *  kept as a backup first, so a restore can be undone the same way. */
+    restore(file: string): Promise<void>;
+    openFolder(): void;
   };
   feedback: {
     context(): Promise<FeedbackContext>;

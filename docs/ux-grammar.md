@@ -193,6 +193,14 @@ plus `preservice.restoreCard`), not through `useDeferredRemove`'s deferred commi
 rotation lives in main, and a card left pending there for five seconds could rotate onto
 the audience screen after the operator deleted it.
 
+**Quitting Helm while the audience sees something asks first.** Quitting blacks every
+screen and nothing can bring the moment back, so it is the one in-service action with no
+undo to offer. Closing the operator window (X, Alt+F4, Cmd+Q) while an output is attached
+and something is up shows a system dialog, `Keep Helm open` by default, `Quit anyway` beside
+it (`liveSession.ts` `closeNeedsConfirm`, the `close` handler in `main/index.ts`). With the
+screens black, or none attached, Helm quits at once. A Restore from Settings → Backups has
+already taken its two clicks and does not ask again.
+
 **Closing an editor is the same rule.** Cancel, Escape or a click beside the pre-service
 card editor closes it at once; if anything had been typed, the rail shows `Closed without
 saving` with Undo for the same five seconds, and Undo brings the draft back exactly as it

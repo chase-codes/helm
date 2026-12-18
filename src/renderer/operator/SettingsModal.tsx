@@ -17,7 +17,9 @@ import { ShortcutsSettings } from './ShortcutsSettings'
 import { AppearanceSettings } from './AppearanceSettings'
 import { ScreenLookSettings } from './ScreenLookSettings'
 import { UpdateFooter } from './UpdateFooter'
+import { BackupsSettings } from './BackupsSettings'
 import {
+  BackupsIcon,
   DisplayIcon,
   ScreenLookIcon,
   ImportIcon,
@@ -61,6 +63,7 @@ export interface SettingsModalProps {
 
 const SECTIONS = [
   { id: 'appearance', label: 'Appearance', Icon: ThemesIcon },
+  { id: 'backups', label: 'Backups', Icon: BackupsIcon },
   { id: 'bibles', label: 'Bibles', Icon: SermonIcon },
   { id: 'displays', label: 'Displays', Icon: DisplayIcon },
   { id: 'screenLook', label: 'Screen look', Icon: ScreenLookIcon },
@@ -479,6 +482,7 @@ export function SettingsModal({
               </>
             )}
             {section === 'screenLook' && <ScreenLookSettings />}
+            {section === 'backups' && <BackupsSettings />}
             {section === 'shortcuts' && (
               <ShortcutsSettings overrides={hotkeyOverrides} onChange={onHotkeyOverridesChange} />
             )}

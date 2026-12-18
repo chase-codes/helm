@@ -91,6 +91,12 @@ export const presentation = {
     outputWindows.set(w, { ...t, leaderSplit: clamped });
     if (!w.isDestroyed()) w.webContents.send(CH.outputSlide, payloadFor({ ...t, leaderSplit: clamped }));
   },
+  /** The payload for the output window hosting `wc`, for an output that pulls on mount
+   *  (a reloaded or late-opened window can miss the did-finish-load push). */
+  payloadForContents(wc: Electron.WebContents): OutputPayload | null {
+    for (const [w, t] of outputWindows) if (!w.isDestroyed() && w.webContents === wc) return payloadFor(t);
+    return null;
+  },
   /** The same slide re-sent carries the new fade; the screens update it in place. */
   setFade(value: unknown) {
     const next = normalizeFadeMs(value);
@@ -103,5 +109,8 @@ export const presentation = {
     screenLook = look;
     sendOutputs();
   },
+  /** Put back a state saved before Helm went down (liveSession.ts). Called before any
+   *  window exists, so there is no one to send it to: each window pulls it as it loads. */
+  restore: (st: PresentationState) => { state = st; },
   outputCount: () => outputWindows.size,
 };
