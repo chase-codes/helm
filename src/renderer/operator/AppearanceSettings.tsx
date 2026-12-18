@@ -2,6 +2,8 @@ import { useContext, type CSSProperties, type JSX } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { FAMILIES, type ThemeFamily, type ThemeMode } from '../../shared/theme'
 import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor } from './controls'
+import { SettingsHead } from './SettingsHead'
+import { SETTINGS_HINT } from './settingsCopy'
 
 export interface AppearanceSettingsProps {
   family: ThemeFamily
@@ -19,13 +21,6 @@ export function AppearanceSettings({
 }: AppearanceSettingsProps): JSX.Element {
   const T = useContext(ThemeCtx)
 
-  const titleStyle: CSSProperties = { fontSize: '15px', fontWeight: 700, marginBottom: '4px' }
-  const hintStyle: CSSProperties = {
-    fontSize: '12.5px',
-    color: T.dim,
-    lineHeight: 1.4,
-    marginBottom: '16px'
-  }
   const groupLabelStyle: CSSProperties = {
     fontSize: '11px',
     fontWeight: 700,
@@ -63,11 +58,7 @@ export function AppearanceSettings({
 
   return (
     <>
-      <div style={titleStyle}>Appearance</div>
-      <div style={hintStyle}>
-        Pick a theme for the operator screen. Changes apply instantly; the header sun/moon
-        button flips the same dark/light setting.
-      </div>
+      <SettingsHead title="Appearance" hint={SETTINGS_HINT.appearance} />
       <div style={groupLabelStyle}>Theme</div>
       <div style={cardsRowStyle}>
         {(Object.keys(FAMILIES) as ThemeFamily[]).map((f) => {

@@ -4,7 +4,9 @@ import { useDisplayStatus } from '../shared/useHelm'
 import { OUTPUT_ROLES, OUTPUT_VIEWS } from '../../shared/displays/roles'
 import type { OutputRole, OutputViewMode } from '../../shared/types'
 import { MONO } from '../shared/fonts'
-import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor } from './controls'
+import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor, settingsHintStyle } from './controls'
+import { SettingsHead } from './SettingsHead'
+import { SETTINGS_HINT, SETTINGS_TIP } from './settingsCopy'
 
 const VIEW_LABEL: Record<OutputViewMode, string> = {
   slides: 'Slides',
@@ -16,17 +18,6 @@ export function DisplaysSettings(): JSX.Element {
   const T = useContext(ThemeCtx)
   const { displays } = useDisplayStatus()
 
-  const sectionTitleStyle: CSSProperties = {
-    fontSize: '15px',
-    fontWeight: 700,
-    marginBottom: '4px'
-  }
-  const sectionHintStyle: CSSProperties = {
-    fontSize: '12.5px',
-    color: T.dim,
-    lineHeight: 1.4,
-    marginBottom: '16px'
-  }
   const rowStyle: CSSProperties = {
     display: 'flex',
     alignItems: 'center',
@@ -59,22 +50,24 @@ export function DisplaysSettings(): JSX.Element {
     fontWeight: 600,
     color: T.text
   }
+  // Two identical monitors with no name share one fingerprint, and so one role and view.
+  // That changes what a click does, so it is said on the page while it is true.
+  const twins = new Set(displays.map((d) => d.fingerprint)).size < displays.length
   const segWrapStyle = segWrapStyleFor(T, 'sm')
   const segStyle = (active: boolean): CSSProperties => segBtnStyleFor(T, active, 'sm')
 
   return (
     <>
-      <div style={sectionTitleStyle}>Displays</div>
-      <div style={sectionHintStyle}>
-        Each screen Helm drives has a role (what feed it gets) and a view (how it shows it). Mirror
-        shows this operator screen; Leader shows a clean song view for the pulpit. Off leaves a
-        screen entirely alone — note two identical unlabeled monitors share one identity, so
-        marking one off marks both.
-      </div>
-      {displays.map((d) => {
+      <SettingsHead title="Displays" hint={SETTINGS_HINT.displays} />
+      {twins && (
+        <div data-twins style={{ ...settingsHintStyle(T), color: T.text, marginBottom: '8px' }}>
+          {SETTINGS_TIP.twins}
+        </div>
+      )}
+      {displays.map((d, i) => {
         const name = d.label || `${d.width}×${d.height}`
         return (
-          <div key={d.fingerprint} style={rowStyle}>
+          <div key={`${d.fingerprint}-${i}`} style={rowStyle}>
             <div style={{ minWidth: 0, flex: 1 }}>
               <div style={nameStyle}>{name}</div>
               <div style={specChipStyle}>{`${d.width}×${d.height} @${d.scaleFactor}x`}</div>
@@ -85,6 +78,7 @@ export function DisplaysSettings(): JSX.Element {
               <>
                 <select
                   style={roleSelectStyle}
+                  title={SETTINGS_TIP.role}
                   value={d.role ?? 'audience'}
                   data-testid={`role-${d.fingerprint}`}
                   onChange={(e) =>
@@ -103,6 +97,7 @@ export function DisplaysSettings(): JSX.Element {
                       <button
                         key={v}
                         style={segStyle(d.view === v)}
+                        title={SETTINGS_TIP.view[v]}
                         data-testid={`view-${d.fingerprint}-${v}`}
                         onClick={() => window.helm.displays.setView(d.fingerprint, v)}
                       >
