@@ -62,7 +62,7 @@ const PRE_HINT =
 
 // The add chip says only `+ Add a card`, like every rail's (`+ Add a song`, `+ Add a slide`).
 // The kinds of card it used to list in its label ride in the tooltip, in the editor's words.
-const ADD_CARD_TITLE = 'Add a Bible verse, a list of items, a big message or a picture';
+const ADD_CARD_TITLE = 'Add a Bible verse, a list of items, a big message, a picture or the church logo';
 
 /** Port of the prototype's per-row snippet logic (Lectern.dc.html ~L1023–1027). */
 function snippetFor(card: PreCard): string {

@@ -574,7 +574,7 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
     expect(add.textContent).toBe('+ Add a card')
     expect(add.style.textAlign).toBe('center')
     expect(add.style.height).toBe('34px')
-    expect(add.title).toMatch(/Bible verse.*list.*message.*picture/)
+    expect(add.title).toMatch(/Bible verse.*list.*message.*picture.*logo/)
   })
 
   it('the empty loop names the add chip (#88)', async () => {
