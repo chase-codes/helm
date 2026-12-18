@@ -116,6 +116,24 @@ function underHeader<T>(claimed: { item: T; hit: Hit }[]): { item: T; hit: Hit }
   return out
 }
 
+/** Two rows that file the same thing this close together, with nothing filed between
+ * them, are one mention. Further apart, he has come back to it. About a hundred words. */
+const SAME_SPOT_CHARS = 600
+
+/** Readings merged by chapter into runs of verses, chapters in the order first named. */
+function unionReadings(readings: NotesReading[]): NotesReading[] {
+  const by = new Map<string, { book: string; ch: number; vs: number[] }>()
+  for (const r of readings) {
+    const key = `${r.book}|${r.ch}`
+    const e = by.get(key) ?? { book: r.book, ch: r.ch, vs: [] }
+    by.set(key, e)
+    for (let v = r.from; v <= r.to; v++) e.vs.push(v)
+  }
+  return [...by.values()].flatMap((e) =>
+    runsOf(e.vs).map(([from, to]) => ({ book: e.book, ch: e.ch, from, to }))
+  )
+}
+
 /** How many words may sit between text and the reference written after it:
  * "...was God. (This is St. John 1:1)". */
 const PRE_GAP = 12
@@ -285,8 +303,6 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
 
     const existingReadings = new Set(schedule.list().map(readingKey))
     const existingQuotes = new Set(quoteSchedule.list().map(quoteKey))
-    const seenReadings = new Set<string>()
-    const seenQuotes = new Set<string>()
 
     interface Built {
       row: NotesRow
@@ -299,6 +315,12 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       fromPre?: boolean
       /** Where in the notes the words this row found after its reference end. */
       claimedTo?: number
+      /** A plain header with no words under it: what it names. */
+      bare?: NotesReading[]
+      /** ...and it named a chapter alone. */
+      bareWhole?: boolean
+      /** A plain reference with its words printed after it: the verses printed. */
+      under?: NotesReading[]
     }
     const built: (Built | null)[] = []
 
@@ -421,31 +443,24 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
 
       let flag: NotesRow['flag'] = null
       let choices: NotesChoice[] = []
-      const place = fromPre ? 'Printed before it' : 'Printed under it'
       if (header.length > 0) {
         if (mismatch) {
-          flag = {
-            tone: 'check',
-            text:
-              `The header says ${formatReadings(header)}. ${place}: ${formatReadings(printed)}.` +
-              (byNumber
-                ? ' Read from the verse numbers: the wording is not an installed translation.'
-                : '')
-          }
-          if (sameReadings(both, printed))
-            choices = [readingChoice('As printed', printed), readingChoice('As headed', header)]
-          else if (sameReadings(both, header))
-            choices = [readingChoice('As headed', header), readingChoice('As printed', printed)]
-          else
-            choices = [
-              readingChoice('Both', both),
-              readingChoice('As headed', header),
-              readingChoice('As printed', printed)
-            ]
+          const cmp = headedOrPrinted(
+            header,
+            printed,
+            both,
+            fromPre ? 'Printed before it' : 'Printed under it'
+          )
+          flag = cmp.flag
+          if (byNumber)
+            flag.text +=
+              ' Read from the verse numbers: the wording is not an installed translation.'
+          choices = cmp.choices
         } else {
           choices = [readingChoice('', header)]
         }
       }
+      let slip = false
 
       // A header that points at one place over words from another: a slip of the number.
       if (hasBible && !anyPrinted && explicit && header.length > 0 && src.last) {
@@ -462,9 +477,18 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
           ]
           matchedText.push(...other.texts)
           anyPrinted = true
+          slip = true
         }
       }
       let checked = choices.length > 0
+      const plain = problems.length === 0 && !it.passing && !slip && !byNumber
+      // A header with nothing under it, which the row after it may turn out to print.
+      const bare =
+        plain && !flag && !anyPrinted && src.last && !src.others && choices.length === 1
+          ? header
+          : undefined
+      // The verses found printed after the reference, when that is all there is to say.
+      const under = plain && anyPrinted && !fromPre && !it.guessed ? printed : undefined
       if (!flag && whole) {
         if (it.passing) {
           flag = { tone: 'info', text: 'A whole chapter, named in passing. Tick it to add.' }
@@ -495,7 +519,41 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
         matched: matchedText.length > 0 ? indexBlock(matchedText.join(' ')) : null,
         joinable: choices.length === 1 && choices[0].readings.length === 1 && anyPrinted && !flag,
         fromPre,
-        claimedTo: fromPre ? undefined : claimedTo(block, hits, src)
+        claimedTo: fromPre ? undefined : claimedTo(block, hits, src),
+        bare,
+        bareWhole: bare !== undefined && whole,
+        under
+      }
+    }
+
+    /** The flag and the choices for a header that names other verses than the printed ones. */
+    function headedOrPrinted(
+      header: NotesReading[],
+      printed: NotesReading[],
+      both: NotesReading[],
+      place: string
+    ): { flag: NonNullable<NotesRow['flag']>; choices: NotesChoice[] } {
+      const flag = {
+        tone: 'check' as const,
+        text: `The header says ${formatReadings(header)}. ${place}: ${formatReadings(printed)}.`
+      }
+      if (sameReadings(both, printed))
+        return {
+          flag,
+          choices: [readingChoice('As printed', printed), readingChoice('As headed', header)]
+        }
+      if (sameReadings(both, header))
+        return {
+          flag,
+          choices: [readingChoice('As headed', header), readingChoice('As printed', printed)]
+        }
+      return {
+        flag,
+        choices: [
+          readingChoice('Both', both),
+          readingChoice('As headed', header),
+          readingChoice('As printed', printed)
+        ]
       }
     }
 
@@ -975,6 +1033,8 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
         if (rb.book !== ra.book || rb.ch !== ra.ch || rb.from !== ra.to + 1) break
         const joined = { ...ra, to: rb.to }
         a.row.choices = [readingChoice('', [joined])]
+        a.under = [joined]
+        a.claimedTo = b.claimedTo
         a.row.end = b.row.end
         a.row.source = `${a.row.source.split(' to ')[0]} to ${b.row.source}`
         built[j] = null
@@ -982,35 +1042,80 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       i = j - 1
     }
 
-    const rows = built
-      .filter((b): b is Built => b !== null)
-      .map((b) => b.row)
-      .sort((a, b) => a.start - b.start)
-
-    // A row that would add nothing starts unticked and says why.
-    for (const row of rows) {
-      const c = row.choices[row.chosen]
-      if (!c) continue
-      const keys = [...c.readings.map(readingKey), ...c.quotes.map(quoteKey)]
-      const inSchedule = keys.every((k) => existingReadings.has(k) || existingQuotes.has(k))
-      const repeated = keys.every(
-        (k) =>
-          existingReadings.has(k) ||
-          existingQuotes.has(k) ||
-          seenReadings.has(k) ||
-          seenQuotes.has(k)
-      )
-      if (repeated) {
-        row.checked = false
-        if (!row.flag)
-          row.flag = {
-            tone: 'info',
-            text: inSchedule ? 'Already in the schedule.' : 'Same as an earlier line.'
-          }
+    // A header, and right under it the same verses printed with a reference of their own:
+    //   Malachi 4:5-6
+    //   Malachi 4:5 Behold, I will send you Elijah...
+    //   Malachi 4:6 And he shall turn the heart...
+    // That is one reading, the header with its text, not two.
+    for (let i = 0; i + 1 < mainCount; i++) {
+      const a = built[i]
+      const b = built[i + 1]
+      if (!a?.bare || !b?.under || b.row.kind !== 'verse') continue
+      if (!texts[i].includes('\n') || wordsOf(texts[i]).length >= 2) continue
+      const places = new Set(a.bare.map((r) => `${r.book}|${r.ch}`))
+      if (!b.under.every((r) => places.has(`${r.book}|${r.ch}`))) continue
+      const header = unionReadings(a.bare)
+      const printed = unionReadings(b.under)
+      if (a.bareWhole || sameReadings(header, printed)) {
+        a.row.choices = [readingChoice('', printed)]
+        a.row.flag = null
+      } else {
+        const cmp = headedOrPrinted(
+          header,
+          printed,
+          unionReadings([...a.bare, ...b.under]),
+          'Printed under it'
+        )
+        a.row.choices = cmp.choices
+        a.row.flag = cmp.flag
       }
-      for (const r of c.readings) seenReadings.add(readingKey(r))
-      for (const q of c.quotes) seenQuotes.add(quoteKey(q))
+      a.row.chosen = 0
+      a.row.checked = true
+      a.row.end = b.row.end
+      a.matched = b.matched
+      a.claimedTo = b.claimedTo
+      a.joinable = false
+      built[i + 1] = null
     }
+
+    const kept = built
+      .filter((b): b is Built => b !== null)
+      .sort((a, b) => a.row.start - b.row.start)
+    const rows = kept.map((b) => b.row)
+
+    // He comes back to a verse or a quote later in the notes: that is meant, and it files
+    // again. The same thing twice in one spot is one thing, and what the schedule already
+    // holds is not added over: those start unticked and say why.
+    const lastAt = new Map<string, number>()
+    let prev = -1
+    kept.forEach((b, idx) => {
+      const row = b.row
+      const c = row.choices[row.chosen]
+      if (!c) return
+      const keys = [...c.readings.map(readingKey), ...c.quotes.map(quoteKey)]
+      const say = (text: string): void => {
+        if (!row.flag) row.flag = { tone: 'info', text }
+      }
+      if (keys.every((k) => existingReadings.has(k) || existingQuotes.has(k))) {
+        row.checked = false
+        say('Already in the schedule.')
+      } else if (keys.every((k) => lastAt.has(k))) {
+        const before = prev >= 0 ? kept[prev] : null
+        const rightThere =
+          before !== null &&
+          keys.every((k) => lastAt.get(k) === prev) &&
+          row.start - Math.max(before.row.end, before.claimedTo ?? 0) <= SAME_SPOT_CHARS
+        if (rightThere) {
+          row.checked = false
+          say('Same as the one just above.')
+        } else {
+          const first = Math.min(...keys.map((k) => kept[lastAt.get(k) ?? idx].row.line))
+          say(`Also on line ${first}. Filed again here.`)
+        }
+      }
+      for (const k of keys) lastAt.set(k, idx)
+      prev = idx
+    })
 
     return { rows, hasBible, hasTapes }
   }
@@ -1024,11 +1129,12 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
     for (const r of Array.isArray(picks?.readings) ? picks.readings : []) {
       if (typeof r?.book !== 'string' || !whole(r.ch) || !whole(r.from) || !whole(r.to)) continue
       if (r.ch < 1 || r.from < 1 || r.to < r.from) continue
-      schedule.add({ book: r.book, ch: r.ch, from: r.from, to: r.to })
+      // The operator ticked it: a repeat is meant (the notes come back to it).
+      schedule.add({ book: r.book, ch: r.ch, from: r.from, to: r.to }, { repeat: true })
     }
     for (const q of Array.isArray(picks?.quotes) ? picks.quotes : []) {
       if (typeof q?.msgId !== 'string' || !whole(q.ord)) continue
-      quoteSchedule.add(q.msgId, q.ord, q.part ?? null)
+      quoteSchedule.add(q.msgId, q.ord, q.part ?? null, { repeat: true })
     }
     return {
       readingIds: schedule

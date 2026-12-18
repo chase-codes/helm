@@ -33,6 +33,13 @@ test('exact-duplicate add is a no-op', () => {
   expect(list).toHaveLength(1);
 });
 
+test('a repeat that is meant is added a second time, with its own id', () => {
+  repo.add('rapture', 0);
+  const list = repo.add('rapture', 0, null, { repeat: true });
+  expect(list).toHaveLength(2);
+  expect(list[0].id).not.toBe(list[1].id);
+});
+
 test('remove drops one row and leaves the rest in order', () => {
   repo.add('rapture', 0);
   const both = repo.add('rapture', 1);
