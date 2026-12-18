@@ -4,7 +4,7 @@ import { ModalShell } from './ModalShell';
 import type { MessageImportResult, MessageMeta } from '../../shared/types';
 import { Z_STACKED_MODAL } from './zLayers';
 import { MONO } from '../shared/fonts';
-import { modalCancelStyle, modalPrimaryStyle } from './controls';
+import { modalCancelStyle, modalFooterStyle, modalPrimaryStyle } from './controls';
 
 export interface MessageImportProps {
   open: boolean;
@@ -116,14 +116,7 @@ export function MessageImport({ open, onClose, onSaved }: MessageImportProps): J
   const paraLabelStyle: CSSProperties = { fontFamily: MONO, fontSize: '10px', letterSpacing: '0.06em', color: T.accent, marginBottom: '5px' };
   const paraTextStyle: CSSProperties = { fontSize: '13px', color: T.dim, lineHeight: 1.5 };
   const emptyStateStyle: CSSProperties = { flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', color: T.faint, fontSize: '13px' };
-  const footerStyle: CSSProperties = {
-    display: 'flex',
-    justifyContent: 'flex-end',
-    alignItems: 'center',
-    gap: '10px',
-    padding: '15px 22px',
-    borderTop: `1px solid ${T.hairline}`
-  };
+  const footerStyle = modalFooterStyle(T);
   const cancelStyle = modalCancelStyle(T);
   const saveBtnStyle = (enabled: boolean): CSSProperties => modalPrimaryStyle(T, enabled);
   const errorStyle: CSSProperties = { fontSize: '13px', color: T.live };

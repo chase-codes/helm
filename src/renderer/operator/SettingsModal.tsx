@@ -8,6 +8,7 @@ import {
 } from 'react'
 import { ThemeCtx } from './ThemeCtx'
 import { ModalShell } from './ModalShell'
+import { modalDoneStyle, modalFooterStyle } from './controls'
 import { MessageImport } from './MessageImport'
 import { SongImport } from './SongImport'
 import { useEscapeToClose } from './useEscapeToClose'
@@ -334,22 +335,6 @@ export function SettingsModal({
     fontSize: '12.5px',
     whiteSpace: 'nowrap'
   }
-  const footerStyle: CSSProperties = {
-    display: 'flex',
-    justifyContent: 'flex-end',
-    padding: '14px 22px',
-    borderTop: `1px solid ${T.hairline}`
-  }
-  const doneBtnStyle: CSSProperties = {
-    height: '38px',
-    padding: '0 18px',
-    borderRadius: '10px',
-    background: T.panel2,
-    boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '13.5px',
-    fontWeight: 600,
-    color: T.dim
-  }
 
   const installMessageCorpus = (): void => {
     window.helm.message.installCorpus()
@@ -583,8 +568,8 @@ export function SettingsModal({
             )}
           </div>
         </div>
-        <div style={footerStyle}>
-          <button style={doneBtnStyle} onClick={onClose}>
+        <div style={modalFooterStyle(T)}>
+          <button style={modalDoneStyle(T)} onClick={onClose}>
             Done
           </button>
         </div>

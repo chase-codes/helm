@@ -41,6 +41,11 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
 - **‹ Previous** and **Next ›**: the step buttons, identical on every page. The unit goes in
   the tooltip only: "Previous section", "Next verse", "Next paragraph", "Next slide",
   "Next card". Retired: `‹ Back`, `‹ Prev`, `Cue next ›`, `Next verse ›`, bare `‹` and `›`.
+- **Done**, and **Cancel** beside the commit: the two ways a dialog closes. A dialog that
+  writes when you commit (Add a song, the card editor, the slide maker, an import, Send
+  feedback) has `Cancel` and its commit button. A dialog with nothing left to commit has
+  one `Done`: Settings and Song keys, which save each change as it is made, and the last
+  step of an import or a notice. Retired: `Close`, and a lone `✕` in a dialog's header.
 - **Click, double-click, Shift-click**: operator copy never says tap.
 - **Schedule**: this Sunday's list on a page. **Library**: every Sunday's store
   (`SONG LIBRARY`).

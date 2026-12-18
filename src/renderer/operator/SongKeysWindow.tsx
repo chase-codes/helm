@@ -14,6 +14,7 @@ import type { MusicKeyChange, MusicKeyCounts, MusicKeyRestore, MusicKeyRow, Musi
 import type { MusicKey, MusicKeySource } from '../../shared/songs/musicKey';
 import { ThemeCtx } from './ThemeCtx';
 import { ModalShell } from './ModalShell';
+import { modalCancelStyle, modalDoneStyle, modalFooterStyle, modalPrimaryStyle } from './controls';
 import { KeyPicker } from './KeyPicker';
 import { ListEmpty } from './ListEmpty';
 import { UndoToast } from './UndoToast';
@@ -520,15 +521,6 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
     fontWeight: 600,
     color: T.text
   };
-  const primaryStyle: CSSProperties = {
-    height: '30px',
-    padding: '0 16px',
-    borderRadius: '8px',
-    background: T.accent,
-    color: T.accentInk,
-    fontWeight: 700,
-    fontSize: '12.5px'
-  };
 
   const lines = selected && detail?.id === selected.id ? detail.lines : selected?.firstLine ? [selected.firstLine] : [];
   const source =
@@ -560,6 +552,8 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
     }
   }
 
+  const sheetChanges = sheetBatch?.changes.length ?? 0;
+
   return (
     <ModalShell onClose={onClose} width="900px" maxWidth="96vw" height="min(640px, 90vh)">
       <div style={headerStyle}>
@@ -579,9 +573,6 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
               + Import keys from a spreadsheet
             </button>
           </div>
-          <button style={{ fontSize: '13px', color: T.faint, padding: '4px 6px' }} onClick={onClose} title="Close" aria-label="Close">
-            ✕
-          </button>
         </div>
         <div style={progressStyle} data-progress-line title={notice ?? progressLine(counts)}>
           {notice ?? progressLine(counts)}
@@ -601,42 +592,19 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
       )}
 
       {sweep ? (
-        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 16px 0' }} data-title-key-review>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 16px' }} data-title-key-review>
           <div style={{ ...clip, height: '20px', flexShrink: 0, marginBottom: '8px', fontSize: '13px', color: T.dim }}>
             Uncheck any title to leave it as it is. Flagged ones, at the top, start unchecked.
           </div>
           <TitleKeyReview rows={reviewRows} checked={sweep.checked} onToggle={toggleSweep} />
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', padding: '12px 0 14px', flexShrink: 0 }}>
-            <button style={secondaryStyle} onClick={() => setSweep(null)}>
-              Cancel
-            </button>
-            <button style={{ ...primaryStyle, opacity: sweepCount ? 1 : 0.5 }} disabled={!sweepCount} onClick={applySweep}>
-              Move {keysCount(sweepCount)}
-            </button>
-          </div>
         </div>
       ) : sheet ? (
-        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 16px 0' }} data-key-sheet>
+        <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', padding: '12px 16px' }} data-key-sheet>
           <div style={{ ...clip, height: '20px', flexShrink: 0, marginBottom: '8px', fontSize: '13px', color: T.dim }} data-key-sheet-line>
             {sheet.fileName}
             {leftOutLine(sheet.blank, sheet.same) ? ` · ${leftOutLine(sheet.blank, sheet.same)}` : ''}
           </div>
           <KeySheetReview rows={sheet.rows} checked={sheet.checked} onCheck={checkSheet} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '12px 0 14px', flexShrink: 0 }}>
-            <span style={{ ...clip, flex: 1, fontSize: '12px', color: T.faint }}>
-              Only Ready starts checked. A key a person set changes only when you check its row.
-            </span>
-            <button style={secondaryStyle} onClick={() => setSheet(null)}>
-              Cancel
-            </button>
-            <button
-              style={{ ...primaryStyle, opacity: sheetBatch?.changes.length ? 1 : 0.5 }}
-              disabled={!sheetBatch?.changes.length}
-              onClick={applySheet}
-            >
-              Set {keysCount(sheetBatch?.changes.length ?? 0)}
-            </button>
-          </div>
         </div>
       ) : (
         <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
@@ -736,6 +704,39 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
           </div>
         </div>
       )}
+
+      {/* The foot, one fixed row (rule 5). The window writes each key as it is picked, so
+          there is nothing to commit and it closes with Done, as Settings does. A review is
+          the part that does write in one go: while one is open the foot is its Cancel and
+          commit, and Done comes back with the list. */}
+      <div style={modalFooterStyle(T)} data-song-keys-foot>
+        {sweep ? (
+          <>
+            <button style={modalCancelStyle(T)} onClick={() => setSweep(null)}>
+              Cancel
+            </button>
+            <button style={modalPrimaryStyle(T, sweepCount > 0)} disabled={!sweepCount} onClick={applySweep}>
+              Move {keysCount(sweepCount)}
+            </button>
+          </>
+        ) : sheet ? (
+          <>
+            <span style={{ ...clip, flex: 1, minWidth: 0, fontSize: '12px', color: T.faint }}>
+              Only Ready starts checked. A key a person set changes only when you check its row.
+            </span>
+            <button style={modalCancelStyle(T)} onClick={() => setSheet(null)}>
+              Cancel
+            </button>
+            <button style={modalPrimaryStyle(T, sheetChanges > 0)} disabled={!sheetChanges} onClick={applySheet}>
+              Set {keysCount(sheetChanges)}
+            </button>
+          </>
+        ) : (
+          <button style={modalDoneStyle(T)} onClick={onClose}>
+            Done
+          </button>
+        )}
+      </div>
     </ModalShell>
   );
 }
