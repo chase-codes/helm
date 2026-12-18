@@ -732,7 +732,10 @@ export function SongKeysWindow({ onClose, onKeySaved }: SongKeysWindowProps): JS
             </button>
           </>
         ) : (
-          <button style={modalDoneStyle(T)} onClick={onClose}>
+          // Done takes the slot a review's commit just left. The second click of a
+          // double-click on `Move 3 keys` must not land here and close the window, because
+          // the Undo for that move lives in it: only a click that starts on Done closes.
+          <button style={modalDoneStyle(T)} onClick={(e) => e.detail < 2 && onClose()}>
             Done
           </button>
         )}

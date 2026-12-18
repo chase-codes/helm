@@ -549,10 +549,11 @@ describe('Song keys window — empty states and the progress line', () => {
 
     it('applies one batch with source title and the clean title, then Undo restores every title, key and source', async () => {
       const onKeySaved = vi.fn();
+      const onClose = vi.fn();
       const fake = installFake([KING, OCEANS, MAKER]);
       render(
         <ThemeCtx.Provider value={theme}>
-          <SongKeysWindow onClose={() => {}} onKeySaved={onKeySaved} />
+          <SongKeysWindow onClose={onClose} onKeySaved={onKeySaved} />
         </ThemeCtx.Provider>
       );
       fireEvent.click(await screen.findByRole('button', { name: 'Move keys out of titles' }));
@@ -560,6 +561,10 @@ describe('Song keys window — empty states and the progress line', () => {
       fireEvent.click(box('Oceans (D - E)'));
       fireEvent.click(box('Way Maker (Bb)'));
       fireEvent.click(screen.getByRole('button', { name: 'Move 3 keys' }));
+      // Done is now where Move was: the second half of a double-click must not close the
+      // window and take the Undo with it.
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }), { detail: 2 });
+      expect(onClose).not.toHaveBeenCalled();
       await waitFor(() => expect(fake.setMusicKeys).toHaveBeenCalledTimes(1));
       expect(fake.setMusicKeys).toHaveBeenCalledWith([
         { id: 'o', key: 'D', source: 'title' }, // a modulation keeps its title
