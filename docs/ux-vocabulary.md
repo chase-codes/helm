@@ -210,7 +210,8 @@ The Slides track's slide maker (`SlideCreator.tsx`) opens from **+ Add a slide**
 looks) and **Match a presentation** (a page of a deck or picture as the background, or a
 slide made earlier, whose whole style it takes). Its save button is `Add to library` for a
 new presentation and `Add to presentation` when it adds to one made earlier; Mod+Enter, or
-Enter in the title, is its key. Items it makes list as `Made in Helm · N slides`.
+Enter in the title, is its key. Items it makes list as `N slides · Made in Helm`; a deck lists as `N slides · PowerPoint`
+(or `PDF`). The count leads, because that line clips at its end on a narrow rail.
 
 ## Fixed messages
 

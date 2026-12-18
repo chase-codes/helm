@@ -92,12 +92,16 @@ function slideCount(item: MediaItem): number {
   return item.type === 'created' ? (item.created ?? []).length : item.slides.length;
 }
 
+/** `3 slides`, `1 slide`. */
+function countLabel(n: number): string {
+  return `${n} ${n === 1 ? 'slide' : 'slides'}`;
+}
+
+/** The row's second line. The count leads: the line shares its width with the state badge,
+ * so when the rail is narrow it is the kind that clips, which the title's icon already says. */
 function metaFor(item: MediaItem): string {
-  if (item.type === 'created') {
-    const n = slideCount(item);
-    return `Made in Helm · ${n} ${n === 1 ? 'slide' : 'slides'}`;
-  }
-  if (item.type === 'deck') return `${deckKind(item.title)} · ${item.slides.length} ${item.slides.length === 1 ? 'slide' : 'slides'}`;
+  if (item.type === 'created') return `${countLabel(slideCount(item))} · Made in Helm`;
+  if (item.type === 'deck') return `${countLabel(item.slides.length)} · ${deckKind(item.title)}`;
   if (item.type === 'video') return 'Video clip';
   return 'Image';
 }
@@ -465,10 +469,28 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
 
   const rootStyle: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', gap: '1px', background: T.hairline };
   const railStyle: CSSProperties = { width: `${leftPanel.width}px`, flexShrink: 0, background: T.panel, display: 'flex', flexDirection: 'column', minHeight: 0 };
-  const thumbBoxStyle: CSSProperties = { width: '74px', aspectRatio: '16/9', borderRadius: '6px', overflow: 'hidden', position: 'relative', flexShrink: 0, boxShadow: `inset 0 0 0 1px ${T.border}` };
+  // A library row at the rail's default width has room for about a dozen characters beside a
+  // 74px thumbnail and a trailing badge, so names clipped to "Welcome ho…". The thumbnail
+  // is smaller, the name takes two lines, and the badge sits at the end of the second line,
+  // whose text is the only thing that clips. The badge never shares a line with the name, so
+  // cueing or going live cannot re-wrap a name or change a row's height (rule 5).
+  const thumbBoxStyle: CSSProperties = { width: '60px', aspectRatio: '16/9', borderRadius: '6px', overflow: 'hidden', position: 'relative', flexShrink: 0, boxShadow: `inset 0 0 0 1px ${T.border}` };
   // The add chip every rail carries at the top (Scripture's schedAddStyle, Songs' addChip),
   // in this track's colour. Import is the verb because the source is a file.
   const importChipStyle: CSSProperties = railAddStyle(T.sermon);
+  const rowTitleStyle: CSSProperties = {
+    fontWeight: 600,
+    fontSize: '13px',
+    lineHeight: 1.3,
+    display: '-webkit-box',
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: 'vertical',
+    overflow: 'hidden',
+    // A deck is named after its file, which may have no spaces to break at.
+    overflowWrap: 'anywhere'
+  };
+  const rowMetaLineStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '6px', marginTop: '2px', minHeight: '14px' };
+  const rowMetaStyle: CSSProperties = { flex: 1, minWidth: 0, fontSize: '11px', color: T.faint, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' };
   const importPopStyle: CSSProperties = {
     position: 'absolute',
     top: '38px', // opens DOWNWARD from the add chip (was bottom: 46px)
@@ -596,6 +618,8 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
             <button
               key={item.id}
               data-media-id={item.id}
+              // The whole name and line, for a name longer than two lines or a clipped kind.
+              title={`${item.title} · ${metaFor(item)}`}
               style={{
                 ...scheduleRowStyle(T, T.sermon, {
                   live: isItemLive(item),
@@ -620,18 +644,21 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
                 <SlideCanvas slide={slidesOf(item)[0]} fill />
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600, fontSize: '13px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {iconFor(item)} {item.title}
+                <div data-media-title style={rowTitleStyle}>
+                  {/* No-break space: a name with nowhere to break must not leave the icon alone on line one. */}
+                  {iconFor(item)}{'\u00A0'}{item.title}
                 </div>
-                <div style={{ fontSize: '11px', color: T.faint, marginTop: '1px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{metaFor(item)}</div>
+                <div style={rowMetaLineStyle}>
+                  <div data-media-meta style={rowMetaStyle}>{metaFor(item)}</div>
+                  <RowStateMark
+                    theme={T}
+                    accent={T.sermon}
+                    live={isItemLive(item)}
+                    queued={queued && item.id === selId}
+                    current={item.id === selId}
+                  />
+                </div>
               </div>
-              <RowStateMark
-                theme={T}
-                accent={T.sermon}
-                live={isItemLive(item)}
-                queued={queued && item.id === selId}
-                current={item.id === selId}
-              />
             </button>
           ))}
         </div>
@@ -672,9 +699,9 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
       {selected && isMultiSlide(selected) && (
         <div style={comingPanelStyle}>
           <div style={{ padding: '14px 15px 10px', flexShrink: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>{selected.title}</div>
-              <div style={{ fontFamily: MONO, fontSize: '10px', color: T.sermon }}>{slides.length} {slides.length === 1 ? 'slide' : 'slides'}</div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+              <div data-deck-title title={selected.title} style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{selected.title}</div>
+              <div style={{ fontFamily: MONO, fontSize: '10px', color: T.sermon, flexShrink: 0, whiteSpace: 'nowrap' }}>{countLabel(slides.length)}</div>
             </div>
             <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '6px', lineHeight: 1.45 }}>
               {railHint('slide')}

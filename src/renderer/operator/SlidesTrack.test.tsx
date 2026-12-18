@@ -340,8 +340,8 @@ describe('SlidesTrack', () => {
     ;(window as unknown as { helm: { media: { list: () => Promise<MediaItem[]> } } }).helm.media.list = () =>
       Promise.resolve([...items, pdf])
     renderTrack()
-    expect(await screen.findByText('PDF · 1 slide')).toBeTruthy()
-    expect(screen.getByText('PowerPoint · 2 slides')).toBeTruthy()
+    expect(await screen.findByText('1 slide · PDF')).toBeTruthy()
+    expect(screen.getByText('2 slides · PowerPoint')).toBeTruthy()
   })
 
   it('a failed deck import does not blame PowerPoint', async () => {
@@ -523,6 +523,86 @@ describe('SlidesTrack — double-click to go live (#58)', () => {
   })
 })
 
+describe('SlidesTrack: a library row keeps its name readable at the default width (rule 5)', () => {
+  const LONG = 'Christmas_Eve_Candlelight_Service_2026.pptx'
+  const withLong = (): void => {
+    installHelmStub()
+    const long: MediaItem = { id: 'long1', type: 'deck', title: LONG, filePath: null, slides: ['long1/1.png', 'long1/2.png', 'long1/3.png'], createdAt: 9 }
+    ;(window as unknown as { helm: { media: { list: () => Promise<MediaItem[]> } } }).helm.media.list = () =>
+      Promise.resolve([...items, long])
+  }
+  const rowOf = (id: string): HTMLElement => document.querySelector(`[data-media-id="${id}"]`) as HTMLElement
+
+  it('the name takes two lines and can break anywhere; only the second line clips', async () => {
+    withLong()
+    renderTrack()
+    await screen.findByText('3 slides · PowerPoint')
+    const title = rowOf('long1').querySelector('[data-media-title]') as HTMLElement
+    expect(title.style.webkitLineClamp).toBe('2')
+    expect(title.style.whiteSpace).not.toBe('nowrap')
+    expect(title.style.overflowWrap).toBe('anywhere')
+    // The icon holds to the name with a no-break space, so a name with no spaces does not
+    // strand it alone on the first line.
+    expect(title.textContent).toBe(`▤\u00A0${LONG}`)
+    const meta = rowOf('long1').querySelector('[data-media-meta]') as HTMLElement
+    expect(meta.style.whiteSpace).toBe('nowrap')
+    expect(meta.style.textOverflow).toBe('ellipsis')
+    expect(meta.style.minWidth).toBe('0px')
+  })
+
+  it('the count leads the second line, so a narrow rail clips the kind, not the count', async () => {
+    withLong()
+    renderTrack()
+    expect(await screen.findByText('3 slides · PowerPoint')).toBeTruthy()
+    expect(screen.getByText('2 slides · PowerPoint')).toBeTruthy()
+  })
+
+  it('the state badge sits at the end of the second line, never beside the name', async () => {
+    withLong()
+    renderTrack()
+    await screen.findByText('3 slides · PowerPoint')
+    const badge = await waitFor(() => {
+      const b = rowOf('deck1').querySelector('[data-badge="cued"]') as HTMLElement
+      expect(b).toBeTruthy()
+      return b
+    })
+    const meta = rowOf('deck1').querySelector('[data-media-meta]') as HTMLElement
+    expect(badge.parentElement).toBe(meta.parentElement)
+    expect(meta.nextElementSibling).toBe(badge)
+    expect(badge.style.flexShrink).toBe('0')
+    // The name's line holds nothing but the name, cued or not, so cueing never re-wraps it.
+    const title = rowOf('deck1').querySelector('[data-media-title]') as HTMLElement
+    expect(title.parentElement?.contains(badge)).toBe(true)
+    expect(title.contains(badge)).toBe(false)
+    expect(Array.from(rowOf('deck1').children).some((c) => c === badge)).toBe(false)
+  })
+
+  it('the row tooltip carries the whole name and line', async () => {
+    withLong()
+    renderTrack()
+    await screen.findByText('3 slides · PowerPoint')
+    expect(rowOf('long1').title).toBe(`${LONG} · 3 slides · PowerPoint`)
+  })
+
+  it('the slide rail heading clips a long name and keeps its count whole', async () => {
+    withLong()
+    renderTrack()
+    await screen.findByText('3 slides · PowerPoint')
+    fireEvent.click(rowOf('long1'))
+    const heading = await waitFor(() => {
+      const h = document.querySelector('[data-deck-title]') as HTMLElement
+      expect(h?.textContent).toBe(LONG)
+      return h
+    })
+    expect(heading.style.textOverflow).toBe('ellipsis')
+    expect(heading.style.minWidth).toBe('0px')
+    expect(heading.title).toBe(LONG)
+    const count = heading.nextElementSibling as HTMLElement
+    expect(count.textContent).toBe('3 slides')
+    expect(count.style.flexShrink).toBe('0')
+  })
+})
+
 describe('SlidesTrack: live and queued signals (rule 1, decision 7)', () => {
   const DECK_LIVE: PresentationState = {
     output: 'live',
@@ -681,7 +761,7 @@ describe('SlidesTrack: digits jump within the cued deck (rule 9)', () => {
     helm.media.createSlide = vi.fn(() => Promise.resolve({ items: all, itemId: 'made1', index: 1 }))
     ;(window as unknown as { helm: unknown }).helm = helm
     renderTrack()
-    expect(await screen.findByText('Made in Helm · 2 slides')).toBeTruthy()
+    expect(await screen.findByText('2 slides · Made in Helm')).toBeTruthy()
     fireEvent.click(screen.getByText('+ Add a slide'))
     fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Two' } })
     fireEvent.click(document.querySelector('[data-save]') as HTMLElement)
