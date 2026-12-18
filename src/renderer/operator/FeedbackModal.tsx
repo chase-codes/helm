@@ -3,7 +3,7 @@ import { ModalShell } from './ModalShell'
 import { ThemeCtx } from './ThemeCtx'
 import { FEEDBACK_TEXT_MAX } from '../../shared/feedbackIssue'
 import type { FeedbackContext, FeedbackPayload, FeedbackSendResult, FeedbackType } from '../../shared/types'
-import { modalCancelStyle, modalPrimaryStyle, segBtnStyle, segWrapStyle } from './controls'
+import { modalCancelStyle, modalDoneStyle, modalPrimaryStyle, segBtnStyle, segWrapStyle } from './controls'
 
 type Phase = { k: 'edit' } | { k: 'sending' } | { k: 'sent'; url: string } | { k: 'failed'; fallback: string } | { k: 'unconfigured'; fallback: string }
 
@@ -122,7 +122,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }): JSX.Element
             <div style={h1}>Sent — thank you.</div>
             <div style={sub}>We read every one. If we need more detail we&apos;ll follow up on the issue.</div>
             <a href={phase.url} target="_blank" rel="noreferrer" style={link}>View on GitHub</a>
-            <div style={row}><button style={primary(true)} onClick={onClose}>Done</button></div>
+            <div style={row}><button style={modalDoneStyle(T)} onClick={onClose}>Done</button></div>
           </>
         ) : (
           <>

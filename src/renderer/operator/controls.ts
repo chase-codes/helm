@@ -79,6 +79,28 @@ export function modalCancelStyle(T: Theme): CSSProperties {
   };
 }
 
+/** Done: the one button at the foot of a dialog that has nothing to commit, because what
+ *  it shows is already saved (Settings, Song keys) or already finished (an import's last
+ *  step, a notice). Always the word Done, never Close and never a lone ✕ in the header. It
+ *  is quiet on purpose: the amber is kept for a button that writes something. */
+export function modalDoneStyle(T: Theme): CSSProperties {
+  return modalCancelStyle(T);
+}
+
+/** The foot of a panel dialog: one row, buttons to the right. A dialog whose foot carries
+ *  more than buttons (a hint line, a delete on the left) adds to this, never rewrites it. */
+export function modalFooterStyle(T: Theme): CSSProperties {
+  return {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: '10px',
+    padding: '14px 22px',
+    borderTop: `1px solid ${T.hairline}`,
+    flexShrink: 0
+  };
+}
+
 /** The button that commits a modal. While it can do nothing it ghosts the way Go live
  *  does (grammar rule 7): the slot keeps its footprint and gives up its colour. */
 export function modalPrimaryStyle(T: Theme, enabled = true): CSSProperties {

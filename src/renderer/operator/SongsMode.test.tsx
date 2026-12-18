@@ -245,7 +245,7 @@ describe('SongsMode', () => {
     fireEvent.click(await screen.findByText('EasyWorship'));
     fireEvent.click(await screen.findByText(/Import 1 song/));
     await screen.findByText(/Imported 1 song/);
-    fireEvent.click(screen.getByText('Close'));
+    fireEvent.click(screen.getByText('Done'));
 
     await screen.findByText(/John Newton ·/);
     expect(screen.queryByText(/No songs yet/)).toBeNull();

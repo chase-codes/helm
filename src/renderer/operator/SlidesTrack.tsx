@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { ModalShell } from './ModalShell';
+import { modalDoneStyle } from './controls';
 import { usePresentationState, useVideoState } from '../shared/useHelm';
 import { keyForMedia, slidesOf } from '../../shared/media/slides';
 import { isQueuedBehind, logoSlide, sameFlow } from '../../shared/presentation/core';
@@ -538,17 +539,6 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
     fontFamily: MONO, fontSize: '12px', color: T.dim, fontVariantNumeric: 'tabular-nums'
   };
 
-  const deckFallbackCloseBtnStyle: CSSProperties = {
-    height: '38px',
-    padding: '0 18px',
-    borderRadius: '10px',
-    background: T.panel2,
-    boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '13.5px',
-    fontWeight: 600,
-    color: T.dim
-  };
-
   // The right-hand panel (deck slide rail / video transport) only renders for those two
   // media types — gate its divider the same way so there's nothing to divide otherwise
   // (e.g. a plain image, which has no right panel at all).
@@ -777,8 +767,8 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
               : "Couldn't convert that presentation or PDF."}
           </div>
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '18px' }}>
-            <button style={deckFallbackCloseBtnStyle} onClick={() => setDeckFallback(null)}>
-              Close
+            <button style={modalDoneStyle(T)} onClick={() => setDeckFallback(null)}>
+              Done
             </button>
           </div>
         </ModalShell>

@@ -8,7 +8,7 @@ import { TitleKeyReview, type TitleKeyReviewRow } from './TitleKeyReview';
 import { defaultChecked, titleKeyNote } from './songKeysText';
 import { Z_STACKED_MODAL } from './zLayers';
 import { MONO } from '../shared/fonts';
-import { modalCancelStyle, modalPrimaryStyle } from './controls';
+import { modalCancelStyle, modalFooterStyle, modalPrimaryStyle } from './controls';
 
 export interface SongImportProps {
   open: boolean;
@@ -170,10 +170,7 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
 
   const headerStyle: CSSProperties = { padding: '16px 22px', borderBottom: `1px solid ${T.hairline}` };
   const bodyStyle: CSSProperties = { flex: 1, minHeight: 0, overflowY: 'auto', padding: '16px 22px' };
-  const footerStyle: CSSProperties = {
-    display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '10px',
-    padding: '15px 22px', borderTop: `1px solid ${T.hairline}`
-  };
+  const footerStyle = modalFooterStyle(T);
   const sourceBtnStyle: CSSProperties = {
     display: 'block', width: '100%', textAlign: 'left', padding: '14px 16px', marginBottom: '8px',
     borderRadius: '10px', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.border}`,
@@ -339,7 +336,7 @@ export function SongImport({ open, onClose, onImported, onImportingChange }: Son
 
       <div style={footerStyle}>
         <button style={cancelStyle} onClick={dismissible ? onClose : undefined} disabled={!dismissible}>
-          {step.name === 'done' ? 'Close' : 'Cancel'}
+          {step.name === 'done' ? 'Done' : 'Cancel'}
         </button>
         {/* Nothing new can still mean blanks to fill in songs already in Helm (re-import). */}
         {step.name === 'review' && (newCount > 0 || step.fillable > 0) && (

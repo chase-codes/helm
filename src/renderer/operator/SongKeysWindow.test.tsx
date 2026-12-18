@@ -424,6 +424,23 @@ describe('Song keys window — empty states and the progress line', () => {
     );
   };
 
+  // One way to close a dialog: nothing to commit means one Done at the foot, as in Settings.
+  it('closes with Done at the foot, and has no ✕', async () => {
+    installFake([A]);
+    const onClose = vi.fn();
+    render(
+      <ThemeCtx.Provider value={theme}>
+        <SongKeysWindow onClose={onClose} onKeySaved={() => {}} />
+      </ThemeCtx.Provider>
+    );
+    await waitFor(() => expect(listTitles().length).toBeGreaterThan(0));
+    const foot = document.querySelector('[data-song-keys-foot]')!;
+    expect([...foot.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Done']);
+    expect(screen.queryByLabelText('Close')).toBeNull();
+    fireEvent.click(screen.getByText('Done'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('a finished No key tab invites a check on Sung lately', async () => {
     installFake([C]);
     renderWindow();
@@ -514,6 +531,9 @@ describe('Song keys window — empty states and the progress line', () => {
       expect(reviewRows()[3].textContent).toBe('A Child Of The King (Eb)EbA Child Of The King');
       expect(reviewRows()[0].textContent).toContain('D → E');
       expect(screen.getByRole('button', { name: 'Move 1 key' })).toBeTruthy();
+      // The review writes in one go, so the foot is its Cancel and commit; Done waits for the list.
+      const foot = (): (string | null)[] => [...document.querySelectorAll('[data-song-keys-foot] button')].map((b) => b.textContent);
+      expect(foot()).toEqual(['Cancel', 'Move 1 key']);
       fireEvent.click(box('A Child Of The King (Eb)'));
       expect(box('A Child Of The King (Eb)').checked).toBe(false);
       expect((screen.getByRole('button', { name: 'Move 0 keys' }) as HTMLButtonElement).disabled).toBe(true);
@@ -524,14 +544,16 @@ describe('Song keys window — empty states and the progress line', () => {
       expect(document.querySelector('[data-title-key-review]')).toBeNull();
       expect(windowTitle()).toBeTruthy();
       expect(banner()).toBeTruthy();
+      expect(foot()).toEqual(['Done']);
     });
 
     it('applies one batch with source title and the clean title, then Undo restores every title, key and source', async () => {
       const onKeySaved = vi.fn();
+      const onClose = vi.fn();
       const fake = installFake([KING, OCEANS, MAKER]);
       render(
         <ThemeCtx.Provider value={theme}>
-          <SongKeysWindow onClose={() => {}} onKeySaved={onKeySaved} />
+          <SongKeysWindow onClose={onClose} onKeySaved={onKeySaved} />
         </ThemeCtx.Provider>
       );
       fireEvent.click(await screen.findByRole('button', { name: 'Move keys out of titles' }));
@@ -539,6 +561,10 @@ describe('Song keys window — empty states and the progress line', () => {
       fireEvent.click(box('Oceans (D - E)'));
       fireEvent.click(box('Way Maker (Bb)'));
       fireEvent.click(screen.getByRole('button', { name: 'Move 3 keys' }));
+      // Done is now where Move was: the second half of a double-click must not close the
+      // window and take the Undo with it.
+      fireEvent.click(screen.getByRole('button', { name: 'Done' }), { detail: 2 });
+      expect(onClose).not.toHaveBeenCalled();
       await waitFor(() => expect(fake.setMusicKeys).toHaveBeenCalledTimes(1));
       expect(fake.setMusicKeys).toHaveBeenCalledWith([
         { id: 'o', key: 'D', source: 'title' }, // a modulation keeps its title
