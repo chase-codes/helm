@@ -38,6 +38,9 @@ export interface MsgTapeRow {
 export interface MsgQuoteRow {
   id: string;
   title: string;
+  /** The tape's number ("58-0928E"), shown beside the title when the search spans tapes:
+   * operators know a sermon by its date as much as by its name. */
+  tapeNo?: string;
   preview: string;
   /** The preview as runs, the words the query matched marked: when given it is rendered
    * instead of `preview`, with the hits in bold (as the Scripture results do). */
@@ -205,7 +208,9 @@ export function MessageSearchRail({
     lineHeight: 1.42,
     color: T.dim,
     display: '-webkit-box',
-    WebkitLineClamp: 2,
+    // Three lines: enough of the paragraph around the matched words to tell it is the
+    // right one before it is cued. Every row is the same height, matched or not (rule 5).
+    WebkitLineClamp: 3,
     WebkitBoxOrient: 'vertical',
     overflow: 'hidden',
     marginTop: '3px'
@@ -360,7 +365,8 @@ export function MessageSearchRail({
                     onDoubleClick={r.onDoubleClick}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <div style={{ ...quoteTitleStyle, flex: 1, minWidth: 0 }}>{r.title}</div>
+                      <div style={{ ...quoteTitleStyle, flex: 1, minWidth: 0 }} title={r.title}>{r.title}</div>
+                      {r.tapeNo && <span style={{ fontFamily: MONO, fontSize: '10.5px', color: T.faint, flexShrink: 0, whiteSpace: 'nowrap' }}>{r.tapeNo}</span>}
                       {r.isQueued && <QueuedBadge accent={T.message} />}
                     </div>
                     <div style={quotePreviewStyle}>

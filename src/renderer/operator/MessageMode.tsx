@@ -98,6 +98,11 @@ export interface MessageModeProps {
   onOpenSettings: () => void;
 }
 
+/** Shorter than the other search boxes' wait: a quote search runs on its own worker thread
+ * and answers in about 40 ms on the full tape library, so the results can keep up with the
+ * typing instead of trailing it. */
+export const MESSAGE_SEARCH_DEBOUNCE_MS = 70;
+
 /** Message track: a single left rail (track tabs + search/scope the tape corpus, owned
  * here rather than split across SchedulePanel and a sibling MessageSearchRail column —
  * see TrackTabs/MessageSearchRail doc comments), the cued quote as the center hero, and
@@ -316,7 +321,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
         if (stillWanted()) setSearchRes({ q: query, scope, ...r });
       })
       .catch(console.error);
-  });
+  }, MESSAGE_SEARCH_DEBOUNCE_MS);
 
   // `msg` is fetched async and keyed by `msgId`; right after switching tapes there's a
   // render or two where `msg` still holds the *previous* tape's paragraphs before the
@@ -796,6 +801,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
     ? searchRes.quotes.map((r) => ({
         id: `${r.msgId}:${r.ord}`,
         title: scope ? `¶${r.label}` : `${r.title} — ¶${r.label}`,
+        tapeNo: scope ? undefined : r.tapeNo,
         preview: r.text,
         // A paragraph can run to hundreds of words and the row shows two lines: start the
         // preview just before the first matched word, so the row shows WHY it matched.

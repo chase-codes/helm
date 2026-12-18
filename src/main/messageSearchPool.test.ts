@@ -10,7 +10,7 @@ class FakeWorker extends EventEmitter {
     this.jobs.push(job)
   }
 }
-const result = (q: string) => ({ tapes: [], quotes: [{ msgId: 'm', tapeNo: '1', title: q, ord: 0, label: '1', text: q }] })
+const result = (q: string): { tapes: never[]; quotes: { msgId: string; tapeNo: string; title: string; ord: number; label: string; text: string }[] } => ({ tapes: [], quotes: [{ msgId: 'm', tapeNo: '1', title: q, ord: 0, label: '1', text: q }] })
 
 describe('createSearchRunner', () => {
   it('searches on the worker, one at a time, keeping only the newest waiting search', async () => {

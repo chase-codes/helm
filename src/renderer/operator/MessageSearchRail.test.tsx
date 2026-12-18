@@ -51,6 +51,14 @@ describe('MessageSearchRail — double-click to go live (#58)', () => {
     expect(onDoubleClick).toHaveBeenCalled()
   })
 
+  it('shows the tape number beside a quote result when it is given', () => {
+    const row = { id: 'm1:1', title: 'The Serpent\'s Seed — ¶149', preview: 'God is bringing His sons', onClick: vi.fn(), onDoubleClick: vi.fn() }
+    const { rerender } = render(<MessageSearchRail {...baseProps} q="sons" quoteRows={[{ ...row, tapeNo: '58-0928E' }]} />)
+    expect(screen.getByText('58-0928E')).toBeTruthy()
+    rerender(<MessageSearchRail {...baseProps} q="sons" quoteRows={[row]} />)
+    expect(screen.queryByText('58-0928E')).toBeNull()
+  })
+
   it('fires onDoubleClick on a schedule row', () => {
     const onDoubleClick = vi.fn()
     render(<MessageSearchRail {...baseProps} scheduleRows={[scheduleRow({ onDoubleClick })]} />)
