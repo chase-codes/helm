@@ -580,7 +580,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
 
   return (
     <div style={rootStyle}>
-      <div style={railStyle}>
+      <div style={railStyle} data-tour="slides-rail">
         <div style={{ padding: '12px 12px 10px', flexShrink: 0 }}>
           <TrackTabs theme={T} track={track} setTrack={setTrack} />
         </div>

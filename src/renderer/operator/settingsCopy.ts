@@ -24,6 +24,8 @@ export const SETTINGS_HINT = {
     'How songs, scripture, quotes and announcements look on the screen. A change shows at once, so set it up before the service.',
   shortcuts:
     'Click a key to rebind it, then press the new key. Single-letter keys never fire while you’re typing in a field.',
+  walkthrough:
+    'A guided look at each page and at Settings, one step at a time. Nothing goes on the screen while it runs.',
   songs:
     'Bring your song library over from another program, such as EasyWorship. You review the songs before anything is added.',
   songSchedule:
@@ -57,5 +59,7 @@ export const SETTINGS_TIP = {
   importSongs: 'A song already in Helm is never added twice.',
   scheduleOn:
     'The Songs page gets two tabs, Schedule and Library, and every library song gets a + to add it.',
+  walkthrough: 'About two minutes. Skip ends it at any step.',
+  whatsNew: 'The short tour of what changed in recent updates.',
   scheduleOff: 'The Songs page shows the library alone. The schedule is kept.'
 } as const;

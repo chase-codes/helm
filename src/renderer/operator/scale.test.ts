@@ -12,7 +12,9 @@ const FITTED: Record<string, string[]> = {
 };
 
 const dir = __dirname;
-const sources = readdirSync(dir).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && f !== 'scale.ts');
+const sources = [...readdirSync(dir), ...readdirSync(join(dir, 'tour')).map((f) => join('tour', f))].filter(
+  (f) => /\.tsx?$/.test(f) && !/\.test\./.test(f) && f !== 'scale.ts'
+);
 
 /** Every literal a file gives `prop`: a value that opens with a quote, a backtick or a
  *  digit, and any pixel length further along the same line (the arms of a ternary). */

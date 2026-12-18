@@ -64,6 +64,14 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   feedback) has `Cancel` and its commit button. A dialog with nothing left to commit has
   one `Done`: Settings and Song keys, which save each change as it is made, and the last
   step of an import or a notice. Retired: `Close`, and a lone `✕` in a dialog's header.
+- **Walkthrough** (Chase, 2026-12-18): the guided look at Helm that opens on the first
+  launch and again from Settings → Walkthrough (`Start the walkthrough`) or Help → Show
+  the Walkthrough. It dims the window, rings one thing and says one thing about it
+  (`src/renderer/operator/tour/`). Its card counts its steps (`WALKTHROUGH · 3 OF 20`) and
+  steps with the same `‹ Previous` and `Next ›` as every page; the last step's button is
+  `Done`, and `Skip` ends it at any step. **What's new** is the same thing after an
+  update: a few steps on what changed, shown once (`WHATS_NEW` in `tour/tours.ts`), and
+  again from `See what’s new` beside the Settings button. Never tour, tutorial or guide.
 - **Click, double-click, Shift-click**: operator copy never says tap.
 - **Schedule**: this Sunday's list on a page. **Library**: every Sunday's store
   (`SONG LIBRARY`).

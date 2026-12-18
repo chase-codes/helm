@@ -583,7 +583,7 @@ export function SongSearchRail({
   };
 
   return (
-    <div style={opRailStyle}>
+    <div style={opRailStyle} data-tour="songs-rail">
       <div style={{ padding: '13px 13px 9px', flexShrink: 0 }}>
         {hasTabs ? (
           // The two lists of the page, one at a time, so a long set has the rail to itself.
