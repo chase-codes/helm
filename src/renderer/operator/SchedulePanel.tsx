@@ -11,7 +11,7 @@ import { ScheduleRow as ScheduleListRow } from './ListRow';
 import { listScrollStyle } from './listRows';
 import { railHint } from './railHints';
 import { RailHint } from './RailHint';
-import { railAddStyle } from './controls';
+import { railAddStyle, railSecondaryStyle } from './controls';
 import { ScriptureEntry } from './ScriptureEntry';
 
 import type { SermonTrack } from '../../shared/presentation/screenOwner';
@@ -65,7 +65,15 @@ export interface SchedulePanelProps {
   /** Non-null while the entry is a text search (refBuilder `search` stage): the schedule
    * header/list are replaced by the results rail; the entry and `+ Add` stay. */
   search?: ScriptureSearchState | null;
+  /** Opens the notes import (`+ Import notes`): paste the pastor's notes or choose a file,
+   * and review the verses and quotes before they are filed. */
+  onImportNotes?: () => void;
+  /** After a notes import: "Added 9 verses and 3 quotes", with Undo for five seconds. */
+  notice?: { message: string; onUndo: () => void };
 }
+
+export const IMPORT_NOTES_LABEL = '+ Import notes';
+export const IMPORT_NOTES_TIP = "Paste the pastor's notes or choose a file: Helm lists the verses and quotes to add";
 
 /** Left rail: track switcher + (Scripture only, for now) the add-reading input and
  * the reading schedule. Message/Slides tabs are selectable but render no content here
@@ -86,7 +94,9 @@ export function SchedulePanel({
   undo,
   onClearAll,
   entryRef,
-  search
+  search,
+  onImportNotes,
+  notice
 }: SchedulePanelProps): JSX.Element {
   const panelStyle: CSSProperties = { width: `${width}px`, flexShrink: 0, background: T.panel, display: 'flex', flexDirection: 'column', minHeight: 0 };
   const schedAddStyle: CSSProperties = { ...railAddStyle(T.scripture), marginTop: '8px' };
@@ -113,6 +123,15 @@ export function SchedulePanel({
             {canAdd && (
               <button style={schedAddStyle} onClick={onAdd}>
                 {addLabel}
+              </button>
+            )}
+            {onImportNotes && (
+              <button
+                style={{ ...railSecondaryStyle(T), marginTop: '6px' }}
+                title={IMPORT_NOTES_TIP}
+                onClick={onImportNotes}
+              >
+                {IMPORT_NOTES_LABEL}
               </button>
             )}
           </div>
@@ -162,6 +181,9 @@ export function SchedulePanel({
           )}
 
           {undo && <UndoToast label={undo.label} onUndo={undo.onUndo} accent={T.scripture} />}
+          {notice && !undo && (
+            <UndoToast label="" message={notice.message} onUndo={notice.onUndo} accent={T.scripture} />
+          )}
         </>
       )}
     </div>

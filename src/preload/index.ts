@@ -96,6 +96,11 @@ const api: HelmApi = {
     remove: (id) => ipcRenderer.invoke(CH.quoteScheduleRemove, id),
     removeMany: (ids) => ipcRenderer.invoke(CH.quoteScheduleRemoveMany, ids),
   },
+  notes: {
+    readFile: (name, data) => ipcRenderer.invoke(CH.notesReadFile, name, data),
+    review: (text) => ipcRenderer.invoke(CH.notesReview, text),
+    file: (picks) => ipcRenderer.invoke(CH.notesFile, picks),
+  },
   preservice: {
     getState: () => ipcRenderer.invoke(CH.preserviceGetState),
     onState: sub(CH.preserviceState),
