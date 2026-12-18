@@ -7,9 +7,6 @@ export { MESSAGE_ACCENT };
 export function keyForMessageQuote(msgId: string, ord: number): string {
   return `msg:${msgId}:${ord}`;
 }
-export function keyForReading(msgId: string): string {
-  return `read:${msgId}`;
-}
 /** `part` narrows the slide to some of the paragraph's sentences. The KEY stays the
  * paragraph's (`keyForMessageQuote`): a part is the same quote shown shorter, so the LIVE
  * and QUEUED signals, the schedule and `sameFlow` all keep reading it as that paragraph,
@@ -26,11 +23,3 @@ export function buildQuoteSlide(msg: Message, ord: number, part?: QuotePart | nu
 }
 /** Screen `n` (from 1) of a paragraph's `of` screens. */
 export interface QuoteScreenOf { n: number; of: number }
-export function buildReadingSlide(msg: Message, activeOrd: number): Slide {
-  return {
-    kind: 'reading', accent: MESSAGE_ACCENT, label: msg.title, title: msg.title,
-    source: `Tape ${msg.tapeNo}`,
-    paras: msg.paragraphs.map(({ label, text }) => ({ label, text })),
-    activeOrd,
-  };
-}

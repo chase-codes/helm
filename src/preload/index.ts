@@ -79,10 +79,7 @@ const api: HelmApi = {
     installCorpus: () => ipcRenderer.send(CH.messageInstallCorpus),
     importParse: (kind, data) => ipcRenderer.invoke(CH.messageImportParse, kind, data),
     importSave: (r) => ipcRenderer.invoke(CH.messageImportSave, r),
-    downloadAudio: (id) => ipcRenderer.send(CH.messageDownloadAudio, id),
-    timing: (id) => ipcRenderer.invoke(CH.messageTiming, id),
     onInstallProgress: sub(CH.messageInstallProgress),
-    onAudioProgress: sub(CH.messageAudioProgress),
   },
   songSchedule: {
     list: () => ipcRenderer.invoke(CH.songScheduleList),

@@ -44,7 +44,6 @@ test('normalizeSermon maps the sample sermon fixture to SermonPayload', () => {
   expect(sermon.paragraphs.length).toBeGreaterThan(0)
   expect(typeof sermon.paragraphs[0].label).toBe('string')
   expect(sermon.paragraphs[0].label).toBe('E-1')
-  expect(sermon.timing).toEqual([])
 })
 
 test('normalizeSermon throws on malformed payloads', () => {
@@ -64,7 +63,6 @@ test('createFixtureMessageSource().fetchSermon resolves the fixture regardless o
   const source = createFixtureMessageSource()
   const sermon = await source.fetchSermon({ id: 'anything', tapeNo: '65-1204', title: '', date: '', durationS: 0 })
   expect(sermon.paragraphs[0].label).toBe('E-1')
-  expect(sermon.timing).toEqual([])
 })
 
 test('createFixtureMessageSource().fetchIndex resolves the fixture index', async () => {
@@ -73,20 +71,8 @@ test('createFixtureMessageSource().fetchIndex resolves the fixture index', async
   expect(entries.map((e) => e.tapeNo)).toContain('65-1204')
 })
 
-test('createFixtureMessageSource().audioUrl returns a stable placeholder string', async () => {
-  const source = createFixtureMessageSource()
-  const url = await source.audioUrl({
-    id: '65-1204',
-    tapeNo: '65-1204',
-    title: 'The Rapture',
-    date: 'December 4, 1965',
-    durationS: 9430
-  })
-  expect(url).toContain('65-1204')
-})
-
 // Two rows captured from the live 1947 list on branham.org (2026-12-16).
-test('parseYearListing reads tape number, title, length and both download links from the live row markup', () => {
+test('parseYearListing reads tape number, title, length and the transcript link from the live row markup', () => {
   const html = readFileSync(join(__dirname, '__fixtures__/message-year-listing.sample.html'), 'utf-8')
   const entries = parseYearListing(html)
   expect(entries.map((e) => e.id)).toEqual(['47-0412', '47-1100X'])
@@ -97,7 +83,6 @@ test('parseYearListing reads tape number, title, length and both download links 
     durationS: 103 * 60
   })
   expect(entries[0].pdfUrl).toMatch(/^https:\/\/[a-z0-9]+\.cloudfront\.net\/repo\/.+\.pdf$/)
-  expect(entries[0].audioUrl).toMatch(/^https:\/\/[a-z0-9]+\.cloudfront\.net\/repo\/.+\.m4a$/)
 })
 
 test('parseYearListing decodes entities in a title and skips markup that is not a sermon row', () => {

@@ -37,10 +37,4 @@ describe('sameSlide', () => {
   it('tells kinds apart', () => {
     expect(sameSlide({ kind: 'black' }, { kind: 'blank' })).toBe(false);
   });
-  it('a reading that moves to its next paragraph is the same reading', () => {
-    const paras = [{ label: '1', text: 'a' }, { label: '2', text: 'b' }];
-    const a: Slide = { kind: 'reading', title: 'The Rapture', source: '65-1204', paras, activeOrd: 0 };
-    expect(sameSlide(a, { ...a, activeOrd: 1 })).toBe(true);
-    expect(sameSlide(a, { ...a, title: 'Faith' })).toBe(false);
-  });
 });

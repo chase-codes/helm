@@ -6,6 +6,7 @@ import icon from '../../resources/icon.png?asset'
 import { CH } from '../shared/types'
 import { broadcastAll } from './broadcast'
 import { openDb } from './db'
+import { forgetTapeAudio } from './messageMigrations'
 import { openDbAtStartup, type OpenFailure, type OpenFailureChoice } from './dbStartup'
 import { backupLive, type BackupPaths } from './dbBackup'
 import { createSongsRepo } from './songsRepo'
@@ -285,6 +286,13 @@ app.whenReady().then(() => {
   setTimeout(dailyBackup, 20_000)
   setInterval(dailyBackup, 60 * 60 * 1000)
   const libRoot = libraryRoot()
+  // Best effort: left-over tape audio must never stop Helm from opening.
+  try {
+    const cleared = forgetTapeAudio(db, libRoot)
+    if (cleared) console.log(`[message] removed the downloaded audio of ${cleared} tape(s)`)
+  } catch (err) {
+    console.error('[message] tape audio clean-up failed', err)
+  }
   registerMediaProtocol(libRoot)
   const repo = createSongsRepo(db)
   seedIfEmpty(repo)
@@ -316,10 +324,9 @@ app.whenReady().then(() => {
   const messagesScheduleRepo = createMessagesScheduleRepo(db)
   const songScheduleRepo = createSongScheduleRepo(db)
   const broadcastMessageInstallProgress = broadcastAll(CH.messageInstallProgress)
-  const broadcastAudioProgress = broadcastAll(CH.messageAudioProgress)
   const messageInstaller = createMessageInstaller(
     messagesRepo,
-    (p) => ('msgId' in p ? broadcastAudioProgress(p) : broadcastMessageInstallProgress(p)),
+    broadcastMessageInstallProgress,
     { source: createMessageSource({ readTranscript: createPdfReader(() => spawnPdfWorker({}), transcriptFromPdf) }) }
   )
 

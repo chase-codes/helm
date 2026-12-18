@@ -3,7 +3,7 @@ import { openTestDb } from './testDb'
 import { createMessageInstaller } from './messageInstaller'
 import { createMessagesRepo, type MessagesRepo, type SermonIndexEntry } from './messagesRepo'
 import { TapeUnreadableError, type MessageSource, type SermonPayload } from './messageSource'
-import type { AudioDownloadProgress, MessageInstallProgress } from '../shared/types'
+import type { MessageInstallProgress } from '../shared/types'
 
 function repo(): MessagesRepo {
   const db = openTestDb()
@@ -19,10 +19,6 @@ const FIXTURE_SERMON: SermonPayload = {
   paragraphs: [
     { label: 'E-1', text: 'Let us pray.' },
     { label: '76', text: 'Now, the Rapture is made up of three things.' }
-  ],
-  timing: [
-    { ord: 0, tStart: 0, tEnd: 5 },
-    { ord: 1, tStart: 5, tEnd: 12 }
   ]
 }
 
@@ -36,19 +32,14 @@ function fakeSource(): MessageSource & { fetchSermonCalls: string[] } {
       fetchSermonCalls.push(entry.id)
       return FIXTURE_SERMON
     },
-    audioUrl: async (entry: SermonIndexEntry): Promise<string> => `https://audio.example/${entry.tapeNo}.m4a`,
     fetchSermonCalls
   }
 }
 
-let broadcasts: (MessageInstallProgress | AudioDownloadProgress)[]
-function capture(): (p: MessageInstallProgress | AudioDownloadProgress) => void {
+let broadcasts: MessageInstallProgress[]
+function capture(): (p: MessageInstallProgress) => void {
   broadcasts = []
   return (p) => broadcasts.push(p)
-}
-
-function isAudioProgress(p: MessageInstallProgress | AudioDownloadProgress): p is AudioDownloadProgress {
-  return 'msgId' in p
 }
 
 beforeEach(() => {
@@ -84,8 +75,7 @@ test('installCorpus() rejects a double-install while in flight', async () => {
       new Promise((resolve) => {
         resolveIndex = resolve
       }),
-    fetchSermon: async () => FIXTURE_SERMON,
-    audioUrl: async (entry) => `https://audio.example/${entry.tapeNo}.m4a`
+    fetchSermon: async () => FIXTURE_SERMON
   }
   const fetchIndexSpy = vi.spyOn(source, 'fetchIndex')
   const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
@@ -105,8 +95,7 @@ test('installCorpus() broadcasts an error phase instead of throwing when the ind
     fetchIndex: async () => {
       throw new Error('network down')
     },
-    fetchSermon: async () => FIXTURE_SERMON,
-    audioUrl: async (entry) => `https://audio.example/${entry.tapeNo}.m4a`
+    fetchSermon: async () => FIXTURE_SERMON
   }
   const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
 
@@ -132,7 +121,7 @@ test('installCorpus() files each tape whole, so a tape that fails leaves no row 
 
   expect(r.list().map((m) => m.id)).toEqual(['a'])
   expect(r.installedTapeIds()).toEqual(['a'])
-  const last = broadcasts.at(-1) as MessageInstallProgress
+  const last = broadcasts.at(-1)!
   expect(last.error).toBe('Tape 47-0412 could not be downloaded. Retry tries it again.')
 })
 
@@ -158,7 +147,7 @@ test('installCorpus() tries a failed tape again before giving up on it', async (
 
 test('installCorpus() run again skips tapes already in the library and counts on from them', async () => {
   const r = repo()
-  r.installTape(FIXTURE_INDEX[0], FIXTURE_SERMON.paragraphs, [])
+  r.installTape(FIXTURE_INDEX[0], FIXTURE_SERMON.paragraphs)
   const broadcast = capture()
   const source = fakeSource()
   const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
@@ -183,14 +172,14 @@ test('installCorpus() stops after five tapes fail in a row and says where', asyn
   const fetchSermon = vi.fn(async (): Promise<SermonPayload> => {
     throw new Error('offline')
   })
-  const source: MessageSource = { fetchIndex: async () => many, fetchSermon, audioUrl: async () => '' }
+  const source: MessageSource = { fetchIndex: async () => many, fetchSermon }
   const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
 
   installer.installCorpus()
   await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('error'))
 
   expect(fetchSermon).toHaveBeenCalledTimes(15) // five tapes, three tries each
-  expect((broadcasts.at(-1) as MessageInstallProgress).error).toBe(
+  expect((broadcasts.at(-1)!).error).toBe(
     'The download stopped at tape 50-0104: offline. Retry picks up where it stopped.'
   )
   expect(r.count()).toBe(0)
@@ -222,99 +211,11 @@ test('installCorpus() does not retry an unreadable tape, nor stop the install ov
     if (e.id !== 't6') throw new TapeUnreadableError('could not be read')
     return FIXTURE_SERMON
   })
-  const source: MessageSource = { fetchIndex: async () => many, fetchSermon, audioUrl: async () => '' }
+  const source: MessageSource = { fetchIndex: async () => many, fetchSermon }
   const installer = createMessageInstaller(r, broadcast, { source, pause: noPause })
   installer.installCorpus()
   await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('error'))
   expect(fetchSermon).toHaveBeenCalledTimes(7) // once each, all seven reached
   expect(r.count()).toBe(1)
-  expect((broadcasts.at(-1) as MessageInstallProgress).error).toContain('and 3 more could not be downloaded')
-})
-
-test('downloadAudio() uses the audio link the install recorded, without asking the source', async () => {
-  const r = repo()
-  r.installTape({ ...FIXTURE_INDEX[0], audioUrl: 'https://cdn.example/rapture.m4a' }, FIXTURE_SERMON.paragraphs, [])
-  const broadcast = capture()
-  const source = fakeSource()
-  const audioUrlSpy = vi.spyOn(source, 'audioUrl')
-  const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(1) })
-  vi.stubGlobal('fetch', fetchMock)
-  const writeAudio = vi.fn().mockResolvedValue('/fake/library/65-1204.m4a')
-
-  const installer = createMessageInstaller(r, broadcast, { source, writeAudio })
-  installer.downloadAudio('a')
-  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('done'))
-
-  expect(fetchMock).toHaveBeenCalledWith('https://cdn.example/rapture.m4a')
-  expect(audioUrlSpy).not.toHaveBeenCalled()
-  vi.unstubAllGlobals()
-})
-
-test('downloadAudio() awaits audioUrl, writes the bytes via writeAudio, sets the audio path, and broadcasts done', async () => {
-  const r = repo()
-  r.installIndex(FIXTURE_INDEX)
-  const broadcast = capture()
-  const source = fakeSource()
-  const writeAudio = vi.fn().mockResolvedValue('/fake/library/65-1204.m4a')
-  const fakeBytes = new ArrayBuffer(4)
-  const fetchMock = vi.fn().mockResolvedValue({
-    ok: true,
-    status: 200,
-    arrayBuffer: async () => fakeBytes
-  })
-  vi.stubGlobal('fetch', fetchMock)
-
-  const installer = createMessageInstaller(r, broadcast, { source, writeAudio })
-  installer.downloadAudio('a')
-  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('done'))
-
-  expect(fetchMock).toHaveBeenCalledWith('https://audio.example/65-1204.m4a')
-  expect(writeAudio).toHaveBeenCalledWith('65-1204', fakeBytes)
-  expect(r.list().find((m) => m.id === 'a')?.hasAudio).toBe(true)
-  const audioBroadcasts = broadcasts.filter(isAudioProgress)
-  expect(audioBroadcasts.map((p) => p.phase)).toEqual(['downloading', 'done'])
-  expect(audioBroadcasts.every((p) => p.msgId === 'a')).toBe(true)
-
-  vi.unstubAllGlobals()
-})
-
-test('downloadAudio() ignores a second call for the same id while the first is still in flight', async () => {
-  const r = repo()
-  r.installIndex(FIXTURE_INDEX)
-  const broadcast = capture()
-  const source = fakeSource()
-  const audioUrlSpy = vi.spyOn(source, 'audioUrl')
-  let resolveFetch: (res: { ok: boolean; status: number; arrayBuffer: () => Promise<ArrayBuffer> }) => void
-  const fetchMock = vi.fn(
-    () =>
-      new Promise((resolve) => {
-        resolveFetch = resolve
-      })
-  )
-  vi.stubGlobal('fetch', fetchMock)
-  const writeAudio = vi.fn().mockResolvedValue('/fake/library/65-1204.m4a')
-
-  const installer = createMessageInstaller(r, broadcast, { source, writeAudio })
-  installer.downloadAudio('a')
-  installer.downloadAudio('a') // should be a no-op: id already in flight
-
-  await vi.waitFor(() => expect(audioUrlSpy).toHaveBeenCalledTimes(1))
-  resolveFetch!({ ok: true, status: 200, arrayBuffer: async () => new ArrayBuffer(2) })
-  await vi.waitFor(() => expect(writeAudio).toHaveBeenCalledTimes(1))
-
-  vi.unstubAllGlobals()
-})
-
-test('downloadAudio() broadcasts an error phase for an unknown message id', async () => {
-  const r = repo()
-  const broadcast = capture()
-  const source = fakeSource()
-  const installer = createMessageInstaller(r, broadcast, { source })
-
-  installer.downloadAudio('missing')
-  await vi.waitFor(() => expect(broadcasts.at(-1)?.phase).toBe('error'))
-
-  const audioBroadcasts = broadcasts.filter(isAudioProgress)
-  expect(audioBroadcasts.map((p) => p.phase)).toEqual(['downloading', 'error'])
-  expect(audioBroadcasts[1].error).toMatch(/unknown message id/)
+  expect((broadcasts.at(-1)!).error).toContain('and 3 more could not be downloaded')
 })

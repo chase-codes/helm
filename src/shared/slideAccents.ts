@@ -11,5 +11,5 @@
 export const CANVAS_AMBER = '#e0a341';
 /** Scripture, on canvas — brighter than the operator UI's scripture blue (#48). */
 export const CANVAS_GOLD = '#f0b24a';
-/** The Message track: quote slides and the scrolling reading view. */
+/** The Message track: quote slides. */
 export const MESSAGE_ACCENT = '#a88bc4';

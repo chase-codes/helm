@@ -5,13 +5,11 @@ import { transcriptFromPdf, type Transcript } from './messagePdf'
 
 export interface SermonPayload {
   paragraphs: { label: string; text: string }[]
-  timing: { ord: number; tStart: number; tEnd: number }[] // [] in slice 4; aeneas fills in 4b
 }
 
 export interface MessageSource {
   fetchIndex(): Promise<SermonIndexEntry[]>
   fetchSermon(entry: SermonIndexEntry): Promise<SermonPayload>
-  audioUrl(entry: SermonIndexEntry): Promise<string>
 }
 
 // ---------------------------------------------------------------------------
@@ -27,7 +25,6 @@ interface RawIndexEntry {
   date?: unknown
   durationS?: unknown
   pdfUrl?: unknown
-  audioUrl?: unknown
 }
 
 export function normalizeIndex(raw: unknown): SermonIndexEntry[] {
@@ -48,8 +45,7 @@ export function normalizeIndex(raw: unknown): SermonIndexEntry[] {
       title: typeof e.title === 'string' ? e.title : '',
       date: typeof e.date === 'string' ? e.date : '',
       durationS: typeof e.durationS === 'number' ? e.durationS : 0,
-      ...(typeof e.pdfUrl === 'string' && e.pdfUrl ? { pdfUrl: e.pdfUrl } : {}),
-      ...(typeof e.audioUrl === 'string' && e.audioUrl ? { audioUrl: e.audioUrl } : {})
+      ...(typeof e.pdfUrl === 'string' && e.pdfUrl ? { pdfUrl: e.pdfUrl } : {})
     }
   })
 }
@@ -58,14 +54,8 @@ interface RawParagraph {
   label?: unknown
   text?: unknown
 }
-interface RawTiming {
-  ord?: unknown
-  tStart?: unknown
-  tEnd?: unknown
-}
 interface RawSermon {
   paragraphs?: unknown
-  timing?: unknown
 }
 
 export function normalizeSermon(raw: unknown): SermonPayload {
@@ -84,21 +74,7 @@ export function normalizeSermon(raw: unknown): SermonPayload {
     return { label, text: p.text }
   })
 
-  const timing = Array.isArray(data.timing)
-    ? data.timing.map((tRaw, i) => {
-        const t = (tRaw ?? {}) as RawTiming
-        if (
-          typeof t.ord !== 'number' ||
-          typeof t.tStart !== 'number' ||
-          typeof t.tEnd !== 'number'
-        ) {
-          throw new Error(`normalizeSermon: timing entry ${i} has a non-numeric ord/tStart/tEnd`)
-        }
-        return { ord: t.ord, tStart: t.tStart, tEnd: t.tEnd }
-      })
-    : []
-
-  return { paragraphs, timing }
+  return { paragraphs }
 }
 
 // ---------------------------------------------------------------------------
@@ -119,20 +95,17 @@ export function createFixtureMessageSource(): MessageSource {
     async fetchSermon(): Promise<SermonPayload> {
       const raw = JSON.parse(readFileSync(sermonPath, 'utf-8')) as unknown
       return normalizeSermon(raw)
-    },
-    async audioUrl(entry: SermonIndexEntry): Promise<string> {
-      return `file://interim-fixture/${entry.tapeNo}.m4a`
     }
   }
 }
 
 // ---------------------------------------------------------------------------
-// Real source: the public sermon list and "Download PDF" / "Download Audio" files on
+// Real source: the public sermon list and "Download PDF" files on
 // branham.org (Voice of God Recordings). Checked against the live site on 2026-12-16:
 //   - https://branham.org/en/MessageAudio lists the sermons a year at a time. Picking a year
 //     posts to messageaudio.aspx/wmSearchByYear and gets that year's rows back as HTML.
-//   - each row carries the tape number, title, place, length in minutes, and direct links to
-//     the transcript PDF and the .m4a audio (both on CloudFront).
+//   - each row carries the tape number, title, place, length in minutes, and a direct link to
+//     the transcript PDF (on CloudFront).
 // The pure parsers below are unit-tested on captured markup; the fetching around them is thin.
 // ---------------------------------------------------------------------------
 
@@ -181,15 +154,13 @@ export function parseYearListing(html: string): SermonIndexEntry[] {
     const title = cell(/class="prodtexttitle">([\s\S]*?)<\/span>/.exec(block)?.[1] ?? '')
     const minutes = /class="prodtext2">\s*(\d+)\s*min\s*</.exec(block)?.[1]
     const pdfUrl = /href="(https:\/\/[^"]+\.pdf)"/i.exec(block)?.[1]
-    const audioUrl = /href="(https:\/\/[^"]+\.m4a)"/i.exec(block)?.[1]
     entries.push({
       id: tapeNo,
       tapeNo,
       title,
       date: dateFromTapeNo(tapeNo),
       durationS: minutes ? Number(minutes) * 60 : 0,
-      ...(pdfUrl ? { pdfUrl } : {}),
-      ...(audioUrl ? { audioUrl } : {})
+      ...(pdfUrl ? { pdfUrl } : {})
     })
   }
   return entries
@@ -251,14 +222,7 @@ export function createMessageSource(options: MessageSourceOptions = {}): Message
       } catch (err) {
         throw new TapeUnreadableError(`The transcript for tape ${entry.tapeNo} could not be read (${err instanceof Error ? err.message : String(err)})`)
       }
-      return { paragraphs: transcript.paragraphs, timing: [] }
-    },
-    async audioUrl(entry: SermonIndexEntry): Promise<string> {
-      if (entry.audioUrl) return entry.audioUrl
-      const year = Number(entry.tapeNo.slice(0, 2))
-      const found = (await fetchYear(year)).find((e) => e.id === entry.id)?.audioUrl
-      if (!found) throw new Error(`Tape ${entry.tapeNo} has no audio to download`)
-      return found
+      return { paragraphs: transcript.paragraphs }
     }
   }
 }

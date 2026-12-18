@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS service_items (
   id TEXT PRIMARY KEY, service_id TEXT NOT NULL, kind TEXT NOT NULL,
   ref_json TEXT NOT NULL, position INTEGER NOT NULL
 );
+-- audio_path and audio_url are unused: Helm no longer plays tapes. They stay so a library
+-- opened by this Helm still opens in an older one.
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, tape_no TEXT NOT NULL, title TEXT NOT NULL, date TEXT NOT NULL DEFAULT '',
   duration_s INTEGER NOT NULL DEFAULT 0, audio_path TEXT, audio_url TEXT,
@@ -67,10 +69,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS paragraph_fts USING fts5(
   text, tokenize='unicode61 remove_diacritics 2'
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS paragraph_vocab USING fts5vocab(paragraph_fts, 'row');
-CREATE TABLE IF NOT EXISTS paragraph_timings (
-  message_id TEXT NOT NULL, ord INTEGER NOT NULL, t_start REAL NOT NULL, t_end REAL NOT NULL,
-  PRIMARY KEY (message_id, ord)
-);
+DROP TABLE IF EXISTS paragraph_timings;
 CREATE TABLE IF NOT EXISTS pre_cards (
   id TEXT PRIMARY KEY,
   type TEXT NOT NULL,

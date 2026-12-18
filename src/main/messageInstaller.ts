@@ -1,25 +1,18 @@
-import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import type { MessagesRepo, SermonIndexEntry } from './messagesRepo'
 import { createMessageSource, TapeUnreadableError, type MessageSource, type SermonPayload } from './messageSource'
-import type { AudioDownloadProgress, MessageInstallProgress } from '../shared/types'
+import type { MessageInstallProgress } from '../shared/types'
 
 export interface MessageInstaller {
   installCorpus(): void
-  downloadAudio(id: string): void
 }
 
-// A single broadcast callback carries both progress shapes — MessageInstallProgress for the
-// corpus install, AudioDownloadProgress (identified by its `msgId` field) for per-tape audio
-// downloads — mirroring the one-broadcast-per-installer shape of bibleInstaller.
-export type MessageInstallerBroadcast = (p: MessageInstallProgress | AudioDownloadProgress) => void
+export type MessageInstallerBroadcast = (p: MessageInstallProgress) => void
 
 // Injected so the installer's control flow (in-flight guards, progress phases, error handling)
 // can be unit-tested with fakes — no real network fetch or Electron `app` required. Production
 // callers rely on the defaults below.
 export interface MessageInstallerDeps {
   source: MessageSource
-  writeAudio: (tapeNo: string, bytes: ArrayBuffer) => Promise<string>
   /** Waits between requests, so the install stays a polite guest on the source's servers. */
   pause: (ms: number) => Promise<void>
 }
@@ -32,23 +25,8 @@ const RETRY_PAUSE_MS = 2000
 /** This many tapes failing in a row means the connection or the site is down: stop. */
 const MAX_FAILURES_IN_A_ROW = 5
 
-function libraryDir(): string {
-  // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { app } = require('electron') as typeof import('electron')
-  return join(app.getPath('userData'), 'library')
-}
-
-async function defaultWriteAudio(tapeNo: string, bytes: ArrayBuffer): Promise<string> {
-  const dir = libraryDir()
-  await mkdir(dir, { recursive: true })
-  const path = join(dir, `${tapeNo}.m4a`)
-  await writeFile(path, Buffer.from(bytes))
-  return path
-}
-
 const defaultDeps: MessageInstallerDeps = {
   source: createMessageSource(),
-  writeAudio: defaultWriteAudio,
   pause: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 }
 
@@ -57,9 +35,8 @@ export function createMessageInstaller(
   broadcast: MessageInstallerBroadcast,
   deps: Partial<MessageInstallerDeps> = {}
 ): MessageInstaller {
-  const { source, writeAudio, pause } = { ...defaultDeps, ...deps }
+  const { source, pause } = { ...defaultDeps, ...deps }
   let corpusInFlight = false
-  const audioInFlight = new Set<string>()
 
   const message = (err: unknown): string => (err instanceof Error ? err.message : String(err))
 
@@ -100,7 +77,7 @@ export function createMessageInstaller(
           broadcast({ phase: 'installing', count, total })
           try {
             const payload = await fetchWithRetry(entry)
-            repo.installTape(entry, payload.paragraphs, payload.timing)
+            repo.installTape(entry, payload.paragraphs)
             failuresInARow = 0
           } catch (err) {
             failed.push(entry.tapeNo)
@@ -125,36 +102,5 @@ export function createMessageInstaller(
     })()
   }
 
-  function downloadAudio(id: string): void {
-    if (audioInFlight.has(id)) return
-    audioInFlight.add(id)
-    void (async () => {
-      try {
-        broadcast({ msgId: id, phase: 'downloading' })
-        const entry = repo.list().find((m) => m.id === id)
-        if (!entry) {
-          throw new Error(`downloadAudio: unknown message id "${id}"`)
-        }
-        const url = repo.audioUrl(id) ?? (await source.audioUrl(entry))
-        const res = await fetch(url)
-        if (!res.ok) {
-          throw new Error(`downloadAudio: failed to fetch audio (${res.status})`)
-        }
-        const bytes = await res.arrayBuffer()
-        const path = await writeAudio(entry.tapeNo, bytes)
-        repo.setAudioPath(id, path)
-        broadcast({ msgId: id, phase: 'done' })
-      } catch (err) {
-        broadcast({
-          msgId: id,
-          phase: 'error',
-          error: err instanceof Error ? err.message : String(err)
-        })
-      } finally {
-        audioInFlight.delete(id)
-      }
-    })()
-  }
-
-  return { installCorpus, downloadAudio }
+  return { installCorpus }
 }

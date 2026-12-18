@@ -1,4 +1,3 @@
-import { RADIUS, TYPE } from './scale';
 import {
   useContext,
   useEffect,
@@ -15,35 +14,24 @@ import { ThemeCtx } from './ThemeCtx';
 import { usePresentationState } from '../shared/useHelm';
 import { useTakeGuard } from './useTakeGuard';
 import { useDebouncedSearch } from './useDebouncedSearch';
-import { buildQuoteSlide, buildReadingSlide, keyForMessageQuote, keyForReading } from '../../shared/message/slides';
+import { buildQuoteSlide, keyForMessageQuote } from '../../shared/message/slides';
 import { isQueuedBehind, sameFlow } from '../../shared/presentation/core';
 import { norm } from '../../shared/search/fuzzy';
 import { highlightTokens, snippetAround } from '../../shared/search/highlight';
 import { clampPart, partBetween, samePart, splitSentences, type QuotePart } from '../../shared/message/sentences';
 import { paragraphScreens, quoteScreens, screenHolding, screenIndexOf } from '../../shared/message/screens';
-import type { Message, MessageMeta, QuoteRow, QuoteScheduleItem, Slide, TapeRow, TimingMap } from '../../shared/types';
+import type { Message, MessageMeta, QuoteRow, QuoteScheduleItem, Slide, TapeRow } from '../../shared/types';
 import { MessageSearchRail, type MsgQuoteRow, type MsgScheduleRow, type MsgTapeRow } from './MessageSearchRail';
 import { ParagraphRail } from './ParagraphRail';
 import { PanelDivider } from './PanelDivider';
 import { type SermonTrack } from './SchedulePanel';
 import { SermonCenter } from './SermonCenter';
-import { TapePlayer } from './TapePlayer';
 import { TrackTabs } from './TrackTabs';
 import { useContextMenu } from './useContextMenu';
 import { filterPending, useDeferredRemove } from './useDeferredRemove';
 import { deleteMenuItems, useListSelection } from './useListSelection';
 import { clearSelectionRung } from './escapeLadder';
 import type { PanelWidthControl } from './usePanelWidth';
-
-/** Absolute filesystem path (as returned by `Message.audioPath`) → a `file://` URL
- * playable by an HTML5 `<audio>` element. Handles POSIX paths (`/a/b.m4a`) and Windows
- * drive paths (`C:\a\b.m4a` → `file:///C:/a/b.m4a`) the same way: normalize slashes,
- * ensure a leading `/`, percent-encode. */
-function audioFileUrl(path: string): string {
-  const normalized = path.replace(/\\/g, '/');
-  const abs = normalized.startsWith('/') ? normalized : `/${normalized}`;
-  return `file://${encodeURI(abs)}`;
-}
 
 /** The quote slide for paragraph `ord` as it goes up from a take: `part` as given (marked
  * "n of N" when it is exactly one of the paragraph's screens), else the whole paragraph with
@@ -159,15 +147,6 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
     tapes: [],
     quotes: []
   });
-  // Tape-player state: `timing` and `activeOrd` drive the reading-view sync (Task 12);
-  // `downloading` mirrors an in-flight on-demand audio fetch for the *current* tape,
-  // owned here (not TapePlayer) so an `onAudioProgress` error can clear it cleanly
-  // instead of leaving the player stuck. All three are tape-scoped and reset below
-  // alongside the message refetch whenever `msgId` changes.
-  const [timing, setTiming] = useState<TimingMap>([]);
-  const [activeOrd, setActiveOrd] = useState(0);
-  const [downloading, setDownloading] = useState(false);
-
   // The standard list kit (#90/#8), same three pieces the scripture and media rails use:
   // range selection, a right-click menu, and a deferred-commit delete whose undo restores
   // the schedule's original order.
@@ -254,22 +233,6 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scheduleRevision]);
 
-  // Reset the tape-scoped player state (`activeOrd`/`downloading`/`timing`) the instant
-  // `msgId` changes — a stale `activeOrd` from the previous tape would otherwise make a
-  // same-render Follow-along click cue the *new* tape at the *old* tape's ord. This is
-  // React's sanctioned "adjust state when a prop changes" pattern (setState during
-  // render, guarded by comparing against a mirrored-in-state previous value) rather than
-  // an effect — `react-hooks/set-state-in-effect` flags unconditional setState calls at
-  // the top of a `useEffect` body, and this also avoids the extra committed render an
-  // effect-based reset would cost.
-  const [resetForMsgId, setResetForMsgId] = useState(msgId);
-  if (msgId !== resetForMsgId) {
-    setResetForMsgId(msgId);
-    setActiveOrd(0);
-    setDownloading(false);
-    setTiming([]);
-  }
-
   // Full message (paragraphs) refetch on tape change. Skips the fetch (without touching
   // state) while msgId is still empty pre-load — `liveMsg` below already reads as null
   // in that case since no fetched `msg.id` will ever equal ''.
@@ -285,50 +248,6 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
     return () => {
       live = false;
     };
-  }, [msgId]);
-
-  // The tape's timing map (Task 5's `activeOrdAt`/`TimingMap`) — `[]` for every tape in
-  // slice 4 (aeneas alignment is slice 4b; see
-  // docs/superpowers/notes/2026-07-03-the-table-acquisition.md), which makes
-  // `activeOrdAt` always resolve to ord 0. The reading view therefore won't auto-scroll
-  // yet, but the plumbing is wired so it "just works" once 4b populates real spans.
-  useEffect(() => {
-    if (!msgId) return;
-    let live = true;
-    void window.helm.message
-      .timing(msgId)
-      .then((t) => {
-        if (live) setTiming(t);
-      })
-      .catch(console.error);
-    return () => {
-      live = false;
-    };
-  }, [msgId]);
-
-  // On-demand audio download progress for the *current* tape. Re-`get`s the message on
-  // `done` so `audioSrc` (derived from `liveMsg.audioPath` below) picks up the freshly
-  // cached path; clears `downloading` on both `done` and `error` so a failed download
-  // doesn't leave the player stuck.
-  useEffect(() => {
-    if (!msgId) return;
-    const off = window.helm.message.onAudioProgress((p) => {
-      if (p.msgId !== msgId) return;
-      if (p.phase === 'done') {
-        setDownloading(false);
-        void window.helm.message
-          .get(msgId)
-          .then((m) => {
-            if (m) setMsg(m);
-          })
-          .catch(console.error);
-      } else if (p.phase === 'error') {
-        setDownloading(false);
-      } else {
-        setDownloading(true);
-      }
-    });
-    return off;
   }, [msgId]);
 
   // Tape/quote search, scoped to `scope` when set. Skips the fetch (without touching
@@ -597,46 +516,6 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
     else applyPick(null, 0);
   };
 
-  // Playable URL for the tape player, derived (not stored) from `liveMsg.audioPath` so
-  // it updates for free once the audio-progress effect above re-`get`s the message.
-  const audioSrc = liveMsg?.audioPath ? audioFileUrl(liveMsg.audioPath) : null;
-
-  const ensureAudio = (): void => {
-    if (!liveMsg || liveMsg.audioPath) return;
-    setDownloading(true);
-    window.helm.message.downloadAudio(msgId);
-  };
-
-  // TapePlayer dedupes `timeupdate` → ord changes itself, so every call here is a real
-  // boundary crossing: track it (for the Follow-along Go Live below) and re-cue the
-  // reading slide so a live/hot-updated reading view scrolls along. This is entirely
-  // separate from the quote-slide cue effect above — the two slide kinds/keys never
-  // collide (`keyForReading` vs `keyForMessageQuote`).
-  //
-  // The tape deliberately keeps playing while this track is hidden (keep-alive): an
-  // operator may keep listening while prepping slides, and a live follow-along must not
-  // freeze mid-service because they switched tracks. So this callback still fires from
-  // the background — the gate below decides what it may touch. While hidden it may only
-  // hot-update a reading view that is ALREADY live (`liveKey === key`, the sameFlow case
-  // applyCue hot-updates), which keeps the audience's view scrolling; it must not stomp
-  // the cued preview some other surface owns at every paragraph boundary.
-  const handleActiveOrd = (ord: number): void => {
-    setActiveOrd(ord);
-    if (!liveMsg) return;
-    const key = keyForReading(msgId);
-    if (!(active && track === 'message') && liveKey !== key) return;
-    window.helm.presentation.cue(key, buildReadingSlide(liveMsg, ord));
-  };
-
-  // "Follow along": puts the scrolling reading view on screen at the tape's current
-  // position (separate from — and doesn't disturb — the quote-slide Go Live path above).
-  // Uses `take`, never `goLive`: a second click on a reading view that is already live
-  // must be a no-op, not a take-down (ux-grammar rule 3).
-  const followAlong = (): void => {
-    if (!liveMsg) return;
-    window.helm.presentation.take(keyForReading(msgId), buildReadingSlide(liveMsg, activeOrd));
-  };
-
   const takeDown = (): void => {
     window.helm.presentation.setOutput('black');
   };
@@ -883,34 +762,6 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   // whole page and pushes the transport and the paragraph rail off the window.
   const rootStyle: CSSProperties = { flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: '1px', background: T.hairline };
   const railStyle: CSSProperties = { width: `${leftPanel.width}px`, flexShrink: 0, background: T.panel, display: 'flex', flexDirection: 'column', minHeight: 0 };
-  // No design source for this action — the reading view is new in slice 4 — so it's
-  // styled to sit quietly under the ported tape-player card rather than ported from
-  // Lectern.pretty.html. `key={msgId}` below remounts TapePlayer (fresh `playing`/`pos`/
-  // dedupe state, a fresh `<audio>` element) whenever the tape changes, instead of
-  // relying on prop-diffing to reset it.
-  const followAlongStyle: CSSProperties = {
-    margin: '0 12px 12px',
-    height: '30px',
-    borderRadius: RADIUS.md,
-    background: T.message + '18',
-    color: T.message,
-    fontSize: TYPE.small,
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    boxShadow: 'inset 0 0 0 1px ' + T.message + '40',
-    flexShrink: 0
-  };
-  const tapePlayer = liveMsg ? (
-    <>
-      <TapePlayer key={msgId} theme={T} msg={liveMsg} audioSrc={audioSrc} timing={timing} downloading={downloading} onActiveOrd={handleActiveOrd} onEnsureAudio={ensureAudio} />
-      <button style={followAlongStyle} onClick={followAlong}>
-        Follow along ›
-      </button>
-    </>
-  ) : null;
-
   return (
     <div style={rootStyle}>
       <div style={railStyle} data-tour="message-rail">
@@ -929,7 +780,6 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
           tapeRows={tapeRows}
           quoteRows={quoteRows}
           scheduleRows={scheduleRows}
-          tapePlayer={tapePlayer}
           hasTapes={list.length > 0}
           onImportMessages={onOpenSettings}
           onClearAll={() => removeQuotes(schedule.map((it) => it.id))}
