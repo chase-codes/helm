@@ -866,7 +866,7 @@ export function SongsMode({
   // flash green for the gap between the cue send and the liveKey broadcast returning.
   const cuedIsLive = output === 'live' && sameFlow(liveKey, curKey);
 
-  // The hero is the cued section's own slide, drawn as the audience will see it (rule 10, the preview is the slide):
+  // The hero is the cued section's own slide, drawn as the audience will see it (rule 10):
   // the same literal the cue effect and Go live send, so the preview cannot drift from them.
   const heroSlide = useMemo(
     () => (activeSong && currentSectionObj ? slideFor(activeSong, currentSectionObj) : null),
