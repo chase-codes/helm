@@ -1011,7 +1011,7 @@ describe('double-click to go live (#58)', () => {
     const { take } = installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     renderMode({ current: null });
     await heroShows('Verse 1');
-    fireEvent.doubleClick(screen.getAllByText('Chorus')[0]);
+    fireEvent.doubleClick(within(screen.getByTestId('rail-wrap')).getByText('Chorus'));
     await waitFor(() =>
       expect(take).toHaveBeenCalledWith('song:s2:1', expect.objectContaining({ kind: 'lyrics' }))
     );
@@ -1022,7 +1022,7 @@ describe('double-click to go live (#58)', () => {
     const { take, goLive, setOutput } = installHelmStubWith([CHORUS_SONG], live);
     renderMode({ current: null });
     await heroShows('Verse 1');
-    fireEvent.doubleClick(screen.getAllByText('Verse 1')[0]);
+    fireEvent.doubleClick(within(screen.getByTestId('rail-wrap')).getByText('Verse 1'));
     await waitFor(() => expect(take).toHaveBeenCalledWith('song:s2:0', expect.anything()));
     expect(goLive).not.toHaveBeenCalled();
     expect(setOutput).not.toHaveBeenCalledWith('black');
@@ -1037,7 +1037,7 @@ describe('double-click to go live (#58)', () => {
     const { take, pushState } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
     renderMode({ current: null });
     await heroShows('Verse 1');
-    fireEvent.doubleClick(screen.getAllByText('Verse 1')[0]);
+    fireEvent.doubleClick(within(screen.getByTestId('rail-wrap')).getByText('Verse 1'));
     await waitFor(() => expect(take).toHaveBeenCalledWith('song:s2:0', expect.anything()));
     // No broadcast for that take. The next live change is external; the center must follow.
     act(() => pushState({ ...LIVE_ON_S2, liveKey: 'song:s3:0', cuedKey: 'song:s3:0' }));
@@ -1607,6 +1607,18 @@ describe('SongsMode: NOW SINGING only while live', () => {
     await waitFor(() => expect(heroLabel()?.textContent).toBe(`${NOW_SINGING} · Verse 1`));
     fireEvent.click(within(screen.getByTestId('rail-wrap')).getByText('Chorus'));
     await waitFor(() => expect(heroLabel().textContent).toBe(`${NOW_SINGING} · Chorus`));
+  });
+
+  it('the label is one line, so the longer live text cannot wrap and move the lyric (rule 5)', async () => {
+    installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
+    renderMode({ current: null });
+    await heroShows('Verse 1');
+    expect(heroLabel().style.whiteSpace).toBe('nowrap');
+    expect(heroLabel().style.overflow).toBe('hidden');
+    // Too narrow for both: the section name is the last thing to give way.
+    const name = heroLabel().querySelector('[data-hero-section]') as HTMLElement;
+    expect(name.textContent).toBe('Verse 1');
+    expect(name.style.textOverflow).toBe('ellipsis');
   });
 
   it('another page owning the screen is not singing', async () => {

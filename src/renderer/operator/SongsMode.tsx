@@ -1134,8 +1134,17 @@ export function SongsMode({
   };
   const bigVerseLabelStyle: CSSProperties = {
     flexShrink: 0,
-    padding: '18px 24px 0',
-    textAlign: 'center',
+    // One line, always: the label is longer while live (`NOW SINGING · `), and a wrap at
+    // the take would shrink the fit box under it and re-size the lyric (rule 5). The side
+    // padding is symmetric and clears the LIVE badge in the top right corner. When the
+    // hero is too narrow for both, the words give way before the section name does.
+    padding: '18px 76px 0',
+    display: 'flex',
+    justifyContent: 'center',
+    minHeight: '34px',
+    boxSizing: 'border-box',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
     fontFamily: MONO,
     fontSize: '12px',
     letterSpacing: '0.14em',
@@ -1143,6 +1152,8 @@ export function SongsMode({
     color: cuedIsLive ? T.accent : T.dim,
     fontWeight: 500
   };
+  const nowSingingStyle: CSSProperties = { flex: '0 1000 auto', minWidth: 0, overflow: 'hidden', whiteSpace: 'pre' };
+  const sectionNameStyle: CSSProperties = { flex: '0 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' };
   // The fit-measurement box (same shape as LeaderView's heroMiddle): containerType for
   // cqmin — useFitText reads/writes FIT_SIZE_VAR in cqmin, which must resolve against
   // this element — and overflow:hidden so "fits" means "visible". Margin, not padding:
@@ -1312,10 +1323,10 @@ export function SongsMode({
               <LiveBadge theme={T} chip style={{ position: 'absolute', top: '14px', right: '16px', zIndex: 1 }} />
             )}
             {/* The cued section's name; `NOW SINGING` leads it only while that section is on the
-                audience screen, never while the screen is black or showing something else. One
-                line either way, so the lyric box under it never moves (rule 5). */}
+                audience screen, never while the screen is black or showing something else. */}
             <div style={bigVerseLabelStyle} data-hero-label>
-              {currentSectionObj?.label ? (cuedIsLive ? `${NOW_SINGING} · ${currentSectionObj.label}` : currentSectionObj.label) : ''}
+              {cuedIsLive && !!currentSectionObj?.label && <span style={nowSingingStyle}>{`${NOW_SINGING} · `}</span>}
+              <span style={sectionNameStyle} data-hero-section>{currentSectionObj?.label ?? ''}</span>
             </div>
             <div ref={heroFitRef} style={heroFitStyle} data-testid="song-hero">
               <div
