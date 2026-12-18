@@ -20,6 +20,7 @@ import type { KeySheetFiles } from './keySheetFiles';
 import type { SongSources } from './songSources';
 import type { Updater } from './updater';
 import { backupLive, listBackups, requestRestore, type BackupPaths } from './dbBackup';
+import { approveQuit } from './liveSession';
 import { parseMessageText } from '../shared/message/parseImport';
 import { presentation } from './stateStore';
 import { FADE_SETTING } from '../shared/presentation/fade';
@@ -249,6 +250,7 @@ export function registerIpc(deps: IpcDeps): void {
   handleApi<HelmApi['backups']['restore']>(CH.backupsRestore, (file) => {
     if (!shownBackups().some((b) => b.file === file)) throw new Error('No such backup');
     requestRestore(deps.backups.paths, file);
+    approveQuit(); // Really restore? was the confirm
     app.relaunch();
     app.quit();
   });

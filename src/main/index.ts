@@ -44,6 +44,15 @@ import {
 import { registerMediaProtocol, libraryRoot } from './library'
 import { presentation } from './stateStore'
 import { watchForRecovery } from './windowRecovery'
+import {
+  LIVE_SESSION_KEY,
+  approveQuit,
+  closeNeedsConfirm,
+  createSessionSaver,
+  isQuitApproved,
+  stateToResume,
+  type SavedSession
+} from './liveSession'
 import { installWindowGuards } from './windowGuards'
 import { DEFAULT_FADE_MS, FADE_SETTING } from '../shared/presentation/fade'
 
@@ -79,6 +88,24 @@ function createWindow(): void {
   // A crashed operator screen reloads; live state lives in main, so nothing on air changes.
   // A longer hang grace than outputs: the operator page does more work of its own.
   watchForRecovery(mainWindow, { label: 'operator', hangGraceMs: 10_000 })
+
+  // Quitting blacks every screen and can't be undone, so ask while the audience sees
+  // something (ux-grammar rule 4's one exception). app.quit() comes through here too.
+  mainWindow.on('close', (e) => {
+    if (isQuitApproved() || !closeNeedsConfirm(presentation.get(), presentation.outputCount())) return
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'warning',
+      title: 'Helm',
+      message: 'Something is on screen.',
+      detail: 'Quitting Helm turns every screen black. Take down first, or quit anyway.',
+      buttons: ['Keep Helm open', 'Quit anyway'],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true
+    })
+    if (choice === 1) approveQuit()
+    else e.preventDefault()
+  })
 
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
@@ -260,6 +287,16 @@ app.whenReady().then(() => {
   const biblesRepo = createBiblesRepo(db)
   const scheduleRepo = createScheduleRepo(db)
   const settingsRepo = createSettingsRepo(db)
+  // Back on screen after a crash or power cut mid-service; a clean quit starts on black.
+  const resumed = stateToResume(settingsRepo.get<SavedSession | null>(LIVE_SESSION_KEY, null), Date.now())
+  if (resumed) {
+    presentation.restore(resumed)
+    console.log('[session] resumed after an unclean exit:', resumed.output, resumed.liveKey)
+  }
+  const sessionSaver = createSessionSaver({ write: (s) => settingsRepo.set(LIVE_SESSION_KEY, s) })
+  presentation.watch(sessionSaver.update)
+  sessionSaver.update(presentation.get())
+  app.on('will-quit', () => sessionSaver.flush(true))
   presentation.setFade(settingsRepo.get<unknown>(FADE_SETTING, DEFAULT_FADE_MS))
   const installer = createBibleInstaller(biblesRepo, broadcastAll(CH.biblesProgress))
 

@@ -109,5 +109,8 @@ export const presentation = {
     screenLook = look;
     sendOutputs();
   },
+  /** Put back a state saved before Helm went down (liveSession.ts). Called before any
+   *  window exists, so there is no one to send it to: each window pulls it as it loads. */
+  restore: (st: PresentationState) => { state = st; },
   outputCount: () => outputWindows.size,
 };
