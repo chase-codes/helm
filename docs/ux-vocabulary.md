@@ -48,6 +48,11 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   what is cued or on screen. The rail hint says "Drag a card to move it."
 - **Add an item** puts one more line on a pre-service list card from the rail (the `+`
   chip on the card, or right-click).
+- **Section** and **Sub-item** (pre-service list cards): a section is a named group of
+  items on one card ("This week"); a sub-item is a line tucked under the item above it.
+  Both are typed, never set in a menu: a short line ending in a colon is a section, and
+  Tab makes a sub-item (Shift+Tab brings it back). The two buttons over the items field
+  carry the same words. A blank line leaves a gap.
 - **Part** and **Whole paragraph** (Message): a part is some of a paragraph's sentences,
   picked in the hero (click a sentence, Shift-click to build a range). It goes on screen as
   written, with nothing added. The add chip says so in brackets, `+ Add ¶76 (part)`; its
@@ -130,6 +135,33 @@ schedule yet. Search for a song, or open the **Library** tab, and add it with **
 search is typed the rail shows the results alone, from either tab; clearing the field
 brings the tab back. A set longer than the rail scrolls itself to keep the queued song (or
 the live or cued one) in view.
+
+## Screen look
+
+Settings → Screen look (`ScreenLookSettings.tsx`, setting key `screenLook`,
+`src/shared/screenLook.ts`): the background, fonts and colours songs, scripture, quotes and
+announcements go on screen with. One look for the whole service. A change shows on the
+screen at once and in every preview. **Slides made in Helm keep their own look**, and so
+do pictures, videos, decks and the follow-along view.
+
+| Word | Means | Where it appears |
+|---|---|---|
+| **Screen look** | The section, and the thing it sets. Not theme (that is the operator screen, Settings → Appearance), not style (that is a made slide's). | Settings section list, the section title |
+| **Background** | One of seven dark backgrounds (**Helm**, Ocean, Dusk, Ember, Grove, Wine, Black) or the **Picture**. Helm is the one the app always had. | Swatches, each named underneath |
+| **+ Import a picture** | Pick one picture file to use as the background. It replaces the last one imported. The **Picture** swatch appears once there is one. | Under the swatches |
+| **Darken picture / As it is** | The same two words as the slide maker. Always drawn; they ghost until the picture is the background. | Beside `+ Import a picture` |
+| **Font** | Two rows, **Songs and announcements** and **Scripture and quotes**, each one of Hanken Grotesk, Montserrat, Newsreader, Lora. Each name is set in its own face. | Segmented rows |
+| **Colour** | **Text** (White, Cream, Yellow, Sky) and **Accent** (Gold, White, Sky, Mint, Rose): the accent paints the scripture reference, list titles and bullets, and the quote mark. | Colour dots, named in their tooltips |
+| **Back to Helm's look** | Put the background, fonts and colours back as Helm ships them. The imported picture is kept. Ghosts when there is nothing to put back. | Bottom of the section |
+
+## Fade between slides
+
+Settings → Displays, under the screens list (`FadeSettings.tsx`, setting key `slideFade`,
+milliseconds; `src/shared/presentation/fade.ts`). One segmented control, **Off / Quick /
+Medium / Slow** (a hard cut, 0.2s, 0.5s, 1s). Medium unless changed. Each change on the
+audience screen fades into the next, and Take down fades to black; the stage screen, the
+Leader view and the livestream (whose lower thirds sit over the video) always cut. The word is **fade**, and Off is a **cut**:
+never transition, dissolve or crossfade in operator copy.
 
 ## The rail hint sentence
 

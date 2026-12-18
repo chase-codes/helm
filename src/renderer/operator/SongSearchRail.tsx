@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { SearchField } from '../../shared/types';
 import { SearchIcon } from '../shared/icons';
@@ -9,6 +9,7 @@ import { MONO } from '../shared/fonts';
 import { DangerGhostButton } from './DangerGhostButton';
 import { UndoToast } from './UndoToast';
 import { railHint } from './railHints';
+import { useWindowedList } from '../shared/useWindowedList';
 
 export interface SongRow {
   id: string;
@@ -73,6 +74,11 @@ const RAIL_TABS: Array<{ id: SongRailTab; label: string }> = [
   { id: 'schedule', label: 'Schedule' },
   { id: 'library', label: 'Library' }
 ];
+
+/** A library row with no search snippet: title and author, one line each. Pinned so the
+ * library can be windowed (useWindowedList is arithmetic, not measured). */
+const LIBRARY_ROW_H = 50;
+const LIBRARY_ROW_GAP = 2;
 
 const FIELD_TABS: Array<{ id: SearchField; label: string }> = [
   { id: 'all', label: 'All' },
@@ -454,6 +460,14 @@ export function SongSearchRail({
     pointerEvents: 'none'
   });
 
+  // The library with no query typed is every song the church has: thousands after an
+  // import from another program. Only the rows in view are mounted, so a hover, a slide
+  // step or clearing the search redraws a screenful rather than the whole library. Search
+  // results are short and their rows vary in height (the lyric snippet), so they are not.
+  const windowed = !q.trim() && !(schedule && tab === 'schedule' && !libraryEmpty);
+  const win = useWindowedList(windowed ? rows.length : 0, LIBRARY_ROW_H + LIBRARY_ROW_GAP);
+  const pinned: CSSProperties = windowed ? { height: `${LIBRARY_ROW_H}px`, boxSizing: 'border-box' } : {};
+
   const row = (r: SongRow): JSX.Element => {
     const el = (
       <Row
@@ -462,7 +476,7 @@ export function SongSearchRail({
         theme={T}
         locked={!!locked}
         hovered={hoveredId === r.id}
-        style={schedule ? { ...rowStyle(r), width: undefined, flex: 1, minWidth: 0 } : rowStyle(r)}
+        style={schedule ? { ...rowStyle(r), ...pinned, width: undefined, flex: 1, minWidth: 0 } : { ...rowStyle(r), ...pinned }}
         snippetStyle={snippetStyle}
         activeBadgeStyle={activeBadgeStyle}
         onHover={setHoveredId}
@@ -566,6 +580,14 @@ export function SongSearchRail({
   // A set longer than the rail scrolls itself so the song that is queued (or, with nothing
   // queued, live or cued) is in view: `nearest`, so a row already visible never moves.
   const scheduleListRef = useRef<HTMLDivElement | null>(null);
+  const setWinEl = win.setEl;
+  const setListEl = useCallback(
+    (el: HTMLDivElement | null): void => {
+      scheduleListRef.current = el;
+      setWinEl(el);
+    },
+    [setWinEl]
+  );
   const followRow = schedRows.find((r) => r.isArmed) ?? schedRows.find((r) => r.isLive) ?? schedRows.find((r) => r.isActive);
   const followRowId = followRow?.rowId ?? null;
   // `hasToast` is a dep because the toast takes its height from the list: a followed row at
@@ -720,7 +742,8 @@ export function SongSearchRail({
       <div
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 8px 10px' }}
         data-song-list
-        ref={scheduleListRef}
+        ref={setListEl}
+        onScroll={win.onScroll}
         onDragOver={onListDragOver}
         onDragLeave={(e) => {
           // Off the list altogether: no line left pointing at a drop that will not happen.
@@ -762,7 +785,14 @@ export function SongSearchRail({
             </button>
           </ListEmpty>
         )}
-        {!showSchedule && rows.map(row)}
+        {!showSchedule && !windowed && rows.map(row)}
+        {!showSchedule && windowed && (
+          <>
+            {win.topPad > 0 && <div aria-hidden style={{ height: `${win.topPad}px` }} />}
+            {rows.slice(win.start, win.end).map(row)}
+            {win.bottomPad > 0 && <div aria-hidden style={{ height: `${win.bottomPad}px` }} />}
+          </>
+        )}
         {!!secondaryRows?.length && (
           <>
             <div style={{ fontSize: '10px', letterSpacing: '0.12em', color: T.faint, fontWeight: 600, margin: '10px 2px 6px' }}>

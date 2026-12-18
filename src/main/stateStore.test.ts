@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { DEFAULT_SCREEN_LOOK } from '../shared/screenLook';
 import { CH } from '../shared/types';
 import type { Slide } from '../shared/types';
 
@@ -182,5 +183,41 @@ describe('stateStore.watch', () => {
     presentation.goLive('song:b:0', slideB);
     expect(seen).toEqual(['live:song:a:0']);
     errSpy.mockRestore();
+  });
+});
+
+describe('stateStore.setFade', () => {
+  it('rides on every output payload, and a change re-sends the slide to the screens', () => {
+    const w = new BrowserWindow();
+    presentation.registerOutput(w, 'audience');
+    const send = (w.webContents as unknown as { send: ReturnType<typeof vi.fn> }).send;
+    presentation.setFade(500);
+    presentation.goLive('song:fade:0', slideA);
+    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ slide: slideA, fadeMs: 500 }));
+
+    send.mockClear();
+    presentation.setFade(0);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ slide: slideA, fadeMs: 0 }));
+
+    send.mockClear();
+    presentation.setFade(0); // unchanged: nothing re-sent
+    expect(send).not.toHaveBeenCalled();
+
+    presentation.setFade('garbage'); // not a duration: the default, never a broken value
+    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ fadeMs: 500 }));
+  });
+});
+
+describe('stateStore.setScreenLook', () => {
+  it('rides on every output payload, and a change re-sends the slide to the screens', () => {
+    const w = new BrowserWindow();
+    presentation.registerOutput(w, 'audience');
+    const send = (w.webContents as unknown as { send: ReturnType<typeof vi.fn> }).send;
+    const look = { ...DEFAULT_SCREEN_LOOK, songFont: 'lora' };
+    presentation.setScreenLook(look);
+    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ screenLook: look }));
+    presentation.goLive('song:look:0', slideA);
+    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ slide: slideA, screenLook: look }));
   });
 });

@@ -4,6 +4,7 @@ import type { QuotePart } from './message/sentences';
 import type { FeedbackContext, FeedbackPayload, FeedbackSendResult } from './feedbackIssue';
 import type { MusicKey, MusicKeySource, TitleKeyFlag } from './songs/musicKey';
 import type { KeyImportReview } from './songs/keySheet';
+import type { ScreenLook } from './screenLook';
 
 export interface SongSection { label: string; lines: string[] }
 export interface Song {
@@ -102,6 +103,9 @@ export interface Slide {
   kind: SlideKind; accent?: string; label?: string; lines?: string[];
   ref?: string; columns?: SlideColumn[]; text?: string; source?: string;
   title?: string; subtitle?: string; points?: string[];
+  /** A list card's lines with their shape (section, sub-item, gap), when it has any.
+   *  `points` still holds the words, so anything that only counts or fits reads that. */
+  list?: { kind: 'item' | 'sub' | 'section' | 'gap'; text: string }[];
   bg?: string; src?: string;
   /** Title slides made in Helm (Slides → + Add a slide): a picture behind the text, a scrim
    *  over it so the text reads, the title's face and the block's alignment. */
@@ -118,6 +122,10 @@ export interface PreCard {
   headline?: string; subtitle?: string;      // message
   ref?: string; text?: string; version?: string;   // verse
   points?: string[];                         // list
+  /** List: saved by the editor that reads sections ("Name:" or "# Name"). A list saved
+   *  before then keeps every line an item, so an old "Bring a dish:" is not turned into
+   *  a heading on screen without anyone touching the card. */
+  shaped?: boolean;
   src?: string;                              // image (helm-media:// url)
 }
 
@@ -287,7 +295,14 @@ export interface VideoStateWire {
 export type OutputVariant = 'audience' | 'main' | 'stage' | 'leader' | 'livestream';
 export type OutputRole = 'audience' | 'stage' | 'livestream' | 'off';  // declared here; roles.ts imports it
 export type OutputViewMode = 'slides' | 'leader' | 'mirror';
-export interface OutputPayload { slide: Slide; variant: OutputVariant; view: OutputViewMode; leaderSplit?: number }
+export interface OutputPayload {
+  slide: Slide; variant: OutputVariant; view: OutputViewMode; leaderSplit?: number;
+  /** Fade between slides, in ms (Settings → Displays). 0 or absent is a hard cut. */
+  fadeMs?: number;
+  /** The screen look (Settings → Screen look), sent with the slide so a screen that has
+   *  just opened draws its first slide in the chosen look, never Helm's own first. */
+  screenLook?: ScreenLook;
+}
 export interface DisplayInfo {
   id: number;
   fingerprint: string;
@@ -344,6 +359,9 @@ export const CH = {
   scheduleList: 'schedule:list', scheduleAdd: 'schedule:add', scheduleRemove: 'schedule:remove',
   scheduleRemoveMany: 'schedule:removeMany',
   settingsGet: 'settings:get', settingsSet: 'settings:set',
+  screenLookGet: 'screenLook:get', screenLookSet: 'screenLook:set',
+  screenLookImportPicture: 'screenLook:importPicture',
+  screenLookChanged: 'screenLook:changed',   // main → all windows
   messageSearch: 'message:search', messageList: 'message:list', messageGet: 'message:get',
   messageInstallCorpus: 'message:installCorpus', messageImportParse: 'message:importParse',
   messageImportSave: 'message:importSave', messageDownloadAudio: 'message:downloadAudio',
@@ -399,6 +417,7 @@ export interface PushPayloads {
   [CH.videoState]: VideoStateWire;
   [CH.songImportProgress]: SongImportProgress;
   [CH.updatesStatus]: UpdateStatus;
+  [CH.screenLookChanged]: ScreenLook;
   [CH.feedbackOpen]: null;
 }
 
@@ -540,6 +559,14 @@ export interface HelmApi {
   settings: {
     get<T>(key: string, fallback: T): Promise<T>;
     set(key: string, value: unknown): void;
+  };
+  /** Settings → Screen look: what songs, scripture, quotes and announcements project with. */
+  screenLook: {
+    get(): Promise<ScreenLook>;
+    set(look: ScreenLook): void;
+    /** Opens the file dialog; resolves the look as it stands afterwards (unchanged on cancel). */
+    importPicture(): Promise<ScreenLook>;
+    onChange(cb: (look: ScreenLook) => void): () => void;
   };
   message: {
     search(q: string, scope: string | null): Promise<{ tapes: TapeRow[]; quotes: QuoteRow[] }>;

@@ -36,6 +36,16 @@ export function DisplayIcon(p: IconProps): JSX.Element {
   )
 }
 
+/** Settings → Screen look: the screen with words on it. */
+export function ScreenLookIcon(p: IconProps): JSX.Element {
+  return (
+    <Icon {...p}>
+      <rect x="2.5" y="3.5" width="15" height="13" rx="1.5" />
+      <path d="M6 8.5h8M7.5 11.5h5" />
+    </Icon>
+  )
+}
+
 export function GoLiveIcon(p: IconProps): JSX.Element {
   return (
     <Icon {...p}>

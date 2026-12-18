@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, Menu, protocol, session, desktopCapturer } from 'electron'
+import { app, shell, BrowserWindow, Menu, protocol, session, desktopCapturer, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { autoUpdater } from 'electron-updater'
@@ -11,12 +11,16 @@ import { createSongUsageRecorder } from './songUsage'
 import { createBiblesRepo } from './biblesRepo'
 import { createScheduleRepo } from './scheduleRepo'
 import { createSettingsRepo } from './settingsRepo'
+import { createScreenLookStore, LOOK_PICTURE_EXTENSIONS } from './screenLook'
 import { createBibleInstaller } from './bibleInstaller'
 import { createMessagesRepo } from './messagesRepo'
 import { createMessagesScheduleRepo } from './messagesScheduleRepo'
 import { createSongScheduleRepo } from './songScheduleRepo'
 import { createMessageInstaller } from './messageInstaller'
 import { createMessageSource } from './messageSource'
+import { createPdfReader } from './messagePdfPool'
+import { transcriptFromPdf } from './messagePdf'
+import spawnPdfWorker from './messagePdfWorker?nodeWorker'
 import { createPreCardsRepo } from './preCardsRepo'
 import { createPreserviceEngine } from './preserviceEngine'
 import { createMediaRepo } from './mediaRepo'
@@ -38,6 +42,7 @@ import {
 import { registerMediaProtocol, libraryRoot } from './library'
 import { presentation } from './stateStore'
 import { watchForRecovery } from './windowRecovery'
+import { DEFAULT_FADE_MS, FADE_SETTING } from '../shared/presentation/fade'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -165,6 +170,7 @@ app.whenReady().then(() => {
   const biblesRepo = createBiblesRepo(db)
   const scheduleRepo = createScheduleRepo(db)
   const settingsRepo = createSettingsRepo(db)
+  presentation.setFade(settingsRepo.get<unknown>(FADE_SETTING, DEFAULT_FADE_MS))
   const installer = createBibleInstaller(biblesRepo, broadcastAll(CH.biblesProgress))
 
   const messagesRepo = createMessagesRepo(db)
@@ -175,7 +181,7 @@ app.whenReady().then(() => {
   const messageInstaller = createMessageInstaller(
     messagesRepo,
     (p) => ('msgId' in p ? broadcastAudioProgress(p) : broadcastMessageInstallProgress(p)),
-    { source: createMessageSource() }
+    { source: createMessageSource({ readTranscript: createPdfReader(() => spawnPdfWorker({}), transcriptFromPdf) }) }
   )
 
   const preCardsRepo = createPreCardsRepo(db)
@@ -208,6 +214,22 @@ app.whenReady().then(() => {
     }
   )
   const songSources = createSongSources()
+  const broadcastScreenLook = broadcastAll(CH.screenLookChanged)
+  const screenLook = createScreenLookStore(settingsRepo, libRoot, {
+    onChange: (look) => {
+      broadcastScreenLook(look)
+      presentation.setScreenLook(look)
+    },
+    pickPicture: async () => {
+      const opts: Electron.OpenDialogOptions = {
+        properties: ['openFile'],
+        filters: [{ name: 'Pictures', extensions: LOOK_PICTURE_EXTENSIONS }]
+      }
+      const r = operatorWindow ? await dialog.showOpenDialog(operatorWindow, opts) : await dialog.showOpenDialog(opts)
+      return r.canceled || !r.filePaths[0] ? null : r.filePaths[0]
+    }
+  })
+  presentation.setScreenLook(screenLook.get())
   const keySheetFiles = createKeySheetFiles(repo, { getParentWindow: () => operatorWindow })
 
   // electron-updater throws on unpacked builds — dev gets the no-op null driver.
@@ -224,6 +246,7 @@ app.whenReady().then(() => {
     biblesRepo,
     scheduleRepo,
     settingsRepo,
+    screenLook,
     installer,
     messagesRepo,
     messagesScheduleRepo,

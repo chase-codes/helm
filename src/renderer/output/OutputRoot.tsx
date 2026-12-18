@@ -1,6 +1,7 @@
 import { type JSX } from 'react';
 import { OutputApp } from './OutputApp';
 import { OutputErrorBoundary } from './OutputErrorBoundary';
+import { ScreenLookProvider } from '../shared/ScreenLookProvider';
 
 /** Boundary above OutputApp itself (#30): a throw in OutputApp's own effects or initial
  * state (e.g. a broken preload bridge) must degrade to black, never unmount to a white
@@ -15,7 +16,11 @@ export function OutputRoot({ _forceCrashViewForTest = false }: { _forceCrashView
       logMessage="[helm] output root crashed, falling back to a black screen:"
       fallback={<div data-testid="output-root-fallback" style={{ position: 'fixed', inset: 0, background: '#000' }} />}
     >
-      <OutputApp _forceCrashViewForTest={_forceCrashViewForTest} />
+      {/* Inside the boundary, and around every view: slides and the Leader view alike
+          draw with the screen look (Settings → Screen look). */}
+      <ScreenLookProvider>
+        <OutputApp _forceCrashViewForTest={_forceCrashViewForTest} />
+      </ScreenLookProvider>
     </OutputErrorBoundary>
   );
 }

@@ -412,6 +412,27 @@ describe('PreCardEditor list cards', () => {
     expect(onClose).toHaveBeenCalled()
   })
 
+  it('Tab makes a sub-item, a colon names a section, and both are saved and previewed', async () => {
+    const { saveCard } = installHelm()
+    renderEditor()
+    await opened()
+    fireEvent.click(screen.getByText('List of items'))
+    fireEvent.change(items(), { target: { value: 'This week:\nDinner\nBring a dish' } })
+    items().setSelectionRange(items().value.length, items().value.length)
+    fireEvent.keyDown(items(), { key: 'Tab' })
+    expect(items().value).toBe('This week:\nDinner\n\tBring a dish')
+    const preview = screen.getByTestId('pre-card-preview')
+    expect(preview.querySelector('[data-list-section]')?.textContent).toBe('This week')
+    expect(preview.querySelector('[data-list-sub]')?.textContent).toBe('Bring a dish')
+    fireEvent.click(document.querySelector('[data-list-sub-btn]') as HTMLElement)
+    expect(items().value).toBe('This week:\nDinner\nBring a dish')
+    fireEvent.keyDown(items(), { key: 'Tab' })
+    fireEvent.click(saveButton())
+    expect(saveCard).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'list', points: ['This week:', 'Dinner', '\tBring a dish'] })
+    )
+  })
+
   it('ghosts Add to loop on an empty list, and warns when a list gets long', async () => {
     installHelm()
     renderEditor()
@@ -605,5 +626,28 @@ describe('PreCardEditor picture cards', () => {
     installHelm({ media: [pic('a', 'Baptism Sunday')] })
     renderEditor({ id: 'i1', type: 'image', title: 'Baptism Sunday', src: 'helm-media://images/a.jpg', enabled: true })
     await waitFor(() => expect(document.querySelector('[data-picture="a"]')?.getAttribute('data-selected')).toBe('true'))
+  })
+})
+
+// A deleted logo card has to have a way back: the add editor builds one.
+describe('PreCardEditor logo cards', () => {
+  it('adds a logo card with nothing to fill in', async () => {
+    const { saveCard } = installHelm()
+    renderEditor()
+    await opened()
+    fireEvent.click(screen.getByText('Church logo'))
+    expect(document.querySelector('[data-logo-note]')).not.toBeNull()
+    expect(saveButton().disabled).toBe(false)
+    fireEvent.click(saveButton())
+    expect(saveCard).toHaveBeenCalledWith(expect.objectContaining({ type: 'logo', title: 'Logo', enabled: true }))
+  })
+
+  it('renames a saved logo card and keeps it a logo card', async () => {
+    const { saveCard } = installHelm()
+    renderEditor({ id: 'l', type: 'logo', title: 'Logo', enabled: false })
+    await act(async () => {})
+    fireEvent.change(screen.getByPlaceholderText('Logo'), { target: { value: 'Church logo' } })
+    fireEvent.click(saveButton())
+    expect(saveCard).toHaveBeenCalledWith({ id: 'l', type: 'logo', title: 'Church logo', enabled: false })
   })
 })
