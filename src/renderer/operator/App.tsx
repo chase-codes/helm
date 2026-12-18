@@ -7,7 +7,7 @@ import { ModeErrorBoundary } from './ModeErrorBoundary';
 import { dispatchModeKey } from './keyDispatch';
 import { PreServiceMode } from './PreServiceMode';
 import { SermonMode } from './SermonMode';
-import { SettingsModal } from './SettingsModal';
+import { SettingsModal, type SettingsSection } from './SettingsModal';
 import { SongsMode } from './SongsMode';
 import { ThemeCtx } from './ThemeCtx';
 import { useAppearance } from './useAppearance';
@@ -66,6 +66,13 @@ function App(): JSX.Element {
   // gear regardless of which mode is active, so its state lives here rather than in
   // SongsMode/SermonMode the way QuickAdd's modal state lives in SongsMode.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Where Settings opens. The header gear and the shortcut open it at the top; a control
+  // that sends the operator there for one thing names its section.
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>('appearance');
+  const openSettings = (section: SettingsSection = 'appearance'): void => {
+    setSettingsSection(section);
+    setSettingsOpen(true);
+  };
 
   // App-level like Settings — the Help menu and the header button open the same
   // dialog, and neither owns a mode.
@@ -186,7 +193,7 @@ function App(): JSX.Element {
       {/* Every preview on every page draws with the look the projector uses. */}
       <ScreenLookProvider>
       <div style={rootStyle}>
-        <Header mode={mode} setMode={setMode} themeMode={themeMode} toggleTheme={toggleTheme} onOpenSettings={() => setSettingsOpen(true)} onOpenFeedback={() => setFeedbackOpen(true)} hotkeyOverrides={hotkeyOverrides} />
+        <Header mode={mode} setMode={setMode} themeMode={themeMode} toggleTheme={toggleTheme} onOpenSettings={() => openSettings()} onOpenFeedback={() => setFeedbackOpen(true)} hotkeyOverrides={hotkeyOverrides} />
         <div style={mainStyle}>
           {/* All three pages stay mounted at all times (keep-alive contract) so operator
               state (cued song/section, sermon reading, schedule, the pre-service rail's
@@ -210,7 +217,7 @@ function App(): JSX.Element {
                 themeMode={themeMode}
                 keyHandlerRef={keyHandlerRef}
                 active={mode === 'sermon'}
-                onOpenSettings={() => setSettingsOpen(true)}
+                onOpenSettings={openSettings}
                 biblesRevision={biblesRevision}
                 lookupNonce={lookupNonce}
               />
@@ -221,6 +228,7 @@ function App(): JSX.Element {
           <SettingsModal
             open={settingsOpen}
             onClose={() => setSettingsOpen(false)}
+            initialSection={settingsSection}
             onBiblesChanged={() => setBiblesRevision((r) => r + 1)}
             onSongsImported={() => setSongsRevision((r) => r + 1)}
             songSchedule={songSchedule}

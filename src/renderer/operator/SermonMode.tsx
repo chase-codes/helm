@@ -43,6 +43,7 @@ import { SchedulePanel, type ScheduleRow, type SermonTrack } from './SchedulePan
 import type { ScriptureSearchState } from './ScriptureSearchResults';
 import { SermonCenter } from './SermonCenter';
 import { VersionPicker } from './VersionPicker';
+import type { SettingsSection } from './SettingsModal';
 import { ChapterRail } from './ChapterRail';
 import { MessageMode, type MessageKeyRef } from './MessageMode';
 import { SlidesTrack, type SlidesKeyRef } from './SlidesTrack';
@@ -59,7 +60,8 @@ export interface SermonModeProps {
   themeMode: ThemeMode;
   keyHandlerRef: ModeKeyHandlerRef;
   active: boolean;
-  onOpenSettings: () => void;
+  // Opens Settings on the section the caller is sending the operator to.
+  onOpenSettings: (section?: SettingsSection) => void;
   // Bumped by App after a successful bible uninstall in SettingsModal — uninstall has no
   // IPC progress broadcast to piggyback on the way install's downloading/installing/done
   // phases do, so App mediates the refresh instead of SermonMode/SettingsModal reaching
@@ -1128,7 +1130,7 @@ export function SermonMode({
       manifest={manifest}
       versions={versions}
       onPick={(id) => setVersions((v) => pickVersion(v, id))}
-      onOpenSettings={onOpenSettings}
+      onOpenSettings={() => onOpenSettings('bibles')}
     />
   );
 
@@ -1155,7 +1157,7 @@ export function SermonMode({
           setTrack={setTrack}
           leftPanel={leftPanel}
           rightPanel={rightPanel}
-          onOpenSettings={onOpenSettings}
+          onOpenSettings={() => onOpenSettings('message')}
         />
       </div>
       <div style={panelStyle('slides')} data-track-panel="slides">

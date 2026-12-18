@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { SettingsModal } from './SettingsModal'
+import { SettingsModal, type SettingsSection } from './SettingsModal'
 import { ThemeCtx } from './ThemeCtx'
 import { themeFor } from '../../shared/theme'
 import type { SongImportResult } from '../../shared/types'
@@ -55,11 +55,13 @@ beforeEach(() => {
 })
 
 function renderModal({
+  initialSection,
   onClose = () => {},
   onSongsImported = () => {},
   songSchedule = false,
   onSongScheduleChange = () => {}
 }: {
+  initialSection?: SettingsSection
   onClose?: () => void
   onSongsImported?: () => void
   songSchedule?: boolean
@@ -70,6 +72,7 @@ function renderModal({
       <SettingsModal
         open
         onClose={onClose}
+        initialSection={initialSection}
         onBiblesChanged={() => {}}
         onSongsImported={onSongsImported}
         songSchedule={songSchedule}
@@ -92,6 +95,17 @@ describe('SettingsModal nav', () => {
       const btn = screen.getByRole('button', { name: label })
       expect(btn.querySelector('svg'), `${label} nav item should contain an icon`).toBeTruthy()
     }
+  })
+
+  it('opens at the top unless the caller names a section', async () => {
+    renderModal()
+    await act(async () => {})
+    expect(screen.queryByText(/Installed translations appear/)).toBeNull()
+    cleanup()
+    // The translation picker's Install… row sends the operator straight to Bibles.
+    renderModal({ initialSection: 'bibles' })
+    await act(async () => {})
+    expect(screen.getByText(/Installed translations appear/)).toBeTruthy()
   })
 
   it('renders the update footer at the bottom of the nav', async () => {
