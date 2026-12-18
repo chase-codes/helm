@@ -10,6 +10,8 @@ import type { ScreenLookStore } from './screenLook';
 import type { BibleInstaller } from './bibleInstaller';
 import type { MessagesRepo } from './messagesRepo';
 import type { MessagesScheduleRepo } from './messagesScheduleRepo';
+import type { NotesImport } from './notesImport';
+import { readNotesFile } from './notesFile';
 import type { SongScheduleRepo } from './songScheduleRepo';
 import type { MessageInstaller } from './messageInstaller';
 import type { PreserviceEngine } from './preserviceEngine';
@@ -72,6 +74,7 @@ export interface IpcDeps {
   /** Quote search off the main process (messageSearchPool); absent, it runs on messagesRepo. */
   searchMessages?: (q: string, scope: string | null) => Promise<ReturnType<MessagesRepo['search']>>;
   messagesScheduleRepo: MessagesScheduleRepo;
+  notesImport: NotesImport;
   songScheduleRepo: SongScheduleRepo;
   messageInstaller: MessageInstaller;
   preserviceEngine: PreserviceEngine;
@@ -95,6 +98,7 @@ export function registerIpc(deps: IpcDeps): void {
     messagesRepo,
     searchMessages,
     messagesScheduleRepo,
+    notesImport,
     songScheduleRepo,
     messageInstaller,
     preserviceEngine,
@@ -194,6 +198,12 @@ export function registerIpc(deps: IpcDeps): void {
   handleApi<HelmApi['quoteSchedule']['removeMany']>(CH.quoteScheduleRemoveMany, (ids) =>
     messagesScheduleRepo.removeMany(ids),
   );
+
+  handleApi<HelmApi['notes']['readFile']>(CH.notesReadFile, (name, data) =>
+    readNotesFile(typeof name === 'string' ? name : '', data),
+  );
+  handleApi<HelmApi['notes']['review']>(CH.notesReview, (text) => notesImport.review(typeof text === 'string' ? text : ''));
+  handleApi<HelmApi['notes']['file']>(CH.notesFile, (picks) => notesImport.file(picks));
 
   handleApi<HelmApi['preservice']['getState']>(CH.preserviceGetState, () => preserviceEngine.getState());
   onApi<HelmApi['preservice']['engage']>(CH.preserviceEngage, () => preserviceEngine.engage());

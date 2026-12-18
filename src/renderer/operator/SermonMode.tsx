@@ -40,6 +40,9 @@ import type {
   Slide
 } from '../../shared/types';
 import { SchedulePanel, type ScheduleRow, type SermonTrack } from './SchedulePanel';
+import { NotesImport } from './NotesImport';
+import { useTimedUndo } from './useTimedUndo';
+import type { NotesFiled } from '../../shared/notes/review';
 import type { ScriptureSearchState } from './ScriptureSearchResults';
 import { SermonCenter } from './SermonCenter';
 import { VersionPicker } from './VersionPicker';
@@ -172,6 +175,34 @@ export function SermonMode({
   function applyRows(rows: ScriptureReading[]): void {
     setSchedule(filterPending(undo, rows));
   }
+
+  // The notes import (`+ Import notes` on the Scripture rail). It files to both Sermon
+  // schedules at once, so it lives here, above the tracks. What it added stays undoable
+  // for five seconds, like a delete (grammar rule 4: undo, not confirm).
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [quoteScheduleRevision, setQuoteScheduleRevision] = useState(0);
+  const notesUndo = useTimedUndo<{ filed: NotesFiled; label: string }>();
+  const closeNotes = useCallback(() => setNotesOpen(false), []);
+  const onNotesFiled = useCallback(
+    (filed: NotesFiled, label: string): void => {
+      window.helm.schedule.list().then(applyRows).catch(console.error);
+      setQuoteScheduleRevision((n) => n + 1);
+      if (filed.readingIds.length + filed.quoteIds.length > 0) notesUndo.arm({ filed, label });
+    },
+    // `applyRows` is a plain function of this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [notesUndo.arm]
+  );
+  const undoNotes = (): void => {
+    const pending = notesUndo.pending;
+    if (!pending) return;
+    notesUndo.cancel();
+    window.helm.schedule.removeMany(pending.filed.readingIds).then(applyRows).catch(console.error);
+    window.helm.quoteSchedule
+      .removeMany(pending.filed.quoteIds)
+      .then(() => setQuoteScheduleRevision((n) => n + 1))
+      .catch(console.error);
+  };
 
   // Shared by all tracks (Task 4 threads these into MessageMode/SlidesTrack too), so
   // they live at the top level rather than inside the scripture-track branch below.
@@ -1096,7 +1127,8 @@ export function SermonMode({
       // Settings is tracked directly in App via settingsOpen; the one mode-owned
       // blocking modal down here is the slides track's deck-fallback, reported through
       // its delegate so Enter/Delete can't fire behind it (same contract as QuickAdd).
-      isModalOpen: () => (track === 'slides' && slidesKeyRef.current?.isModalOpen()) || false,
+      // The notes import is the other: with it up, a Mod+digit page switch must not strand it.
+      isModalOpen: () => notesOpen || (track === 'slides' && slidesKeyRef.current?.isModalOpen()) || false,
       // Delete/Backspace reaches the schedule on screen (#90/#8): Scripture and Message.
       // The Slides track is a library and ignores the key (grammar rule 4 carve-out).
       onDelete: () => {
@@ -1163,6 +1195,7 @@ export function SermonMode({
           leftPanel={leftPanel}
           rightPanel={rightPanel}
           onOpenSettings={() => onOpenSettings('message')}
+          scheduleRevision={quoteScheduleRevision}
         />
       </div>
       <div style={panelStyle('slides')} data-track-panel="slides">
@@ -1208,6 +1241,8 @@ export function SermonMode({
             onClearAll={() => removeReadings(schedule.map((r) => r.id))}
             entryRef={entryRef}
             search={searchState}
+            onImportNotes={() => setNotesOpen(true)}
+            notice={notesUndo.pending ? { message: notesUndo.pending.label, onUndo: undoNotes } : undefined}
           />
           <PanelDivider active={leftPanel.dragging} onMouseDown={leftPanel.startDrag} />
           <SermonCenter
@@ -1257,6 +1292,8 @@ export function SermonMode({
           />
       </div>
       {contextMenu.menu}
+      {/* Mounted only while open, so every open starts empty. */}
+      {notesOpen && <NotesImport open onClose={closeNotes} onFiled={onNotesFiled} />}
     </div>
   );
 }

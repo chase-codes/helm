@@ -97,6 +97,9 @@ export interface MessageModeProps {
   rightPanel: PanelWidthControl;
   /** Message import lives in Settings; the no-tapes empty state needs a way there (#88). */
   onOpenSettings: () => void;
+  /** Bumped by SermonMode when something outside this track changed the quote schedule
+   * (a notes import filed quotes, or its Undo took them back): the list is read again. */
+  scheduleRevision?: number;
 }
 
 /** Shorter than the other search boxes' wait: a quote search runs on its own worker thread
@@ -109,7 +112,7 @@ export const MESSAGE_SEARCH_DEBOUNCE_MS = 70;
  * see TrackTabs/MessageSearchRail doc comments), the cued quote as the center hero, and
  * the current tape's paragraphs (planned quotes highlighted) on the right. Ported
  * character-exact from Lectern.pretty.html's `trackIsMessage` branch. */
-export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack, leftPanel, rightPanel, onOpenSettings }: MessageModeProps): JSX.Element {
+export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack, leftPanel, rightPanel, onOpenSettings, scheduleRevision = 0 }: MessageModeProps): JSX.Element {
   const T = useContext(ThemeCtx);
   const dark = themeMode === 'dark';
   const { output, liveKey, liveSnap } = usePresentationState();
@@ -232,6 +235,24 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
       offInstall();
     };
   }, []);
+
+  // A notes import files quotes from the Scripture track's rail, and its Undo takes them
+  // back: either way this track's schedule is read again.
+  useEffect(() => {
+    if (scheduleRevision === 0) return;
+    let live = true;
+    void window.helm.quoteSchedule
+      .list()
+      .then((s) => {
+        if (live) applyRows(s);
+      })
+      .catch(console.error);
+    return () => {
+      live = false;
+    };
+    // `applyRows` is a plain function of this render; only the bump should re-run this.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scheduleRevision]);
 
   // Reset the tape-scoped player state (`activeOrd`/`downloading`/`timing`) the instant
   // `msgId` changes — a stale `activeOrd` from the previous tape would otherwise make a

@@ -5,6 +5,7 @@ import type { FeedbackContext, FeedbackPayload, FeedbackSendResult } from './fee
 import type { MusicKey, MusicKeySource, TitleKeyFlag } from './songs/musicKey';
 import type { KeyImportReview } from './songs/keySheet';
 import type { ScreenLook } from './screenLook';
+import type { NotesFileResult, NotesFiled, NotesPicks, NotesReview } from './notes/review';
 
 export interface SongSection { label: string; lines: string[] }
 export interface Song {
@@ -382,6 +383,7 @@ export const CH = {
   messageAudioProgress: 'message:audioProgress',        // main → all
   quoteScheduleList: 'quoteSchedule:list', quoteScheduleAdd: 'quoteSchedule:add',
   quoteScheduleRemove: 'quoteSchedule:remove', quoteScheduleRemoveMany: 'quoteSchedule:removeMany',
+  notesReadFile: 'notes:readFile', notesReview: 'notes:review', notesFile: 'notes:file',
   songScheduleList: 'songSchedule:list', songScheduleAdd: 'songSchedule:add',
   songScheduleRemoveMany: 'songSchedule:removeMany', songScheduleMove: 'songSchedule:move',
   preserviceGetState: 'preservice:getState', preserviceState: 'preservice:state',   // main → all windows
@@ -605,6 +607,13 @@ export interface HelmApi {
     add(msgId: string, ord: number, part?: QuotePart | null): Promise<QuoteScheduleItem[]>;
     remove(id: string): Promise<QuoteScheduleItem[]>;
     removeMany(ids: string[]): Promise<QuoteScheduleItem[]>;
+  };
+  /** The pastor's notes: read a file to text, read the text against the Bible and the
+   * tapes, and file the rows the operator kept to the two Sermon schedules. */
+  notes: {
+    readFile(name: string, data: ArrayBuffer): Promise<NotesFileResult>;
+    review(text: string): Promise<NotesReview>;
+    file(picks: NotesPicks): Promise<NotesFiled>;
   };
   preservice: {
     getState(): Promise<PreState>;

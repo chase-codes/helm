@@ -17,6 +17,7 @@ import { createScreenLookStore, LOOK_PICTURE_EXTENSIONS } from './screenLook'
 import { createBibleInstaller } from './bibleInstaller'
 import { createMessagesRepo } from './messagesRepo'
 import { createMessagesScheduleRepo } from './messagesScheduleRepo'
+import { createNotesImport } from './notesImport'
 import { createSongScheduleRepo } from './songScheduleRepo'
 import { createMessageInstaller } from './messageInstaller'
 import { createMessageSource } from './messageSource'
@@ -385,6 +386,13 @@ app.whenReady().then(() => {
     messagesRepo,
     searchMessages,
     messagesScheduleRepo,
+    notesImport: createNotesImport({
+      bibles: biblesRepo,
+      messages: messagesRepo,
+      searchMessages,
+      schedule: scheduleRepo,
+      quoteSchedule: messagesScheduleRepo
+    }),
     songScheduleRepo,
     messageInstaller,
     preserviceEngine,

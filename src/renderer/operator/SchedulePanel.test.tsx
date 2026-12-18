@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SCHEDULE_HINT, SchedulePanel, type ScheduleRow } from './SchedulePanel'
+import { IMPORT_NOTES_LABEL, SCHEDULE_HINT, SchedulePanel, type ScheduleRow } from './SchedulePanel'
 import { themeFor } from '../../shared/theme'
 import { railHint } from './railHints'
 
@@ -40,6 +40,23 @@ const baseProps = {
 }
 
 describe('SchedulePanel', () => {
+  it('offers + Import notes under the add chip, and says what a notes import added', () => {
+    const onImportNotes = vi.fn()
+    const onUndo = vi.fn()
+    render(
+      <SchedulePanel
+        {...baseProps}
+        onImportNotes={onImportNotes}
+        notice={{ message: 'Added 9 verses and 3 quotes', onUndo }}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: IMPORT_NOTES_LABEL }))
+    expect(onImportNotes).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Added 9 verses and 3 quotes')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(onUndo).toHaveBeenCalledTimes(1)
+  })
+
   it('titles Clear all with the Delete verb (decision 1)', () => {
     render(<SchedulePanel {...baseProps} onClearAll={vi.fn()} />)
     expect(screen.getByTitle('Delete every verse (undo for five seconds)')).toBeTruthy()
