@@ -14,7 +14,9 @@ const JOHN1 = [
   'All things were made by him; and without him was not any thing made that was made.',
   'In him was life; and the life was the light of men.',
   'And the light shineth in darkness; and the darkness comprehended it not.',
-  'There was a man sent from God, whose name was John.'
+  'There was a man sent from God, whose name was John.',
+  'The same came for a witness, to bear witness of the Light, that all men through him might believe.',
+  'He was not that Light, but was sent to bear witness of that Light.'
 ]
 const GEN1 = [
   'In the beginning God created the heaven and the earth.',
@@ -159,8 +161,8 @@ describe('the header against what is printed under it', () => {
   })
 
   test('a bare chapter with nothing printed is the whole chapter, and says so', async () => {
-    const [r] = await rows('Turn with me to John 1 this morning.')
-    expect(titles(r)).toEqual(['|John 1:1–6'])
+    const [r] = await rows('Scripture reading: John 1\n\nMy first point is about beginnings.')
+    expect(titles(r)).toEqual(['|John 1:1–8'])
     expect(r.flag).toEqual({ tone: 'info', text: 'The whole chapter: the notes name no verses.' })
   })
 
@@ -204,8 +206,8 @@ describe('the header against what is printed under it', () => {
     const [a, b] = await rows('John 9:1 and John 1:4-99')
     expect(a).toMatchObject({ kind: 'note', choices: [], checked: false })
     expect(a.flag?.text).toBe('John has 2 chapters, so there is no chapter 9.')
-    expect(titles(b)).toEqual(['|John 1:4–6'])
-    expect(b.flag).toEqual({ tone: 'check', text: 'John 1 has 6 verses.' })
+    expect(titles(b)).toEqual(['|John 1:4–8'])
+    expect(b.flag).toEqual({ tone: 'check', text: 'John 1 has 8 verses.' })
   })
 
   test('each verse under its own header joins into one reading', async () => {
@@ -371,4 +373,200 @@ test('with no Bible installed, references are listed as written', async () => {
   expect(res.rows[1].flag?.text).toBe(
     'Tape 65-1204 is not in the library. Install the tapes in Settings → Message.'
   )
+})
+
+describe('found in review', () => {
+  const numbered = (from: number, to: number): string =>
+    JOHN1.slice(from - 1, to)
+      .map((t, i) => `${from + i} ${t}`)
+      .join(' ')
+
+  test('a verse number after a name in the printed text is not a new reference', async () => {
+    // "...whose name was John. 7 The same came..." reads like "John 7".
+    const all = await rows(`John 1:1-6\n${numbered(1, 8)}\n\nMy first point.`)
+    expect(all).toHaveLength(1)
+    expect(titles(all[0])).toEqual(['As printed|John 1:1–8', 'As headed|John 1:1–6'])
+    expect(all[0].flag?.text).toBe('The header says John 1:1–6. Printed under it: John 1:1–8.')
+  })
+
+  test('a real reference after printed text still gets its own row', async () => {
+    const all = await rows(
+      `John 1:1-2\n${numbered(1, 2)}\nJohn 2:1\nAnd the third day there was a marriage in Cana of Galilee.`
+    )
+    expect(all.map((r) => titles(r))).toEqual([['|John 1:1–2'], ['|John 2:1']])
+  })
+
+  test('text written before its reference is read too', async () => {
+    const all = await rows(
+      `My text today.\n\n"${JOHN1.slice(0, 4).join(' ')}" (John 1:1-3)\n\nNext point.`
+    )
+    expect(all).toHaveLength(1)
+    expect(all[0].flag?.text).toBe('The header says John 1:1–3. Printed before it: John 1:1–4.')
+    expect(titles(all[0])).toEqual(['As printed|John 1:1–4', 'As headed|John 1:1–3'])
+  })
+
+  test('text under one header is not read again as text before the next', async () => {
+    const all = await rows(
+      `John 1:1-2\n${JOHN1.slice(0, 3).join(' ')}\n\nAs we saw in John 1:1, the Word.`
+    )
+    expect(titles(all[0])).toEqual(['As printed|John 1:1–3', 'As headed|John 1:1–2'])
+    expect(all[1].flag).toBeNull()
+    expect(titles(all[1])).toEqual(['|John 1:1'])
+  })
+
+  test('words that belong to the reference after them are not a slip under the one before', async () => {
+    const all = await rows(`See John 1:1.\n\n${ROM8_28} (Romans 8:28)`)
+    expect(all.map((r) => [titles(r), r.flag])).toEqual([
+      [['|John 1:1'], null],
+      [['|Romans 8:28'], null]
+    ])
+  })
+
+  test('several references on one line share the text under the last', async () => {
+    const all = await rows(
+      `John 1:1-3; Romans 8:28; Genesis 1:1\n${JOHN1.slice(0, 4).join(' ')}\n${ROM8_28}\n${GEN1[0]}`
+    )
+    expect(all.map((r) => titles(r))).toEqual([
+      ['As printed|John 1:1–4', 'As headed|John 1:1–3'],
+      ['|Romans 8:28'],
+      ['|Genesis 1:1']
+    ])
+    expect(all[1].flag).toBeNull()
+    expect(all[2].flag).toBeNull()
+  })
+
+  test('two references to one chapter on a line each keep their own verses', async () => {
+    const all = await rows(`John 1:1 and John 1:3\n${JOHN1[0]} ${JOHN1[2]}`)
+    expect(all.map((r) => [titles(r), r.flag])).toEqual([
+      [['|John 1:1'], null],
+      [['|John 1:3'], null]
+    ])
+  })
+
+  test('a misspelt book says how it was read', async () => {
+    const [r] = await rows('Geneses 1:1')
+    expect(titles(r)).toEqual(['|Genesis 1:1'])
+    expect(r.flag).toEqual({ tone: 'info', text: 'Read as Genesis.' })
+  })
+
+  test('a whole chapter named in passing is listed but not ticked', async () => {
+    const [r] = await rows('Now John 1 tells us where it all began.')
+    expect(titles(r)).toEqual(['|John 1:1–8'])
+    expect(r.checked).toBe(false)
+    expect(r.flag).toEqual({
+      tone: 'info',
+      text: 'A whole chapter, named in passing. Tick it to add.'
+    })
+  })
+
+  test('numbered points further down are not verse numbers', async () => {
+    const [r] = await rows(
+      'Romans 8:1\nPaul is writing to the church at Rome and he wants them to see something here today.\n1 Walk after the Spirit\n2 Be free from the law'
+    )
+    expect(r.flag).toBeNull()
+    expect(titles(r)).toEqual(['|Romans 8:1'])
+  })
+
+  test('a book the installed Bible does not have says so', async () => {
+    const [r] = await rows('Jude 1:3')
+    expect(r.kind).toBe('note')
+    expect(r.flag?.text).toBe('Jude is not in the installed Bible.')
+  })
+
+  describe('a tape number without its letter', () => {
+    beforeEach(() => {
+      const messages = createMessagesRepo(db)
+      messages.installIndex([
+        { id: 'rapture', tapeNo: '65-1204', title: 'The Rapture', date: '', durationS: 1 },
+        { id: 'am', tapeNo: '64-0823M', title: 'Questions And Answers', date: '', durationS: 1 },
+        { id: 'pm', tapeNo: '64-0823E', title: 'Questions And Answers', date: '', durationS: 1 },
+        { id: 'one', tapeNo: '63-0318', title: 'The First Seal', date: '', durationS: 1 }
+      ])
+      messages.installSermon(
+        'am',
+        [
+          {
+            label: '5',
+            text: 'Good morning, friends. It is a privilege to be here again this morning in the tabernacle.'
+          }
+        ],
+        []
+      )
+      messages.installSermon(
+        'pm',
+        [
+          {
+            label: '5',
+            text: 'The evening service is a time when we answer the questions the people have written out.'
+          }
+        ],
+        []
+      )
+      messages.installSermon(
+        'one',
+        [
+          {
+            label: '12',
+            text: 'The first seal is opened and a thunder sounds out across the heavens tonight.'
+          }
+        ],
+        []
+      )
+      notes = createNotesImport({ bibles, messages, schedule, quoteSchedule })
+    })
+
+    test('the printed words say which tape of the day it is', async () => {
+      const [r] = await rows(
+        '64-0823\nThe evening service is a time when we answer the questions the people have written out.'
+      )
+      expect(r.kind).toBe('quote')
+      expect(r.choices[0].quotes[0].msgId).toBe('pm')
+      expect(r.flag).toEqual({
+        tone: 'info',
+        text: 'The notes say 64-0823. The library has 64-0823M and 64-0823E. The words are from 64-0823E.'
+      })
+    })
+
+    test('with only a paragraph number, the operator picks the tape', async () => {
+      const [r] = await rows('64-0823 ¶5')
+      expect(titles(r)).toEqual(['64-0823M|¶5', '64-0823E|¶5'])
+      expect(r.flag?.tone).toBe('check')
+    })
+
+    test('a letter the library does not use falls back to the day', async () => {
+      const [r] = await rows('63-0318E ¶12')
+      expect(titles(r)).toEqual(['|¶12'])
+      expect(r.flag).toEqual({ tone: 'info', text: 'Read as 63-0318.' })
+    })
+  })
+
+  test('a quote written before its tape number is read, once', async () => {
+    const all = await rows(`Brother Branham said:\n"${P76}"\n(65-1204)\n\nMy next point.`)
+    expect(all).toHaveLength(1)
+    expect(all[0].kind).toBe('quote')
+    expect(titles(all[0])).toEqual(['|¶76'])
+  })
+
+  test('a reference inside a printed quote is part of the quote', async () => {
+    const messages = createMessagesRepo(db)
+    messages.installIndex([
+      { id: 'q', tapeNo: '63-0728', title: 'Christ Is The Mystery', date: '', durationS: 1 }
+    ])
+    messages.installSermon(
+      'q',
+      [
+        {
+          label: '40',
+          text: 'Now we read in Saint John 1:1 that the Word was there from the start, and that same Word is here with us today.'
+        }
+      ],
+      []
+    )
+    notes = createNotesImport({ bibles, messages, schedule, quoteSchedule })
+    const all = await rows(
+      '63-0728\nNow we read in Saint John 1:1 that the Word was there from the start, and that same Word is here with us today.'
+    )
+    expect(all).toHaveLength(1)
+    expect(all[0].kind).toBe('quote')
+  })
 })

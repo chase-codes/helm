@@ -245,4 +245,32 @@ describe('NotesImport', () => {
     expect(onClose).toHaveBeenCalled()
     document.removeEventListener('keydown', behind)
   })
+
+  it('nothing is added from a list that is older than the notes in the box', async () => {
+    mount({ rows: [QUOTE], hasBible: true, hasTapes: true })
+    await paste('65-1204 ¶76')
+    const add = screen.getByRole('button', { name: 'Add 1 quote' }) as HTMLButtonElement
+    expect(add.disabled).toBe(false)
+    fireEvent.change(screen.getByLabelText('The notes'), { target: { value: 'John 1:1' } })
+    expect(add.disabled).toBe(true)
+    fireEvent.keyDown(document.body, { key: 'Enter', ctrlKey: true })
+    await act(async () => {})
+    expect(file).not.toHaveBeenCalled()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(NOTES_REVIEW_DEBOUNCE_MS)
+    })
+    expect(add.disabled).toBe(false)
+  })
+
+  it('Escape waits while the rows are being added', async () => {
+    const { onClose } = mount({ rows: [QUOTE], hasBible: true, hasTapes: true })
+    await paste('65-1204 ¶76')
+    file.mockImplementationOnce(() => new Promise(() => {}))
+    await act(async () => {
+      fireEvent.keyDown(document.body, { key: 'Enter', ctrlKey: true })
+    })
+    expect(file).toHaveBeenCalledTimes(1)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })

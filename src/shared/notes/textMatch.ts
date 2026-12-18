@@ -10,13 +10,24 @@ export const wordsOf = (s: string): string[] => norm(s).split(' ').filter(Boolea
 /** A stretch of notes, indexed by where each run of three words starts. */
 export interface Block {
   tokens: string[]
+  /** Character offset, in the text the block was made from, of the word each token is in. */
+  pos: number[]
   at: Map<string, number[]>
 }
 
 const GRAM = 3
 
 export function indexBlock(text: string): Block {
-  const tokens = wordsOf(text)
+  const tokens: string[] = []
+  const pos: number[] = []
+  // Word by word, so every token knows where it came from. `norm` can make two tokens of
+  // one word ("him;and"): both keep the word's offset.
+  for (const m of text.matchAll(/\S+/g)) {
+    for (const t of wordsOf(m[0])) {
+      tokens.push(t)
+      pos.push(m.index ?? 0)
+    }
+  }
   const at = new Map<string, number[]>()
   for (let i = 0; i + GRAM <= tokens.length; i++) {
     const g = `${tokens[i]} ${tokens[i + 1]} ${tokens[i + 2]}`
@@ -24,7 +35,14 @@ export function indexBlock(text: string): Block {
     if (list) list.push(i)
     else at.set(g, [i])
   }
-  return { tokens, at }
+  return { tokens, pos, at }
+}
+
+/** True when the character offset falls inside the hit: after its first word, and no
+ * later than its last. What tells a verse number in pasted text ("...whose name was
+ * John. 7 The same...") from a real reference that follows the text. */
+export function hitHolds(block: Block, hit: Hit, offset: number): boolean {
+  return offset > block.pos[hit.start] && offset <= block.pos[hit.end - 1]
 }
 
 export interface Hit {

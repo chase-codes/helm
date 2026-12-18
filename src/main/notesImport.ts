@@ -20,6 +20,7 @@ import {
 import {
   align,
   claim,
+  hitHolds,
   indexBlock,
   isPrinted,
   wordsOf,
@@ -57,7 +58,7 @@ export interface NotesImport {
  * hold the main process. A long sermon outline is a tenth of it. */
 export const NOTES_MAX_CHARS = 400_000
 /** Quoted lines with no reference are looked up by their words; each lookup is a search. */
-const SAID_LOOKUPS_MAX = 40
+const SAID_LOOKUPS_MAX = 80
 const PREVIEW_CHARS = 160
 
 const clip = (s: string, n = PREVIEW_CHARS): string => {
@@ -75,11 +76,18 @@ const bareLabel = (label: string): string => label.replace(/^E-/i, '').trim()
  * evidence left when the wording is a translation Helm does not have. */
 function numberedVerses(block: string, first: number, max: number): number[] {
   const marks: number[] = []
+  const where: number[] = []
   // "1 In the beginning" or "[1] In the beginning". Not "1." or "1)": that is an outline.
-  for (const m of block.matchAll(/(?:^|[\s[])(\d{1,3})\]?\s+(?=["“‘']?[A-Za-z])/g))
+  for (const m of block.matchAll(/(?:^|[\s[])(\d{1,3})\]?\s+(?=["“‘']?[A-Za-z])/g)) {
     marks.push(Number(m[1]))
+    where.push(m.index ?? 0)
+  }
   let at = marks.findIndex((n) => n === first || n === first + 1)
   if (at < 0) return []
+  // The numbers have to open what is under the header. Further down they are the
+  // pastor's own numbered points.
+  const lead = block.slice(0, where[at]).split(/\s+/).filter(Boolean).length
+  if (lead > (marks[at] === first ? 3 : 40)) return []
   // A first verse printed without its number still counts: the run starts at the second.
   const out = marks[at] === first ? [first] : [first, first + 1]
   let want = marks[at] + 1
@@ -106,6 +114,48 @@ function underHeader<T>(claimed: { item: T; hit: Hit }[]): { item: T; hit: Hit }
     out.push(c)
   }
   return out
+}
+
+/** How many words may sit between text and the reference written after it:
+ * "...was God. (This is St. John 1:1)". */
+const PRE_GAP = 12
+
+/** The claimed finds that end right before the reference, in one stretch, read backwards. */
+function beforeHeader<T>(claimed: { item: T; hit: Hit }[], total: number): { item: T; hit: Hit }[] {
+  const out: { item: T; hit: Hit }[] = []
+  let start = total
+  let gap = PRE_GAP
+  for (const c of [...claimed].sort((a, b) => b.hit.end - a.hit.end)) {
+    if (start - c.hit.end > gap) break
+    start = Math.min(start, c.hit.start)
+    gap = ZONE_GAP
+    out.push(c)
+  }
+  return out
+}
+
+/** Which of the claimed finds count as this header's text. */
+type Zone = <T>(claimed: { item: T; hit: Hit }[], block: Block) => { item: T; hit: Hit }[]
+const UNDER: Zone = (claimed) => underHeader(claimed)
+const BEFORE: Zone = (claimed, block) => beforeHeader(claimed, block.tokens.length)
+const ANYWHERE: Zone = (claimed) => claimed
+
+/** What a row is read from, when it is not simply the scanner's block. */
+interface RowText {
+  /** The text after the reference: its own block, grown over verse numbers the scanner
+   * took for references, or the block a line of several references shares. */
+  text: string
+  /** Where `text` starts in the notes. */
+  textAt: number
+  /** The text before the reference that no earlier row has claimed. */
+  pre: string
+  /** One of several references on a line: the verses the others name, by "book|ch". */
+  others: Map<string, Set<number>> | null
+  /** The last (or only) reference before the text. */
+  last: boolean
+  /** "book|ch" of the references beside and after this one: words found under this
+   * header that belong to those are theirs. */
+  near: Set<string>
 }
 
 export function createNotesImport(deps: NotesImportDeps): NotesImport {
@@ -141,7 +191,13 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
     }
 
     /** The verses of one chapter whose words are in the block, in any installed translation. */
-    const printedVerses = (block: Block, book: string, ch: number): number[] => {
+    const printedVerses = (
+      block: Block,
+      book: string,
+      ch: number,
+      zone: Zone = UNDER,
+      hits?: Hit[]
+    ): number[] => {
       if (block.tokens.length < 2) return []
       const data = chapterOf(book, ch)
       const cands: { item: number; hit: ReturnType<typeof align> }[] = []
@@ -153,15 +209,17 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
         }
         if (best) cands.push({ item: v, hit: best })
       }
-      return underHeader(claim(cands))
-        .map((c) => c.item)
-        .sort((a, b) => a - b)
+      const kept = zone(claim(cands), block)
+      if (hits) for (const c of kept) hits.push(c.hit)
+      return kept.map((c) => c.item).sort((a, b) => a - b)
     }
 
     /** The paragraphs whose sentences are in the block, each with the part that is there. */
     const printedParas = (
       block: Block,
-      paragraphs: { ord: number; label: string; text: string }[]
+      paragraphs: { ord: number; label: string; text: string }[],
+      zone: Zone = UNDER,
+      hits?: Hit[]
     ): NotesQuote[] => {
       if (block.tokens.length < 4) return []
       const cands: {
@@ -189,7 +247,8 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
         short.push(shorts)
       })
       const found = new Map<number, { from: number; to: number; words: number; n: number }>()
-      for (const { item } of underHeader(claim(cands))) {
+      for (const { item, hit } of zone(claim(cands), block)) {
+        hits?.push(hit)
         const f = found.get(item.p)
         if (!f) found.set(item.p, { from: item.s, to: item.s, words: item.words, n: 1 })
         else {
@@ -236,6 +295,10 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       matched: Block | null
       /** A one-verse header with its verse printed: may join the next one like it. */
       joinable: boolean
+      /** The words were found before the reference, not after it. */
+      fromPre?: boolean
+      /** Where in the notes the words this row found after its reference end. */
+      claimedTo?: number
     }
     const built: (Built | null)[] = []
 
@@ -249,8 +312,8 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       quotes: []
     })
 
-    const verseRow = (it: ScanVerse, idx: number): Built => {
-      const block = indexBlock(it.block)
+    const verseRow = (it: ScanVerse, idx: number, src: RowText): Built => {
+      const block = indexBlock(src.text)
       const extent = bibles.bookExtentAnyVersion(it.book)
       const problems: string[] = []
       const header: NotesReading[] = []
@@ -262,13 +325,36 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       let explicit = false
       let byNumber = false
       const matchedText: string[] = []
+      const hits: Hit[] = []
 
       const chs = [...new Set(it.segs.map((s) => s.ch))]
+      const known = (ch: number): boolean => extent.verseCounts[ch - 1] !== undefined
+      // Where the words are: under the reference, or, when nothing is, right before it
+      // ("...and the Word was God." John 1:1).
+      const after = new Map<number, number[]>()
+      if (hasBible)
+        for (const ch of chs)
+          if (known(ch))
+            after.set(ch, printedVerses(block, it.book, ch, src.others ? ANYWHERE : UNDER, hits))
+      let fromPre = false
+      if (hasBible && src.last && [...after.values()].every((p) => p.length === 0)) {
+        const pre = indexBlock(src.pre)
+        for (const ch of chs) {
+          if (!known(ch)) continue
+          const p = printedVerses(pre, it.book, ch, BEFORE)
+          if (p.length === 0) continue
+          after.set(ch, p)
+          fromPre = true
+        }
+      }
+
       for (const ch of chs) {
         const count = hasBible ? extent.verseCounts[ch - 1] : undefined
         if (hasBible && count === undefined) {
           problems.push(
-            `${it.book} has ${extent.chapters} ${extent.chapters === 1 ? 'chapter' : 'chapters'}, so there is no chapter ${ch}.`
+            extent.chapters === 0
+              ? `${it.book} is not in the installed Bible.`
+              : `${it.book} has ${extent.chapters} ${extent.chapters === 1 ? 'chapter' : 'chapters'}, so there is no chapter ${ch}.`
           )
           continue
         }
@@ -284,15 +370,29 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
           explicit = true
           const to = s.to === TO_END ? (count ?? s.from) : s.to
           if (count !== undefined && (s.from > count || to > count)) {
-            problems.push(`${it.book} ${ch} has ${count} verses.`)
+            problems.push(`${it.book} ${ch} has ${count} ${count === 1 ? 'verse' : 'verses'}.`)
           }
           for (let v = s.from; v <= Math.min(to, top); v++) h.add(v)
         }
-        let p: number[] = []
+        let p: number[] = after.get(ch) ?? []
         if (hasBible) {
-          p = printedVerses(block, it.book, ch)
-          if (p.length === 0 && h.size > 0) {
-            p = numberedVerses(it.block, Math.min(...h), top)
+          if (src.others) {
+            // Several references share this text. A verse another of them names is that
+            // one's, and only verses that run on from this header's own are its extras.
+            const theirs = src.others.get(`${it.book}|${ch}`)
+            p = p.filter((v) => !theirs?.has(v) || h.has(v))
+            if (h.size > 0) {
+              const keep = new Set<number>()
+              for (const [from, to] of runsOf([...h, ...p])) {
+                let mine = false
+                for (let v = from; v <= to; v++) if (h.has(v)) mine = true
+                if (mine) for (let v = from; v <= to; v++) keep.add(v)
+              }
+              p = p.filter((v) => keep.has(v))
+            }
+          }
+          if (p.length === 0 && h.size > 0 && src.last && !fromPre) {
+            p = numberedVerses(src.text, Math.min(...h), top)
             if (p.length > 0) byNumber = true
           }
           // A bare chapter with nothing printed under it is the whole chapter. With verses
@@ -321,12 +421,13 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
 
       let flag: NotesRow['flag'] = null
       let choices: NotesChoice[] = []
+      const place = fromPre ? 'Printed before it' : 'Printed under it'
       if (header.length > 0) {
         if (mismatch) {
           flag = {
             tone: 'check',
             text:
-              `The header says ${formatReadings(header)}. Printed under it: ${formatReadings(printed)}.` +
+              `The header says ${formatReadings(header)}. ${place}: ${formatReadings(printed)}.` +
               (byNumber
                 ? ' Read from the verse numbers: the wording is not an installed translation.'
                 : '')
@@ -347,8 +448,8 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       }
 
       // A header that points at one place over words from another: a slip of the number.
-      if (hasBible && !anyPrinted && explicit && header.length > 0) {
-        const other = elsewhere(it.block, it.book, chs)
+      if (hasBible && !anyPrinted && explicit && header.length > 0 && src.last) {
+        const other = elsewhere(src.text, it.book, chs, src.near, hits)
         if (other) {
           flag = {
             tone: 'check',
@@ -363,8 +464,15 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
           anyPrinted = true
         }
       }
-      if (!flag && whole)
-        flag = { tone: 'info', text: 'The whole chapter: the notes name no verses.' }
+      let checked = choices.length > 0
+      if (!flag && whole) {
+        if (it.passing) {
+          flag = { tone: 'info', text: 'A whole chapter, named in passing. Tick it to add.' }
+          checked = false
+        } else flag = { tone: 'info', text: 'The whole chapter: the notes name no verses.' }
+      }
+      if (!flag && it.guessed && choices.length > 0)
+        flag = { tone: 'info', text: `Read as ${it.book}.` }
       if (problems.length > 0) {
         const said = [...new Set(problems)].join(' ')
         flag = { tone: 'check', text: flag ? `${flag.text} ${said}` : said }
@@ -382,11 +490,20 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
           flag,
           choices,
           chosen: 0,
-          checked: choices.length > 0
+          checked
         },
         matched: matchedText.length > 0 ? indexBlock(matchedText.join(' ')) : null,
-        joinable: choices.length === 1 && choices[0].readings.length === 1 && anyPrinted && !flag
+        joinable: choices.length === 1 && choices[0].readings.length === 1 && anyPrinted && !flag,
+        fromPre,
+        claimedTo: fromPre ? undefined : claimedTo(block, hits, src)
       }
+    }
+
+    /** Where in the notes the last of the hits ends. */
+    function claimedTo(block: Block, hits: Hit[], src: RowText): number | undefined {
+      if (hits.length === 0) return undefined
+      const end = Math.max(...hits.map((h) => h.end))
+      return src.textAt + (end < block.pos.length ? block.pos[end] : src.text.length)
     }
 
     /** The words straight under a header, looked up in the whole Bible. Only what is
@@ -395,7 +512,9 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
     function elsewhere(
       blockText: string,
       book: string,
-      chs: number[]
+      chs: number[],
+      near: Set<string>,
+      hits: Hit[]
     ): { readings: NotesReading[]; texts: string[] } | null {
       const lead = blockText.replace(/^[\s\-–—:;,.)"“”'(\]]+/, '').split(/\n\s*\n/)[0] ?? ''
       const leadWords = lead.split(/\s+/).filter(Boolean)
@@ -405,10 +524,14 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       for (const versionId of versions.slice(0, 3)) {
         for (const hit of bibles.search(q, versionId, 3).hits) {
           if (hit.book === book && chs.includes(hit.chapter)) continue
+          // Words that belong to the reference written beside or after them are not a slip.
+          if (near.has(`${hit.book}|${hit.chapter}`)) continue
           const h = align(block, wordsOf(hit.text))
           if (!isPrinted(h) || h.start > 6) continue
-          const vs = printedVerses(block, hit.book, hit.chapter)
+          const found: Hit[] = []
+          const vs = printedVerses(block, hit.book, hit.chapter, UNDER, found)
           if (vs.length === 0) continue
+          hits.push(...found)
           return {
             readings: runsOf(vs).map(([from, to]) => ({
               book: hit.book,
@@ -445,7 +568,20 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       }
     }
 
-    const tapeRow = (it: ScanTape, idx: number): Built => {
+    /** The tapes a number in the notes can mean. "64-0823" is two tapes in the library,
+     * 64-0823M and 64-0823E; "63-0318E" may be written for a day with one tape. */
+    const tapesFor = (tapeNo: string): MessageMeta[] => {
+      const exact = tapeByNo.get(tapeNo)
+      if (exact) return [exact]
+      const day = tapeNo.slice(0, 7)
+      const lettered = tapeNo.length > 7
+      return tapes.filter((t) => {
+        const no = t.tapeNo.toUpperCase()
+        return lettered ? no === day : no.length === 8 && no.startsWith(day)
+      })
+    }
+
+    const tapeRow = (it: ScanTape, idx: number, src: RowText): Built => {
       const base = {
         id: `n${idx}`,
         line: it.line,
@@ -459,9 +595,8 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
         matched: null,
         joinable: false
       })
-      const meta = tapeByNo.get(it.tapeNo)
-      const tape = meta ? tapeOf(meta.id) : null
-      if (!meta || !tape || tape.paragraphs.length === 0) {
+      const metas = tapesFor(it.tapeNo)
+      if (metas.length === 0) {
         return note(
           hasTapes
             ? `Tape ${it.tapeNo} is not in the library.`
@@ -469,22 +604,92 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
           'check'
         )
       }
+      if (metas.length === 1) {
+        const built = oneTape(it, idx, src, metas[0])
+        if (metas[0].tapeNo.toUpperCase() !== it.tapeNo && built.row.kind === 'quote')
+          addFlag(built.row, 'info', `Read as ${metas[0].tapeNo}.`)
+        return built
+      }
+      // The day has more than one tape and the notes do not say which. The words say it,
+      // when they are printed; if not, the operator picks.
+      const names = metas.map((m) => m.tapeNo)
+      const said = `The notes say ${it.tapeNo}. The library has ${names.join(' and ')}.`
+      const tries = metas.map((m) => oneTape(it, idx, src, m))
+      const withWords = tries.find((t) => t.matched)
+      if (withWords) {
+        const no = metas[tries.indexOf(withWords)].tapeNo
+        addFlag(withWords.row, 'info', `${said} The words are from ${no}.`)
+        return withWords
+      }
+      const usable = tries.filter((t) => t.row.kind === 'quote')
+      if (usable.length === 0)
+        return note(`${said} The notes name no paragraph and none of its words.`, 'check')
+      return {
+        row: {
+          ...base,
+          kind: 'quote',
+          meta: usable.length === 1 ? usable[0].row.meta : '',
+          flag: { tone: 'check', text: said },
+          choices: usable.map((t) => ({
+            ...t.row.choices[0],
+            label: metas[tries.indexOf(t)].tapeNo
+          })),
+          checked: true
+        },
+        matched: null,
+        joinable: false
+      }
+    }
+
+    const addFlag = (row: NotesRow, tone: 'check' | 'info', text: string): void => {
+      row.flag = row.flag
+        ? { tone: row.flag.tone === 'check' ? 'check' : tone, text: `${text} ${row.flag.text}` }
+        : { tone, text }
+    }
+
+    const oneTape = (it: ScanTape, idx: number, src: RowText, meta: MessageMeta): Built => {
+      const base = {
+        id: `n${idx}`,
+        line: it.line,
+        start: it.start,
+        end: it.end,
+        source: it.tapeNo,
+        chosen: 0
+      }
+      const note = (text: string, tone: 'check' | 'info', meta = ''): Built => ({
+        row: { ...base, kind: 'note', meta, flag: { tone, text }, choices: [], checked: false },
+        matched: null,
+        joinable: false
+      })
+      const tape = tapeOf(meta.id)
+      if (!tape || tape.paragraphs.length === 0)
+        return note(`Tape ${meta.tapeNo} is not in the library.`, 'check')
       const tapeName = `${tape.title} · ${tape.tapeNo}`
       const withId = (q: NotesQuote): NotesQuote => ({ ...q, msgId: tape.id })
-      const printed = printedParas(indexBlock(it.block), tape.paragraphs).map(withId)
+      const block = indexBlock(src.text)
+      const hits: Hit[] = []
+      let printed = printedParas(block, tape.paragraphs, UNDER, hits).map(withId)
+      // Nothing under the number: the quote may be written first, the number after it.
+      let fromPre = false
+      if (printed.length === 0) {
+        printed = printedParas(indexBlock(src.pre), tape.paragraphs, BEFORE).map(withId)
+        fromPre = printed.length > 0
+      }
       const byLabel = (label: string): NotesQuote | null => {
         const p = tape.paragraphs.find((x) => bareLabel(x.label) === label)
         return p ? { msgId: tape.id, ord: p.ord, label: p.label, part: null } : null
       }
       // A number that opens the line under the tape number names a paragraph only when the
       // words beside it are that tape's: otherwise it is the pastor's own numbered point.
-      const named = [...new Set([...it.cited, ...(printed.length > 0 ? it.leading : [])])]
+      const named = [
+        ...new Set([...it.cited, ...(printed.length > 0 && !fromPre ? it.leading : [])])
+      ]
       const missing = it.cited.filter((l) => !byLabel(l))
       const cited = named.map(byLabel).filter((q): q is NotesQuote => q !== null)
 
       if (cited.length === 0 && printed.length === 0) {
         if (missing.length > 0)
-          return note(`Tape ${it.tapeNo} has no ¶${missing.join(', ¶')}.`, 'check', tapeName)
+          return note(`Tape ${tape.tapeNo} has no ¶${missing.join(', ¶')}.`, 'check', tapeName)
         return note(
           'The notes name this tape, but no paragraph and none of its words.',
           'info',
@@ -521,7 +726,7 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
         choices = [quoteChoice('', printed.length > 0 ? printed : cited, tape)]
       }
       if (missing.length > 0) {
-        const said = `Tape ${it.tapeNo} has no ¶${missing.join(', ¶')}.`
+        const said = `Tape ${tape.tapeNo} has no ¶${missing.join(', ¶')}.`
         flag = { tone: 'check', text: flag ? `${flag.text} ${said}` : said }
       }
       const matchedText = printed.map(
@@ -530,16 +735,28 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       return {
         row: { ...base, kind: 'quote', meta: tapeName, flag, choices, checked: true },
         matched: matchedText.length > 0 ? indexBlock(matchedText.join(' ')) : null,
-        joinable: false
+        joinable: false,
+        fromPre,
+        claimedTo: fromPre ? undefined : claimedTo(block, hits, src)
       }
     }
 
     let lookups = 0
     const saidRow = async (it: ScanSaid, idx: number): Promise<Built | null> => {
       const tokens = wordsOf(it.text)
-      const owner = it.owner !== null ? built[it.owner] : null
-      // Already accounted for: it is the verse or the quote printed under its own header.
-      if (owner?.matched && isPrinted(align(owner.matched, tokens))) return null
+      // Already accounted for: it is the verse or the quote printed under its own header,
+      // under a header it shares a line with, or right before the reference that follows.
+      const holders: (Built | null)[] = []
+      if (it.owner !== null) {
+        const owner = swallowedBy.get(it.owner) ?? it.owner
+        for (const m of groupOf.get(owner) ?? [owner]) holders.push(built[m])
+      }
+      for (let n = 0; n < mainCount; n++) {
+        if (items[n].start <= it.start || swallowedBy.has(n)) continue
+        if (built[n]?.fromPre) holders.push(built[n])
+        break
+      }
+      if (holders.some((b) => b?.matched && isPrinted(align(b.matched, tokens)))) return null
       if (lookups >= SAID_LOOKUPS_MAX) return null
       lookups += 1
       const block = indexBlock(it.text)
@@ -624,17 +841,128 @@ export function createNotesImport(deps: NotesImportDeps): NotesImport {
       }
     }
 
+    const firstSaid = items.findIndex((x) => x.kind === 'said')
+    const mainCount = firstSaid < 0 ? items.length : firstSaid
+
+    // A verse number inside printed text can look like a reference: "...whose name was
+    // John. 7 The same came for a witness". When the words of this row run straight
+    // through the next find, that find is part of the text, and the text goes on past it.
+    const texts = items.map((x) => x.block)
+    const swallowedBy = new Map<number, number>()
+    const runsThrough = (it: ScanVerse | ScanTape, text: string, offset: number): boolean => {
+      const block = indexBlock(text)
+      const hits: Hit[] = []
+      if (it.kind === 'verse') {
+        const extent = bibles.bookExtentAnyVersion(it.book)
+        for (const ch of new Set(it.segs.map((s) => s.ch)))
+          if (extent.verseCounts[ch - 1] !== undefined)
+            printedVerses(block, it.book, ch, UNDER, hits)
+      } else {
+        for (const meta of tapesFor(it.tapeNo)) {
+          const tape = tapeOf(meta.id)
+          if (tape) printedParas(block, tape.paragraphs, UNDER, hits)
+        }
+      }
+      return hits.some((h) => hitHolds(block, h, offset))
+    }
+    for (let i = 0; i < mainCount; i++) {
+      const it = items[i]
+      if (swallowedBy.has(i) || it.kind === 'said') continue
+      if (it.kind === 'verse' ? !hasBible : !hasTapes) continue
+      for (let j = i + 1; j < mainCount; j++) {
+        const next = items[j]
+        if (it.end + texts[i].length !== next.start || next.raw.length !== next.end - next.start)
+          break
+        const grown = texts[i] + next.raw + next.block
+        if (!runsThrough(it, grown, texts[i].length)) break
+        texts[i] = grown
+        swallowedBy.set(j, i)
+      }
+    }
+
+    // "John 1:1; Romans 8:28" on one line, the text of both underneath: every reference
+    // on the line reads the text under the last one.
+    const groupOf = new Map<number, number[]>()
+    const nextLive = (i: number): number => {
+      let n = i + 1
+      while (n < mainCount && swallowedBy.has(n)) n += 1
+      return n
+    }
+    const sharesLine = (i: number): boolean => {
+      const n = nextLive(i)
+      return (
+        n < mainCount &&
+        items[i].kind === 'verse' &&
+        items[n].kind === 'verse' &&
+        !texts[i].includes('\n') &&
+        wordsOf(texts[i]).length < 2
+      )
+    }
+    for (let i = 0; i < mainCount; i++) {
+      if (swallowedBy.has(i)) continue
+      const members = [i]
+      let k = i
+      while (sharesLine(k)) members.push((k = nextLive(k)))
+      if (members.length > 1) for (const m of members) groupOf.set(m, members)
+      i = k
+    }
+    const namedBy = (it: ScanVerse): Map<string, Set<number>> => {
+      const out = new Map<string, Set<number>>()
+      for (const s of it.segs) {
+        const key = `${it.book}|${s.ch}`
+        const set = out.get(key) ?? new Set<number>()
+        out.set(key, set)
+        if (s.from === null || s.to === null) continue
+        for (let v = s.from; v <= Math.min(s.to, s.from + 200); v++) set.add(v)
+      }
+      return out
+    }
+
+    let claimed = 0
     for (let i = 0; i < items.length; i++) {
       const it = items[i]
-      if (it.kind === 'verse') built.push(verseRow(it, i))
-      else if (it.kind === 'tape') built.push(tapeRow(it, i))
-      else built.push(await saidRow(it, i))
+      if (it.kind === 'said') {
+        built.push(await saidRow(it, i))
+        continue
+      }
+      if (swallowedBy.has(i)) {
+        built.push(null)
+        continue
+      }
+      const members = groupOf.get(i)
+      const last = members ? members[members.length - 1] : i
+      let others: Map<string, Set<number>> | null = null
+      const near = new Set<string>()
+      for (const m of [...(members ?? []), nextLive(last)]) {
+        const other = items[m]
+        if (m === i || m >= mainCount || other.kind !== 'verse') continue
+        for (const [key, set] of namedBy(other)) {
+          near.add(key)
+          if (!members?.includes(m)) continue
+          others ??= new Map()
+          const mine = others.get(key) ?? new Set<number>()
+          for (const v of set) mine.add(v)
+          others.set(key, mine)
+        }
+      }
+      if (members) others ??= new Map()
+      // What an earlier row found under its own reference is not this one's to find again.
+      const preAt = it.start - it.pre.length
+      const src: RowText = {
+        text: texts[last],
+        textAt: items[last].end,
+        pre: it.pre.slice(Math.min(it.pre.length, Math.max(0, claimed - preAt))),
+        others,
+        last: i === last,
+        near
+      }
+      const b = it.kind === 'verse' ? verseRow(it, i, src) : tapeRow(it, i, src)
+      if (b.claimedTo !== undefined) claimed = Math.max(claimed, b.claimedTo)
+      built.push(b)
     }
 
     // "John 1:1 ... John 1:2 ... John 1:3 ...", each verse under its own header, is one
     // reading. Only headers that follow each other directly join.
-    const firstSaid = items.findIndex((x) => x.kind === 'said')
-    const mainCount = firstSaid < 0 ? items.length : firstSaid
     for (let i = 0; i + 1 < mainCount; i++) {
       const a = built[i]
       if (!a?.joinable) continue

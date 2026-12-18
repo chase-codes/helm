@@ -70,6 +70,9 @@ export function NotesImport({ open, onClose, onFiled }: NotesImportProps): JSX.E
   const [reading, setReading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [review, setReview] = useState<NotesReview | null>(null)
+  // The text the review on screen was read from. While it trails the box, the list is a
+  // beat old: it dims, and nothing can be added from it.
+  const [reviewedText, setReviewedText] = useState('')
   const [overrides, setOverrides] = useState<Record<string, Override>>({})
   const [saving, setSaving] = useState(false)
   const [dragging, setDragging] = useState(false)
@@ -90,7 +93,9 @@ export function NotesImport({ open, onClose, onFiled }: NotesImportProps): JSX.E
       window.helm.notes
         .review(text)
         .then((r) => {
-          if (reviewSeq.current === seq) setReview(r)
+          if (reviewSeq.current !== seq) return
+          setReview(r)
+          setReviewedText(text)
         })
         .catch((err: unknown) => {
           console.error(err)
@@ -129,7 +134,8 @@ export function NotesImport({ open, onClose, onFiled }: NotesImportProps): JSX.E
     picks.quotes.push(...row.choices[s.chosen].quotes)
   })
   const label = addLabel(picks.readings.length, picks.quotes.length)
-  const canAdd = !saving && picks.readings.length + picks.quotes.length > 0
+  const stale = review !== null && reviewedText !== text
+  const canAdd = !saving && !stale && picks.readings.length + picks.quotes.length > 0
 
   const commit = useCallback((): void => {
     if (!canAdd) return
@@ -162,7 +168,8 @@ export function NotesImport({ open, onClose, onFiled }: NotesImportProps): JSX.E
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
-        onClose()
+        // Not while the rows are being added: the toast with Undo follows the close.
+        if (!saving) onClose()
       } else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         e.stopPropagation()
@@ -173,7 +180,7 @@ export function NotesImport({ open, onClose, onFiled }: NotesImportProps): JSX.E
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [open, onClose, commit])
+  }, [open, onClose, commit, saving])
 
   if (!open) return null
 
@@ -188,6 +195,8 @@ export function NotesImport({ open, onClose, onFiled }: NotesImportProps): JSX.E
         if (res.ok) {
           setFileName(file.name)
           setText(res.text)
+          // Another document: ticks and choices made on the last one do not carry over.
+          setOverrides({})
         } else {
           setError(res.error)
         }
@@ -426,8 +435,10 @@ export function NotesImport({ open, onClose, onFiled }: NotesImportProps): JSX.E
                 padding: '0 16px 16px',
                 display: 'flex',
                 flexDirection: 'column',
-                gap: '6px'
+                gap: '6px',
+                opacity: stale ? 0.62 : 1
               }}
+              data-notes-stale={stale || undefined}
             >
               {text.trim() === '' && <ListEmpty>{NOTES_EMPTY}</ListEmpty>}
               {text.trim() !== '' && review && rows.length === 0 && (

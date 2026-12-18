@@ -187,6 +187,10 @@ filed until the button at the foot is pressed. Fully offline.
 | **line 12** | Where the row is in the notes; a click selects it there. | Right end of each row |
 | **As printed / As headed / Both** | The choice on a verse row whose header names other verses than the ones printed under it (`The header says John 1:1–3. Printed under it: John 1:1–4.`). The widest reading is chosen to start with, so nothing in the notes is left out. | Segmented control on a flagged row |
 | **As printed / As numbered / Both** | The same for a quote whose paragraph number disagrees with the words pasted beside it. | Segmented control on a flagged row |
+| **64-0823M / 64-0823E** | The choice on a quote row whose tape number has no letter when the day has two tapes and no words are printed to tell them apart (`The notes say 64-0823. The library has 64-0823M and 64-0823E.`). | Segmented control on a flagged row |
+| **Printed under it / Printed before it** | Where Helm found the words it compared with the header: after the reference, or straight before one written after its text. | The flag on a row |
+| **Read as Philippians / Read as 64-0823M** | Helm read a misspelt book, or a tape number written without its letter, as the nearest one it has. | The row's quiet line |
+| **A whole chapter, named in passing. Tick it to add.** | A bare chapter in the middle of a sentence (`Revelation 10 said...`). Listed, but unticked: a whole chapter is a lot to file on a mention. | The row's quiet line |
 | **Found by its words** | A quoted line with no reference that Helm placed in the Bible or the tapes. | The row's quiet line |
 | **Already in the schedule / Same as an earlier line** | Why a row starts unticked. | The row's quiet line |
 | **Add 9 verses and 3 quotes** | File the ticked rows. Counts are schedule rows. Mod+Enter is its key. Followed by `Added 9 verses and 3 quotes` with Undo for five seconds. | The dialog's button, and the rail's toast |

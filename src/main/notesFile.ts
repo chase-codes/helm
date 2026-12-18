@@ -23,6 +23,7 @@ export function docxXmlToText(xml: string): string {
   let out = ''
   let inText = false
   const re = /<(\/?)w:([A-Za-z]+)\b[^>]*?(\/?)>|([^<]+)/g
+  let inTabs = false
   for (let m = re.exec(body); m; m = re.exec(body)) {
     if (m[4] !== undefined) {
       if (inText) out += decodeXml(m[4])
@@ -37,8 +38,12 @@ export function docxXmlToText(xml: string): string {
       case 'p':
         if (closing) out += '\n'
         break
+      case 'tabs':
+        // <w:tabs> holds tab stop settings, each one a <w:tab>: not tabs in the text.
+        inTabs = !closing && !selfClosed
+        break
       case 'tab':
-        out += '\t'
+        if (!inTabs) out += '\t'
         break
       case 'br':
       case 'cr':

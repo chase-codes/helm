@@ -110,3 +110,104 @@ test('a line in quotation marks is tied to the find it sits under', () => {
     text: 'For God so loved the world, that he gave his only begotten Son'
   })
 })
+
+describe('found in review', () => {
+  test.each([
+    ['Phillipians 4:13', 'Philippians', true],
+    ['Isiah 53:5', 'Isaiah', true],
+    ['Galations 2:20', 'Galatians', true],
+    ['Proverb 3:5', 'Proverbs', true],
+    ['Hebrew 11:1', 'Hebrews', true],
+    ['Lu 17:30', 'Luke', true],
+    ['1Thes 4:16', '1 Thessalonians', true],
+    ['1Pt 2:9', '1 Peter', false],
+    ['Rv 3:20', 'Revelation', true]
+  ])('a book written another way: %s', (text, book, guessed) => {
+    const [v] = verses(`See ${text}.`)
+    expect([v.book, v.guessed]).toEqual([book, guessed])
+  })
+
+  test.each([
+    ['Ezekiel 38-39', [38, 39]],
+    ['Matthew 24–25', [24, 25]],
+    ['Rev 6 & 7', [6, 7]],
+    ['Psalms 22, 23 and 24', [22, 23, 24]],
+    ['Judges 1 through 3', [1, 2, 3]]
+  ])('whole chapters: %s', (text, chs) => {
+    expect(verses(`${text}.`)[0].segs).toEqual(chs.map((ch) => ({ ch, from: null, to: null })))
+  })
+
+  test('the book written again after the dash, and odd hyphens, are still one range', () => {
+    expect(one('Mark 1:1-Mark 1:8')).toEqual(['Mark', [1, 1, 8]])
+    expect(one('John 3:16\u201118')).toEqual(['John', [3, 16, 18]])
+    expect(one('John 3:16\u221218')).toEqual(['John', [3, 16, 18]])
+  })
+
+  test('a count after a number is not a verse or a chapter', () => {
+    expect(
+      verses('He told Mark 3 times. John 2 fish. Luke 10 minutes. Acts 2 of the play.')
+    ).toEqual([])
+    expect(one('Rom 8:1 - 3 points')).toEqual(['Romans', [8, 1, 1]])
+    expect(one('Acts 2:4, 38 members')).toEqual(['Acts', [2, 4, 4]])
+    expect(one('Acts 2:4, 38 and 39 says')).toEqual(['Acts', [2, 4, 4], [2, 38, 38], [2, 39, 39]])
+  })
+
+  test('a bare chapter mid-sentence is marked as named in passing; a header is not', () => {
+    expect(verses('Revelation 10 said his Message').map((v) => v.passing)).toEqual([true])
+    expect(verses('Psalm 23\nThe Lord is my shepherd').map((v) => v.passing)).toEqual([false])
+    expect(verses('Psalm 23 KJV').map((v) => v.passing)).toEqual([false])
+  })
+
+  test('a bare chapter and verse is only the same book straight after it', () => {
+    const got = (t: string): string[] =>
+      verses(t).map((v) => `${v.book} ${v.segs[0].ch}:${v.segs[0].from}`)
+    expect(got('Eph 2:8, Phillipians 4:13')).toEqual(['Ephesians 2:8', 'Philippians 4:13'])
+    expect(got('John 1:1 - service starts 6:30')).toEqual(['John 1:1'])
+    expect(got('John 3:16 KJV, pg 12:30')).toEqual(['John 3:16'])
+    expect(got('Luke 17:30, see also 17:26')).toEqual(['Luke 17:30', 'Luke 17:26'])
+  })
+
+  test('the words between two short quoted words are not a quote', () => {
+    const text =
+      'He said "Amen" and then all of the people went home rejoicing in the Lord their God and "Hallelujah" was heard.'
+    expect(scanNotes(text)).toEqual([])
+  })
+
+  test('a quote inside a quote is part of it', () => {
+    const [q] = scanNotes(
+      '“In Isaiah, it says, “Arise, and shine.” Gross darkness is upon this people.”'
+    )
+    expect(q).toMatchObject({
+      kind: 'said',
+      text: 'In Isaiah, it says, “Arise, and shine.” Gross darkness is upon this people.'
+    })
+  })
+
+  test.each([
+    ['65-1204 The Rapture, 76', ['76']],
+    ['65-1204 E-76', ['76']],
+    ['65-1204 #76', ['76']],
+    ['65-1204 p.76', ['76']],
+    ['65-1204 The Rapture (76-77)', ['76', '77']]
+  ])('paragraphs named in other house styles: %s', (text, cited) => {
+    expect(tapes(text)[0].cited).toEqual(cited)
+  })
+
+  test('a morning or evening letter written apart belongs to the tape number', () => {
+    expect(tapes('63-0318 M, then 65-1204 A man').map((t) => t.tapeNo)).toEqual([
+      '63-0318M',
+      '65-1204'
+    ])
+  })
+
+  test('what comes before a find is kept, for a reference written after its words', () => {
+    const [v] = verses('In the beginning was the Word. (John 1:1)')
+    expect(v.pre).toBe('In the beginning was the Word. (')
+  })
+
+  test('a long run of spaces or blank lines does not stall the scan', () => {
+    const t0 = Date.now()
+    scanNotes(`Word${' '.repeat(200_000)}John 3:16${'\n'.repeat(200_000)}end`)
+    expect(Date.now() - t0).toBeLessThan(1500)
+  })
+})

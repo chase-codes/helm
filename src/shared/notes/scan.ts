@@ -8,8 +8,8 @@
 // thing ("John 1:1-3", "St. John 1 verses 1 through 3", "Jn. 1:1–3, 14", "I Cor 13",
 // "JOHN 1:1-2:5") and leans on the operator's review for the rest.
 import { BOOKS } from '../scripture/books'
-import { matchBookExact } from '../scripture/refs'
-import { norm } from '../search/fuzzy'
+import { matchBook, matchBookExact } from '../scripture/refs'
+import { lev, norm } from '../search/fuzzy'
 
 /** Verses of one chapter. `from`/`to` null means the notes name the chapter alone. `to`
  * of `TO_END` means "to the end of the chapter" (the first half of "1:40-2:5"). */
@@ -30,11 +30,18 @@ interface Found {
   line: number
   /** Everything between this find and the next one: where its words are printed, if they are. */
   block: string
+  /** The end of what comes before the find, back to the find before it: where its words
+   * are when the reference is written after them ("...was God. (John 1:1)"). */
+  pre: string
 }
 export interface ScanVerse extends Found {
   kind: 'verse'
   book: string
   segs: RefSeg[]
+  /** The book was not written a way Helm knows ("Phillipians", "Lu"): this is the nearest. */
+  guessed: boolean
+  /** A bare chapter named mid-sentence ("Revelation 10 said..."), not standing as a header. */
+  passing: boolean
 }
 export interface ScanTape extends Found {
   kind: 'tape'
@@ -71,10 +78,12 @@ const NUMBER_WORD: Record<string, string> = {
 
 // A word (or "Song of Solomon"), then a chapter number. Every "word number" pair in the
 // notes passes through here; the book list decides which are references.
+// Every gap is bounded: an unbounded one makes a line of a thousand spaces cost a second.
 const REF_RE =
-  /(?<![A-Za-z0-9])(?:(?:St\.?|Saint)\s+)?(?:([1-3])\s*|(I{1,3}|1st|2nd|3rd|First|Second|Third|FIRST|SECOND|THIRD)\s+)?([A-Za-z]+(?:\s+[Oo][Ff]\s+[A-Za-z]+)?)(\.?)\s*(?:,?\s*(?:chapter|chap\.?|ch\.?)\s*)?(\d{1,3})(?!\d)/g
-const TAPE_RE = /(?<![\d-])(\d{2})-(\d{2})(\d{2})([A-Za-z]?)(?![\d-]|[A-Za-z])/g
-const SAID_RE = /[“"]([^“”"]{30,2000})[”"]/g
+  /(?<![A-Za-z0-9])(?:(?:St\.?|Saint)\s{1,3})?(?:([1-3])\s{0,3}|(I{1,3}|1st|2nd|3rd|First|Second|Third|FIRST|SECOND|THIRD)\s{1,3})?([A-Za-z]+(?:\s{1,3}[Oo][Ff]\s{1,3}[A-Za-z]+)?)(\.?)\s{0,3}(?:,?\s{0,3}(?:chapter|chap\.?|ch\.?)\s{0,3})?(\d{1,3})(?!\d)/g
+// "63-0318", "63-0318E", and "63-0318 M" (morning) or "E" (evening) written apart.
+const TAPE_RE =
+  /(?<![\d-])(\d{2})-(\d{2})(\d{2})(?:([A-Za-z])(?![A-Za-z])| ([ME])(?=[\s,.;:)]|$))?(?![\d-]|[A-Za-z])/g
 
 const DASH = '(?:[-–—]|to|through|thru)'
 const VERSE_WORD_RE = /^\s*,?\s*(?:verses?|vv?s?\.?|v\.)\s*(?=\d)/i
@@ -83,28 +92,69 @@ const RANGE_RE = new RegExp(
   'i'
 )
 const MORE_RE = /^\s*(?:[,;&]|and)\s*/i
+/** "8:1 - 3 points", "2:4, 38 members", "Luke 10 minutes": the number counts something.
+ * A plural after a number is a count; a few verbs and names end in s and are not. */
+const NOT_A_COUNT =
+  /^(?:says?|is|was|has|does|his|this|thus|us|as|jesus|christ|moses|tells|shows|reads|speaks|verses?|vs)$/i
+const counts = (after: string): boolean => {
+  const w = /^\s+([a-z]{2,})/.exec(after)
+  if (!w || NOT_A_COUNT.test(w[1])) return false
+  return /s$/.test(w[1]) || /^(?:people|men|women|children|fish|of)$/.test(w[1])
+}
+
 const NEXT_BOOK_RE = /^\d\s*([A-Za-z]+)\.?\s*\d/
+
+const BOOK_NAMES = BOOKS.map((b) => ({ name: b.name, plain: norm(b.name) }))
+const EXTRA: Record<string, string> = { rv: 'Revelation', phlm: 'Philemon', hebr: 'Hebrews' }
+
+/** A book written a way the list does not hold: a shortened name ("Lu", "1 Thes") or a
+ * misspelt one ("Phillipians", "Isiah"). Only ever tried on a capital with a verse after
+ * it, where there is little else it could be. */
+function nearBook(key: string): string | null {
+  if (EXTRA[key]) return EXTRA[key]
+  const bare = key.replace(/^[1-3] /, '')
+  if (bare.length < 2) return null
+  const prefix = matchBook(key)
+  if (prefix) return prefix
+  if (bare.length < 5) return null
+  let best: string | null = null
+  let bestD = 3
+  for (const b of BOOK_NAMES) {
+    if (Math.abs(b.plain.length - key.length) > 2) continue
+    const d = lev(b.plain, key)
+    if (d < bestD) {
+      best = b.name
+      bestD = d
+    } else if (d === bestD) best = null
+  }
+  return best
+}
 
 function bookOf(
   num: string | undefined,
   word: string,
   hasVerse: boolean,
   dotted: boolean
-): string | null {
+): { book: string; guessed: boolean } | null {
   const w = norm(word)
   const capital = /^[A-Z]/.test(word)
   if (num) {
-    const book = matchBookExact(`${num} ${w}`)
+    const book = matchBookExact(`${num} ${w}`) ?? matchBookExact(`${num}${w}`)
     // "1 John 4" is a reference; "3 in 1" is not, and the numbered aliases are all real names.
-    return book && (hasVerse || capital) ? book : null
+    if (book) return hasVerse || capital ? { book, guessed: false } : null
+    const near = hasVerse && capital ? nearBook(`${num} ${w}`) : null
+    return near && /^[1-3] /.test(near) ? { book: near, guessed: true } : null
   }
   const book = matchBookExact(w)
-  if (!book || /^[1-3] /.test(book)) return null
-  if (FULL_NAMES.has(w)) return hasVerse || capital ? book : null
+  if (!book || /^[1-3] /.test(book)) {
+    const near = hasVerse && capital ? nearBook(w) : null
+    return near && !/^[1-3] /.test(near) ? { book: near, guessed: true } : null
+  }
+  if (FULL_NAMES.has(w)) return hasVerse || capital ? { book, guessed: false } : null
   // Abbreviations. Two letters ("Is", "So", "Am") are words first: they need a capital and
   // a verse. Longer ones need one or the other, or the full stop that marks them ("Rom.").
-  if (w.length <= 2) return capital && hasVerse ? book : null
-  return hasVerse || capital || dotted ? book : null
+  if (w.length <= 2) return capital && hasVerse ? { book, guessed: false } : null
+  return hasVerse || capital || dotted ? { book, guessed: false } : null
 }
 
 /** Reads "1-3, 14; 2:5" after a chapter's colon. Returns the segments and how much it read. */
@@ -125,7 +175,14 @@ function readVerses(s: string, ch: number): { segs: RefSeg[]; used: number } {
       segs.push({ ch: lastCh, from: 1, to: Number(m[3]) })
       chapter = lastCh
     } else {
-      const to = m[3] !== undefined ? Number(m[3]) : from
+      let to = m[3] !== undefined ? Number(m[3]) : from
+      if (m[3] !== undefined && /\s-\s/.test(m[0]) && counts(s.slice(i + m[0].length))) {
+        // "Rom 8:1 - 3 points": keep the verse, leave the count.
+        to = from
+        segs.push({ ch: chapter, from, to })
+        i += /^\d{1,3}[ab]?/i.exec(m[0])?.[0].length ?? m[0].length
+        break
+      }
       segs.push({ ch: chapter, from: Math.min(from, to), to: Math.max(from, to) })
     }
     i += m[0].length
@@ -139,6 +196,7 @@ function readVerses(s: string, ch: number): { segs: RefSeg[]; used: number } {
     if (/^\d{2}-\d{4}/.test(rest)) break
     const next = /^(\d{1,3})(?!\d)(:)?(\d{1,3})?/.exec(rest)
     if (!next) break
+    if (!next[2] && counts(rest.slice(next[1].length))) break
     if (next[2]) {
       if (next[3] === undefined) break
       chapter = Number(next[1])
@@ -162,11 +220,60 @@ const LABEL_RE = new RegExp(
 )
 const LEADING_RE = /^[ \t]*[«([]?(?:E-)?(\d{1,4})[»)\].:]?[ \t]+(?=["“‘']?[A-Za-z])/i
 
+// Looser ways a paragraph is named on the tape number's own line: "E-76", "#76", "p. 76",
+// "(76-77)", and a number closing the line after a comma ("The Rapture, 76").
+const LINE_LABEL_RE =
+  /\bE-(\d{1,4})\b|#\s?(\d{1,4})\b|\bpp?\.\s?(\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?(?!\d)|\((\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?\)|,\s?(\d{1,3})(?:\s?[-–]\s?(\d{1,3}))?\s*$/gi
+
+function lineLabels(line: string): string[] {
+  const out: string[] = []
+  for (const m of line.matchAll(LINE_LABEL_RE)) {
+    const a = Number(m[1] ?? m[2] ?? m[3] ?? m[5] ?? m[7])
+    const b = Number(m[4] ?? m[6] ?? m[8] ?? a)
+    for (let n = Math.min(a, b); n <= Math.max(a, b) && n - Math.min(a, b) < 40; n++)
+      out.push(String(n))
+  }
+  return out
+}
+
 /** A paragraph named after the tape number: on the rest of its line, or opening the next. */
 function citedAfter(block: string): string[] {
   const lines = block.split('\n')
   const next = lines.slice(1).find((l) => l.trim() !== '') ?? ''
-  return labelsIn(lines[0] + (/^\s*(?:¶|§|par)/i.test(next) ? ` ${next}` : ''))
+  return [
+    ...labelsIn(lines[0] + (/^\s*(?:¶|§|par)/i.test(next) ? ` ${next}` : '')),
+    ...lineLabels(lines[0])
+  ]
+}
+
+/** The lines in quotation marks: curly quotes by nesting (a quote inside a quote is part
+ * of it), straight ones in pairs within a paragraph, so the words between two short quoted
+ * words are never taken for a quote themselves. */
+function quotedSpans(text: string): [number, number][] {
+  const out: [number, number][] = []
+  let depth = 0
+  let open = 0
+  let straight = -1
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i]
+    if (c === '“') {
+      if (depth === 0) open = i
+      depth += 1
+    } else if (c === '”') {
+      if (depth > 0 && --depth === 0) out.push([open, i + 1])
+    } else if (c === '"' && depth === 0) {
+      if (straight < 0) straight = i
+      else {
+        out.push([straight, i + 1])
+        straight = -1
+      }
+    } else if (c === '\n' && text[i + 1] === '\n') {
+      // A quotation mark left open does not run on into the next paragraph.
+      depth = 0
+      straight = -1
+    }
+  }
+  return out.filter(([a, b]) => b - a >= 32 && b - a <= 2002)
 }
 
 /** How far under the tape number a pasted quote may start: its title, the preacher's name
@@ -206,9 +313,18 @@ function labelsIn(s: string): string[] {
 /** A block longer than this is cut: nobody prints that much under one header, and the
  * rest is the sermon itself. */
 const BLOCK_MAX = 20000
+const PRE_MAX = 4000
+/** What may stand between a book's reference and a bare "17:26-30" after it. */
+const BARE_LINK_RE = /^[\s,;(–-]*(?:(?:read|see|also|and|cf\.?|compare|or|then|with)[\s,]*)*$/i
+const SPAN_RE = new RegExp(`^\\s{0,2}(${DASH}|&|and|,)\\s{0,2}(\\d{1,3})(?![\\d:]|\\.\\d)`, 'i')
 
 export function scanNotes(raw: string): ScanItem[] {
-  const text = (raw || '').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ')
+  // Same length out as in, so every offset still points into the text the operator sees.
+  const text = (raw || '')
+    .replace(/\r\n/g, ' \n')
+    .replace(/\r/g, '\n')
+    .replace(/\u00a0/g, ' ')
+    .replace(/[\u2010\u2011\u2212]/g, '-')
   const starts = lineStarts(text)
   const lineOf = (pos: number): number => {
     let lo = 0
@@ -222,7 +338,8 @@ export function scanNotes(raw: string): ScanItem[] {
   }
 
   type Draft =
-    Omit<ScanVerse, 'block' | 'line'> | Omit<ScanTape, 'block' | 'line' | 'cited' | 'leading'>
+    | Omit<ScanVerse, 'block' | 'line' | 'pre'>
+    | Omit<ScanTape, 'block' | 'line' | 'pre' | 'cited' | 'leading'>
   const finds: Draft[] = []
 
   const tapeSpans: [number, number][] = []
@@ -235,7 +352,8 @@ export function scanNotes(raw: string): ScanItem[] {
     const start = m.index ?? 0
     const end = start + m[0].length
     tapeSpans.push([start, end])
-    finds.push({ kind: 'tape', start, end, raw: m[0], tapeNo: m[0].toUpperCase() })
+    const tapeNo = `${m[1]}-${m[2]}${m[3]}${(m[4] ?? m[5] ?? '').toUpperCase()}`
+    finds.push({ kind: 'tape', start, end, raw: m[0], tapeNo })
   }
   const inTape = (pos: number): boolean => tapeSpans.some(([a, b]) => pos >= a && pos < b)
 
@@ -254,18 +372,19 @@ export function scanNotes(raw: string): ScanItem[] {
     const colon = /^\s*:\s*(?=\d)|^\.(?=\d)/.exec(after) ?? VERSE_WORD_RE.exec(after)
     const hasVerse = !!colon
     const num = m[1] ?? (m[2] ? NUMBER_WORD[m[2].toLowerCase()] : undefined)
-    let book = bookOf(num, m[3], hasVerse, m[4] === '.')
+    let found = bookOf(num, m[3], hasVerse, m[4] === '.')
     let refStart = start
-    if (!book && num) {
+    if (!found && num) {
       // "Point 2 Mark 5:1": the number is not part of the book, so read the word alone.
-      book = bookOf(undefined, m[3], hasVerse, m[4] === '.')
+      found = bookOf(undefined, m[3], hasVerse, m[4] === '.')
       refStart = text.indexOf(m[3], start)
     }
-    if (!book) {
+    if (!found) {
       // Let a later, shorter reading start inside this one ("In 1 John 4:8").
       REF_RE.lastIndex = start + 1
       continue
     }
+    const book = found.book
     let segs: RefSeg[]
     let end = chEnd
     if (hasVerse && colon) {
@@ -284,18 +403,68 @@ export function scanNotes(raw: string): ScanItem[] {
       ch = 1
     } else {
       segs = [{ ch, from: null, to: null }]
+      // "Ezekiel 38-39", "Rev 6 & 7", "Psalms 22, 23 and 24": more whole chapters.
+      for (let last = ch; ;) {
+        const more = SPAN_RE.exec(text.slice(end, end + 16))
+        if (!more) break
+        const n = Number(more[2])
+        const tail = text.slice(end + more[0].length, end + more[0].length + 24)
+        const nextBook = /^\s*([A-Za-z]+)\.?\s*\d/.exec(tail)
+        if (n <= last || n - last > 12 || counts(tail)) break
+        if (nextBook && matchBookExact(`${n} ${norm(nextBook[1])}`)) break
+        const through = !/^[\s,&]*(?:and)?[\s,&]*$/i.test(more[1])
+        for (let c = through ? last + 1 : n; c <= n; c++) segs.push({ ch: c, from: null, to: null })
+        last = n
+        end += more[0].length
+      }
     }
     // No chapter has a verse 200: a year or a page number followed the colon.
     segs = segs.filter((g) => g.from === null || g.from <= 176)
     if (segs.length === 0) continue
-    finds.push({ kind: 'verse', start: refStart, end, raw: text.slice(refStart, end), book, segs })
+    // "He told Mark 3 times", "John 2 fish": a count, not a chapter.
+    if (segs.every((g) => g.from === null) && counts(text.slice(end, end + 24))) continue
+    // Mid-sentence when a small word or a number runs straight on from the chapter.
+    const passing =
+      segs.every((g) => g.from === null) && /^[ \t]+[a-z0-9]/.test(text.slice(end, end + 4))
+    finds.push({
+      kind: 'verse',
+      start: refStart,
+      end,
+      raw: text.slice(refStart, end),
+      book,
+      segs,
+      guessed: found.guessed,
+      passing
+    })
     REF_RE.lastIndex = end
   }
 
   finds.sort((a, b) => a.start - b.start)
 
-  // "Luke 17:30 (read 17:26-30)": a bare chapter and verse later on the same line, before
-  // the next find, is the same book. Not a time of day ("at 10:30 am").
+  // "Mark 1:1-Mark 1:8": the book written again after the dash is one range.
+  for (let i = 0; i + 1 < finds.length; i++) {
+    const a = finds[i]
+    const b = finds[i + 1]
+    if (a.kind !== 'verse' || b.kind !== 'verse' || a.book !== b.book) continue
+    if (a.segs.length !== 1 || b.segs.length !== 1) continue
+    const [x] = a.segs
+    const [y] = b.segs
+    if (x.from === null || y.from === null || y.to === null || x.from !== x.to) continue
+    if (!/^\s{0,2}[-–—]\s{0,2}$/.test(text.slice(a.end, b.start))) continue
+    if (y.ch === x.ch && y.to >= x.from) a.segs = [{ ch: x.ch, from: x.from, to: y.to }]
+    else if (y.ch > x.ch && y.ch - x.ch < 8) {
+      a.segs = [{ ch: x.ch, from: x.from, to: TO_END }]
+      for (let c = x.ch + 1; c < y.ch; c++) a.segs.push({ ch: c, from: null, to: null })
+      a.segs.push({ ch: y.ch, from: 1, to: y.to })
+    } else continue
+    a.end = b.end
+    a.raw = text.slice(a.start, a.end)
+    finds.splice(i + 1, 1)
+  }
+
+  // "Luke 17:30 (read 17:26-30)": a bare chapter and verse later on the same line is the
+  // same book, when nothing but a joining word stands between. Anything else between
+  // ("Eph 2:8, Phillipians 4:13", "John 1:1, service starts 6:30") is not this book's.
   const bare: Draft[] = []
   finds.forEach((f, i) => {
     if (f.kind !== 'verse') return
@@ -303,7 +472,9 @@ export function scanNotes(raw: string): ScanItem[] {
     const stop = Math.min(lineEnd < 0 ? text.length : lineEnd, finds[i + 1]?.start ?? text.length)
     const rest = text.slice(f.end, stop)
     const re = /(?<![\d:.\-–])(\d{1,3}):(?=\d)/g
+    let from = 0
     for (let m = re.exec(rest); m; m = re.exec(rest)) {
+      if (!BARE_LINK_RE.test(rest.slice(from, m.index))) break
       const at = f.end + m.index
       const r = readVerses(rest.slice(m.index + m[0].length), Number(m[1]))
       const end = at + m[0].length + r.used
@@ -314,9 +485,12 @@ export function scanNotes(raw: string): ScanItem[] {
         end,
         raw: text.slice(at, end),
         book: f.book,
-        segs: r.segs
+        segs: r.segs,
+        guessed: f.guessed,
+        passing: false
       })
       re.lastIndex = end - f.end
+      from = re.lastIndex
     }
   })
   if (bare.length > 0) {
@@ -328,21 +502,20 @@ export function scanNotes(raw: string): ScanItem[] {
     const next = finds[i + 1]?.start ?? text.length
     const block = text.slice(f.end, Math.min(next, f.end + BLOCK_MAX))
     const line = lineOf(f.start)
-    if (f.kind === 'verse') return { ...f, line, block }
+    const pre = text.slice(Math.max(i > 0 ? finds[i - 1].end : 0, f.start - PRE_MAX), f.start)
+    if (f.kind === 'verse') return { ...f, line, block, pre }
     // A paragraph named just before the number, on its line ("¶76 of 65-1204"), or after it.
     const lineStart = starts[line - 1]
     const before = text.slice(Math.max(lineStart, f.start - 40), f.start)
     const cited = [...new Set([...labelsIn(before), ...citedAfter(block)])]
-    return { ...f, line, block, cited, leading: leadingLabels(block) }
+    return { ...f, line, block, pre, cited, leading: leadingLabels(block) }
   })
 
   // Lines in quotation marks, each tied to the find whose block it sits in.
   const said: ScanSaid[] = []
-  for (const m of text.matchAll(SAID_RE)) {
-    const inner = m[1].trim()
+  for (const [start, end] of quotedSpans(text)) {
+    const inner = text.slice(start + 1, end - 1).trim()
     if (inner.split(/\s+/).length < 6) continue
-    const start = m.index ?? 0
-    const end = start + m[0].length
     let owner: number | null = null
     for (let i = 0; i < items.length; i++) {
       const it = items[i]
@@ -353,9 +526,10 @@ export function scanNotes(raw: string): ScanItem[] {
       kind: 'said',
       start,
       end,
-      raw: m[0],
+      raw: text.slice(start, end),
       line: lineOf(start),
       block: '',
+      pre: '',
       text: inner,
       owner
     })

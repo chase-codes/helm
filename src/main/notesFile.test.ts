@@ -17,6 +17,12 @@ const docx = (body: string): Uint8Array =>
   })
 
 describe('Word', () => {
+  test('tab stop settings are not tabs in the text', () => {
+    const xml =
+      '<w:document><w:body><w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="720"/><w:tab w:val="right" w:pos="9000"/></w:tabs></w:pPr><w:r><w:t>John 1:1</w:t><w:tab/><w:t>The Word</w:t></w:r></w:p></w:body></w:document>'
+    expect(docxXmlToText(xml)).toBe('John 1:1\tThe Word\n')
+  })
+
   test('a line per paragraph, runs joined, entities decoded', () => {
     const xml =
       p(r('John 1:1'), r('-3')) + p(r('In the beginning &amp; &#8220;the Word&#8221;')) + p()
