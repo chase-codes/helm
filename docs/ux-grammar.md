@@ -263,8 +263,12 @@ card); the label counts only what will actually be deleted.
 Every rail has its add control in one place: a full-width chip that is the first control
 under the rail's input (Songs, Scripture, Message) or under its header (Slides,
 Pre-service), never in a list header and never at the foot of the list. It names what it
-will file (`+ Add John 3:16`, `+ Add ¶3`), or says Import when the source is a file
-(Slides). Importing from outside sits as a secondary row beneath it (Message). Songs keeps
+will file (`+ Add John 3:16`, `+ Add ¶3`, `+ Add a card`), or says Import when the source
+is a file (Slides). The chip is one look, `railAddStyle` in `controls.ts`: one line in the
+track colour, its label centred and short; what does not fit in a few words goes in the
+tooltip, and a label that outgrows the rail clips at its end. Importing from outside sits
+beneath it as a secondary button (Message's `+ Import`): the chip's footprint with an
+outline in place of the tint (`railSecondaryStyle`), never a text link. Songs keeps
 import off the rail: bringing a library over from another program is a migration, not an
 every-Sunday control, so it lives in Settings → Songs, and an empty song library offers it
 from the list's own invitation instead (rule 7, #5).
@@ -294,7 +298,7 @@ still there on return. Every side rail resizes through `usePanelWidth` + `PanelD
 - `src/renderer/operator/App.tsx:42-47` — `onDelete` contract; `keyDispatch.ts:77-83` — `item.delete` guarded behind Settings/modals; `src/shared/hotkeys/actions.ts:48`.
 - Adopters: `SermonMode.tsx:145`/`:984` (`'verses'`), `MessageMode.tsx:114`/`:535` (`'quotes'`). `PreServiceMode.tsx` keeps `useListSelection` for its ranges but neither the Delete key nor `deleteMenuItems`: its cards confirm (rule 4).
 - Deliberate non-adopters: the song library (`SongsMode.tsx`'s library rows) and `SlidesTrack.tsx`, the two libraries (rule 4 carve-out). The song schedule, on the same page, adopts the kit.
-- Add chips: `SongSearchRail.tsx:268` `addChipStyle`, `SchedulePanel.tsx:100` `schedAddStyle`, `MessageSearchRail.tsx:169` `addChipStyle` and `:155` import row, `SlidesTrack.tsx:383` `importChipStyle`, `PreServiceMode.tsx:200` `addChipStyle`.
+- Add chips: `controls.ts` `railAddStyle` and `railSecondaryStyle` (`controls.test.ts`), taken by `SongSearchRail.tsx` `addChipStyle`, `SchedulePanel.tsx` `schedAddStyle`, `MessageSearchRail.tsx` `addChipStyle` and `importRowStyle`, `SlidesTrack.tsx` `importChipStyle`, `PreServiceMode.tsx` `addChipStyle`. Pinned by "+ Add a card is the shared add chip" in `PreServiceMode.test.tsx` and "+ Import is an outlined button the size of the add chip" in `MessageSearchRail.test.tsx`.
 - `src/renderer/operator/App.tsx:168-179` — Pre-service joins the keep-alive wrapper; `PreServiceMode.tsx:89` `railPanel` and `:91-96` the menu-close guard while hidden. Pinned by "kept alive across page switches" and "the card rail resizes like every other side rail" in `PreServiceMode.test.tsx`.
 - `src/renderer/operator/PreServiceMode.tsx` (`move`, `addItem` in the row's context menu; `commitQuickAdd`), `src/main/preserviceEngine.ts` `moveCard`, `src/main/preCardsRepo.ts` `move`; `finishDrag` and the `draggable` row for drag and drop; "reordering the loop", "dragging a card to reorder" and "adding an item from the rail" in `PreServiceMode.test.tsx`.
 - `src/shared/scripture/selection.test.ts:148` — "the same semantics `useListSelection.selectTo` gives the schedule."

@@ -9,6 +9,7 @@ import { ScriptureSearchResults, type ScriptureSearchState } from './ScriptureSe
 import { scheduleRowStyle } from './railTint';
 import { RowStateMark } from './StateBadge';
 import { railHint } from './railHints';
+import { railAddStyle } from './controls';
 import { RowNumber } from './RowNumber';
 import { ScriptureEntry } from './ScriptureEntry';
 
@@ -82,26 +83,7 @@ export function SchedulePanel({
   search
 }: SchedulePanelProps): JSX.Element {
   const panelStyle: CSSProperties = { width: `${width}px`, flexShrink: 0, background: T.panel, display: 'flex', flexDirection: 'column', minHeight: 0 };
-  const schedAddStyle: CSSProperties = {
-    width: '100%',
-    height: '34px',
-    marginTop: '8px',
-    borderRadius: '9px',
-    background: `${T.scripture}22`,
-    color: T.scripture,
-    fontSize: '12.5px',
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    // The label names the reference it will file, so it grows with the typed entry. Full
-    // width already keeps the chip from widening; clipping keeps a long one from wrapping
-    // to a second line and shoving the schedule down (#85).
-    padding: '0 10px',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis'
-  };
+  const schedAddStyle: CSSProperties = { ...railAddStyle(T.scripture), marginTop: '8px' };
   const iconStyle: CSSProperties = {
     width: '28px',
     height: '28px',

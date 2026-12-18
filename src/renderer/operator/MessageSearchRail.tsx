@@ -9,6 +9,7 @@ import { scheduleRowStyle } from './railTint';
 import { QueuedBadge, RowStateMark } from './StateBadge';
 import { RowNumber } from './RowNumber';
 import { focusRing } from './interactionVars';
+import { railAddStyle, railSecondaryStyle } from './controls';
 
 export interface MsgScheduleRow {
   id: string;
@@ -163,38 +164,13 @@ export function MessageSearchRail({
   };
   const scheduleIconStyle: CSSProperties = { ...tapeIconStyle, fontSize: '14px' };
   const tapeRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '10px', width: '100%', padding: '10px 11px', borderRadius: '11px', cursor: 'pointer', background: T.panel2, boxShadow: `inset 0 0 0 1px ${T.hairline}`, userSelect: 'none' };
-  // Songs' import row: the secondary action under the add chip. The list header's right
-  // slot is Clear all's, as on Scripture.
-  const importRowStyle: CSSProperties = {
-    width: '100%',
-    height: '26px',
-    marginTop: '5px',
-    borderRadius: '8px',
-    fontSize: '11.5px',
-    fontWeight: 600,
-    color: T.faint,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    background: 'transparent'
-  };
+  // The secondary button under the add chip (controls.ts). The list header's right slot is
+  // Clear all's, as on Scripture.
+  const importRowStyle: CSSProperties = { ...railSecondaryStyle(T), marginTop: '6px' };
   // Scripture's add chip (SchedulePanel's schedAddStyle) in the message colour.
   const addChipStyle = (planned: boolean): CSSProperties => ({
-    width: '100%',
-    height: '34px',
+    ...railAddStyle(T.message),
     marginTop: '8px',
-    borderRadius: '9px',
-    background: `${T.message}22`,
-    color: T.message,
-    fontSize: '12.5px',
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: '0 10px',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
     opacity: planned ? 0.45 : 1,
     cursor: planned ? 'default' : 'pointer'
   });

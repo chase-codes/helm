@@ -8,6 +8,8 @@ import type { Theme } from '../../shared/theme';
  * type size and what a disabled primary looked like. A new surface takes these instead of
  * deciding again; a look that has to change changes here.
  *
+ * The rail's add chip and the secondary button under it live here too (grammar rule 6).
+ *
  * Page-level switches (the Header tabs, TrackTabs, the Songs rail's Schedule / Library)
  * are a size up on purpose and keep their own geometry.
  */
@@ -112,5 +114,43 @@ export function modalPrimaryStyle(T: Theme, enabled = true): CSSProperties {
     color: enabled ? T.accentInk : T.faint,
     boxShadow: enabled ? 'none' : `inset 0 0 0 1px ${T.border}`,
     cursor: enabled ? 'pointer' : 'default'
+  };
+}
+
+/**
+ * The add chip at the top of a rail (grammar rule 6): full width, one line, its label
+ * centred, in the colour of the track it files to. A label that names what it will file
+ * (`+ Add John 3:16`) can outgrow the rail, so the chip is a block, not a flex row: the
+ * text clips with an ellipsis at the end instead of spilling out of both sides, and the
+ * rail below never moves. Spacing above it belongs to the rail.
+ */
+export function railAddStyle(color: string): CSSProperties {
+  return {
+    display: 'block',
+    width: '100%',
+    height: '34px',
+    padding: '0 10px',
+    borderRadius: '9px',
+    background: `${color}22`,
+    color,
+    fontSize: '12.5px',
+    fontWeight: 600,
+    textAlign: 'center',
+    whiteSpace: 'nowrap',
+    overflow: 'hidden',
+    textOverflow: 'ellipsis'
+  };
+}
+
+/**
+ * The secondary button under a rail's add chip (Message's `+ Import`): the chip's own
+ * footprint with an outline in place of the track tint, so it reads as a button and as
+ * the second choice. It carries no track colour: it files nothing to the list.
+ */
+export function railSecondaryStyle(T: Theme): CSSProperties {
+  return {
+    ...railAddStyle(T.dim),
+    background: 'transparent',
+    boxShadow: `inset 0 0 0 1px ${T.border}`
   };
 }

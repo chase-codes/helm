@@ -493,7 +493,7 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
     await screen.findByText('Announcements')
     expect(keyHandlerRef.current?.isModalOpen()).toBe(false)
 
-    fireEvent.click(screen.getByText('+ Add a card — verse, announcements, prayer…'))
+    fireEvent.click(screen.getByText('+ Add a card'))
     expect(keyHandlerRef.current?.isModalOpen()).toBe(true)
 
     // Escape backs the modal out, and says it consumed the press. Wrapped in act so the
@@ -562,6 +562,19 @@ describe('PreServiceMode — deleting a card takes a confirming click, then offe
     await screen.findByText('Greeting')
     const add = screen.getByRole('button', { name: /^\+ Add a card/ })
     expect(add.compareDocumentPosition(rowFor('Greeting')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  // The chip is the rail add chip every page carries (controls.ts): a short centred label.
+  // The kinds of card it used to spell out in the label are in its tooltip.
+  it('+ Add a card is the shared add chip: short label, centred, kinds in the tooltip', async () => {
+    installHelmStub(THREE)
+    renderMode()
+    await screen.findByText('Greeting')
+    const add = screen.getByRole('button', { name: '+ Add a card' })
+    expect(add.textContent).toBe('+ Add a card')
+    expect(add.style.textAlign).toBe('center')
+    expect(add.style.height).toBe('34px')
+    expect(add.title).toMatch(/Bible verse.*list.*message.*picture.*logo/)
   })
 
   it('the empty loop names the add chip (#88)', async () => {

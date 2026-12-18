@@ -32,6 +32,7 @@ import { liveRing } from './railTint';
 import { CuedBadge, LiveBadge } from './StateBadge';
 import { MONO } from '../shared/fonts';
 import { railHint } from './railHints';
+import { railAddStyle } from './controls';
 import { RowNumber } from './RowNumber';
 import { clearSelectionRung, runEscapeLadder, takeDownWhenLive } from './escapeLadder';
 import { cleanListPoints } from '../../shared/preservice/listPoints';
@@ -58,6 +59,10 @@ const PRE_RAIL = { def: 320, min: 240, max: 360, anchor: 'left' } as const;
 // screen only while pre-service is already projecting, and never starts projecting.
 const PRE_HINT =
   'The loop rotates through the cards on the left while people arrive. Click a card to cue it; "Start loop" or "Show this card" puts it on the screen. Once pre-service is live, a click switches cards straight away. Move to Songs when the music starts.';
+
+// The add chip says only `+ Add a card`, like every rail's (`+ Add a song`, `+ Add a slide`).
+// The kinds of card it used to list in its label ride in the tooltip, in the editor's words.
+const ADD_CARD_TITLE = 'Add a Bible verse, a list of items, a big message, a picture or the church logo';
 
 /** Port of the prototype's per-row snippet logic (Lectern.dc.html ~L1023–1027). */
 function snippetFor(card: PreCard): string {
@@ -315,23 +320,7 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
   // The add chip every rail carries at the top (Songs' addChip, Scripture's schedAddStyle).
   // It used to be the last list item, so the control that fills the loop moved down the
   // rail as the loop grew.
-  const addChipStyle: CSSProperties = {
-    width: '100%',
-    height: '34px',
-    marginTop: '10px',
-    padding: '0 10px',
-    borderRadius: '9px',
-    background: `${T.accent}22`,
-    color: T.accent,
-    fontSize: '12.5px',
-    fontWeight: 600,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis'
-  };
+  const addChipStyle: CSSProperties = { ...railAddStyle(T.accent), marginTop: '10px' };
 
   // Where a dragged card will land: a track-colour bar across the full width of the rail,
   // centred in the 8px gap between two cards, with a soft glow of the same colour so it
@@ -450,8 +439,8 @@ export function PreServiceMode({ active, keyHandlerRef }: PreServiceModeProps): 
           <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '5px', lineHeight: 1.4 }}>
             {`${railHint('card', { range: 'select a range' })} Drag a card to move it. Toggle cards in or out of the rotation.`}
           </div>
-          <button style={addChipStyle} onClick={() => openEditor('new')}>
-            + Add a card — verse, announcements, prayer…
+          <button style={addChipStyle} onClick={() => openEditor('new')} title={ADD_CARD_TITLE}>
+            + Add a card
           </button>
         </div>
         <div
