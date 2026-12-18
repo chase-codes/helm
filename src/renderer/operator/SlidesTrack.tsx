@@ -696,7 +696,7 @@ export function SlidesTrack({ slidesKeyRef, active, track, setTrack, leftPanel, 
           <div style={{ padding: '14px 15px 10px', flexShrink: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <div style={{ fontSize: '11px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600 }}>{selected.title}</div>
-              <div style={{ fontFamily: MONO, fontSize: '10px', color: T.sermon }}>{slides.length} slides</div>
+              <div style={{ fontFamily: MONO, fontSize: '10px', color: T.sermon }}>{slides.length} {slides.length === 1 ? 'slide' : 'slides'}</div>
             </div>
             <div style={{ fontSize: '11.5px', color: T.faint, marginTop: '6px', lineHeight: 1.45 }}>
               {railHint('slide')}

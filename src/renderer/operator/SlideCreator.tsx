@@ -16,6 +16,7 @@ import {
   styleFromItem
 } from '../../shared/media/created';
 import type { CreateSlideResult, CreatedSlide, CreatedSlideStyle, MediaItem } from '../../shared/types';
+import { modalCancelStyle, modalPrimaryStyle, segBtnStyle, segWrapStyle } from './controls';
 
 export interface SlideCreatorProps {
   /** The media library, for "Match a presentation". */
@@ -148,31 +149,9 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
   if (hidden) return null;
 
   const sectionLabel: CSSProperties = { fontSize: '10px', letterSpacing: '0.1em', color: T.faint, fontWeight: 600, marginBottom: '7px' };
-  const tabStyle = (active: boolean): CSSProperties => ({
-    flex: 1,
-    height: '32px',
-    borderRadius: '8px',
-    fontSize: '12.5px',
-    fontWeight: active ? 700 : 600,
-    color: active ? T.accentInk : T.dim,
-    background: active ? T.accent : T.panel2,
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    whiteSpace: 'nowrap'
-  });
-  const pillsWrap: CSSProperties = { display: 'flex', gap: '4px', background: T.panel2, padding: '4px', borderRadius: '10px' };
-  const pill = (active: boolean): CSSProperties => ({
-    flex: 1,
-    height: '28px',
-    padding: '0 12px',
-    borderRadius: '7px',
-    fontSize: '12px',
-    fontWeight: active ? 700 : 600,
-    color: active ? T.accentInk : T.dim,
-    background: active ? T.accent : 'transparent',
-    whiteSpace: 'nowrap'
-  });
+  const tabStyle = (active: boolean): CSSProperties => segBtnStyle(T, active, 'md', true);
+  const pillsWrap = segWrapStyle(T, 'md', true);
+  const pill = (active: boolean): CSSProperties => segBtnStyle(T, active, 'md', true);
   const ring = (on: boolean): string => (on ? `0 0 0 2px ${T.accent}` : `inset 0 0 0 1px ${T.border}`);
   const swatch = (bg: string, on: boolean): CSSProperties => ({
     width: '52px',
@@ -230,27 +209,8 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
     boxShadow: ring(on)
   });
   const column: CSSProperties = { flex: 1, minWidth: 0, minHeight: 0, display: 'flex', flexDirection: 'column', gap: '16px' };
-  const cancelBtn: CSSProperties = {
-    height: '46px',
-    padding: '0 14px',
-    borderRadius: '11px',
-    background: 'transparent',
-    boxShadow: `inset 0 0 0 1px ${T.border}`,
-    fontSize: '13px',
-    fontWeight: 600,
-    color: T.dim
-  };
-  const primaryBtn: CSSProperties = {
-    height: '46px',
-    padding: '0 22px',
-    borderRadius: '11px',
-    background: blocked ? T.panel2 : T.accent,
-    color: blocked ? T.faint : T.accentInk,
-    boxShadow: blocked ? `inset 0 0 0 1px ${T.border}` : 'none',
-    fontSize: '14.5px',
-    fontWeight: 700,
-    whiteSpace: 'nowrap'
-  };
+  const cancelBtn = modalCancelStyle(T);
+  const primaryBtn = modalPrimaryStyle(T, blocked === null);
 
   const preview = createdToSlide(draft, mediaSrc);
 
@@ -314,8 +274,9 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
           <div>
             <div style={sectionLabel}>ADD TO</div>
             <div style={pillsWrap}>
-              <button style={{ ...pill(addToMatch), minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }} onClick={() => setAddToMatch(true)} title={matched.title}>
-                {matched.title}
+              <button style={pill(addToMatch)} onClick={() => setAddToMatch(true)} title={matched.title}>
+                {/* The pill is a flex box, so the ellipsis has to live on the text itself. */}
+                <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{matched.title}</span>
               </button>
               <button style={pill(!addToMatch)} onClick={() => setAddToMatch(false)}>New presentation</button>
             </div>
@@ -333,7 +294,7 @@ export function SlideCreator({ items, selectedId, onAdded, onCancel, hidden = fa
         </div>
         <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: '22px', padding: '16px 24px 18px' }}>
           <div style={{ ...column, overflowY: 'auto', padding: '3px' }}>
-            <div style={{ display: 'flex', gap: '6px' }}>
+            <div style={pillsWrap}>
               <button style={tabStyle(mode === 'standard')} onClick={() => setMode('standard')}>
                 Standard style
               </button>

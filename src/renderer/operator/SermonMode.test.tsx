@@ -2641,7 +2641,7 @@ describe('SermonMode — quote schedule list kit (#90/#8)', () => {
     const messagePanel = document.querySelector('[data-track-panel="message"]') as HTMLElement
     const goLive = within(messagePanel).getByRole('button', { name: /Go live/ }) as HTMLButtonElement
     expect(goLive.disabled).toBe(true)
-    expect(screen.getByText(/No messages yet/)).toBeTruthy()
+    expect(screen.getByText(/No tapes yet/)).toBeTruthy()
   })
 
   it('reads the tape list again when a tape install ends, so new tapes show without leaving the page', async () => {
@@ -2650,14 +2650,14 @@ describe('SermonMode — quote schedule list kit (#90/#8)', () => {
     resolveChapter()
     await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
     clickTab('Message')
-    expect(screen.getByText(/No messages yet/)).toBeTruthy()
+    expect(screen.getByText(/No tapes yet/)).toBeTruthy()
 
     messageList.mockResolvedValue([
       { id: TAPE_M.id, tapeNo: TAPE_M.tapeNo, title: TAPE_M.title, date: TAPE_M.date, durationS: TAPE_M.durationS, hasAudio: false }
     ])
     act(() => installProgress({ phase: 'installing' }))
     act(() => installProgress({ phase: 'done' }))
-    await waitFor(() => expect(screen.queryByText(/No messages yet/)).toBeNull())
+    await waitFor(() => expect(screen.queryByText(/No tapes yet/)).toBeNull())
   })
 
   it('Escape clears the quote selection before it touches the screen', async () => {

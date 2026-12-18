@@ -16,6 +16,7 @@ import {
   type LookColor,
   type ScreenLook
 } from '../../shared/screenLook'
+import { segBtnStyle, segWrapStyle } from './controls'
 
 // What the two previews show. Fixed words, so the only thing that moves while the
 // operator tries looks is the look.
@@ -93,23 +94,10 @@ export function ScreenLookSettings(): JSX.Element {
     fontWeight: on ? 700 : 500,
     color: on ? T.text : T.dim
   })
-  const pillsWrapStyle: CSSProperties = {
-    display: 'flex',
-    gap: '4px',
-    background: T.panel2,
-    padding: '4px',
-    borderRadius: '10px'
-  }
+  const pillsWrapStyle = segWrapStyle(T, 'md', true)
   const pillStyle = (active: boolean, family?: string): CSSProperties => ({
-    flex: 1,
-    height: '30px',
+    ...segBtnStyle(T, active, 'md', true),
     padding: '0 8px',
-    borderRadius: '7px',
-    fontSize: '12.5px',
-    fontWeight: active ? 700 : 600,
-    color: active ? T.accentInk : T.dim,
-    background: active ? T.accent : 'transparent',
-    whiteSpace: 'nowrap',
     ...(family ? { fontFamily: family } : null)
   })
   const pictureRowStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '10px', marginTop: '12px' }

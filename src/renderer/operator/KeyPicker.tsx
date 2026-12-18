@@ -14,6 +14,7 @@ import { Z_STACKED_MODAL } from './zLayers';
 import { MONO, SANS } from '../shared/fonts';
 import { interactionVars } from './interactionVars';
 import { isMusicKey, keyOfPitch, pitchOfKey, type MusicKey } from '../../shared/songs/musicKey';
+import { segBtnStyle as segBtnStyleFor, segWrapStyle as segWrapStyleFor } from './controls';
 
 // The song keys picker (spec 2026-11-17, Phase 1b): twelve fixed buttons in chromatic
 // order, a Major | Minor toggle, Capo…, Clear key. One click or one Enter saves.
@@ -177,17 +178,8 @@ export function KeyPicker({ value, onPick, onClose, onSkip, songTitle, hostKeys,
     textOverflow: 'ellipsis',
     textTransform: 'uppercase'
   };
-  const segWrapStyle: CSSProperties = { display: 'flex', gap: '3px', background: T.panel2, padding: '3px', borderRadius: '8px', flexShrink: 0 };
-  const segStyle = (on: boolean): CSSProperties => ({
-    width: '54px',
-    height: '22px',
-    borderRadius: '6px',
-    fontSize: '11.5px',
-    fontWeight: on ? 700 : 600,
-    textAlign: 'center',
-    color: on ? T.accentInk : T.dim,
-    background: on ? T.accent : 'transparent'
-  });
+  const segWrapStyle = segWrapStyleFor(T, 'sm');
+  const segStyle = (on: boolean): CSSProperties => ({ ...segBtnStyleFor(T, on, 'sm'), width: '54px', padding: 0 });
   const gridStyle: CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(6, 50px)', gap: '6px' };
   const keyBtnStyle = (k: MusicKey): CSSProperties => {
     const lit = k === target;
