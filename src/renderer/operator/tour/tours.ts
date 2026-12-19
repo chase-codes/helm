@@ -66,7 +66,7 @@ export interface TourStep {
 
 export interface Tour {
   id: string;
-  /** Shown over the step title, before the count: `WALKTHROUGH · 3 OF 20`. */
+  /** Shown over the step title, before the count: `WALKTHROUGH · 3 OF 21`. */
   label: string;
   steps: TourStep[];
 }
@@ -84,7 +84,8 @@ export const WELCOME: Tour = {
       title: 'Welcome to Helm',
       body: [
         'Helm runs the whole service from one seat: the cards before the service, the songs, and the sermon.',
-        'This walkthrough shows where everything is. It takes about two minutes, and nothing goes on the screen while it runs.'
+        'This walkthrough shows where everything is. It takes about four minutes, and nothing goes on the screen while it runs.',
+        'Skip ends it at any step, and Settings → Walkthrough runs it again.'
       ]
     },
     {
@@ -92,11 +93,22 @@ export const WELCOME: Tour = {
       title: 'Three pages, in the order of the service',
       body: [
         'Pre-service is the loop of cards that runs before you start. Songs is the song service. Sermon holds Scripture, Message quotes and Slides.',
-        'Switch whenever you like: each page keeps what you had cued.'
+        'Switch whenever you like: each page keeps what you had cued. This walkthrough takes them from left to right.'
       ],
       target: tourTarget('pages'),
-      page: 'songs',
+      page: 'pre',
       side: 'bottom'
+    },
+    {
+      id: 'pre-service',
+      title: 'Pre-service',
+      body: [
+        'A loop of cards for before the service: a welcome, a verse, announcements, prayer requests. + Add a card makes one, and the pencil on a card edits it.',
+        'Start loop, at the bottom, puts the cards on the screen one after another on a timer.'
+      ],
+      target: '[data-pre-rail]',
+      page: 'pre',
+      side: 'right'
     },
     {
       id: 'songs-rail',
@@ -147,7 +159,7 @@ export const WELCOME: Tour = {
       title: 'Red means the congregation sees it',
       body: [
         'This chip says what is on the screen, whichever page you are on. It turns red while something is live.',
-        'Click it then to take the screen down. Pressing Escape backs out one step at a time and ends at Take down.'
+        'While it is red, a click on it takes the screen down. Escape backs out one step at a time and ends at Take down.'
       ],
       target: tourTarget('screen-chip'),
       side: 'bottom'
@@ -162,13 +174,13 @@ export const WELCOME: Tour = {
       target: tourTarget('tracks'),
       page: 'sermon',
       track: 'scripture',
-      side: 'right'
+      side: 'bottom'
     },
     {
       id: 'scripture',
       title: 'Scripture',
       body: [
-        'Type a reference such as John 3:16, or a few words of the verse to search for it. + Add files it in the schedule for later.',
+        'Type a reference such as John 3:16, or a few words of the verse to search for it. Go live shows it, and + Add files it in the schedule for later.',
         '+ Import notes reads the pastor’s notes and files the verses and quotes it finds, after you review them.'
       ],
       target: tourTarget('scripture-rail'),
@@ -201,22 +213,11 @@ export const WELCOME: Tour = {
       side: 'right'
     },
     {
-      id: 'pre-service',
-      title: 'Pre-service',
-      body: [
-        'A loop of cards for before the service: a welcome, a verse, announcements, prayer requests. + Add a card makes one, and the pencil on a card edits it.',
-        'Start loop, at the bottom, puts the cards on the screen one after another on a timer.'
-      ],
-      target: '[data-pre-rail]',
-      page: 'pre',
-      side: 'right'
-    },
-    {
       id: 'outputs',
       title: 'Your screens',
       body: [
-        'This counts the screens Helm is sending to. Click it to choose what each one shows.',
-        'Release screens hands them back to other programs, and takes them back when you are ready.'
+        'The count is the screens Helm is sending to. Click it to choose what each one shows.',
+        'Release screens hands them to other programs, and takes them back when you are ready.'
       ],
       target: tourTarget('outputs'),
       page: 'songs',
@@ -240,7 +241,7 @@ export const WELCOME: Tour = {
       target: tourTarget('settings-pane'),
       page: 'songs',
       settings: 'displays',
-      side: 'left'
+      side: 'right'
     },
     {
       id: 'settings-songs',
@@ -252,19 +253,30 @@ export const WELCOME: Tour = {
       target: tourTarget('settings-pane'),
       page: 'songs',
       settings: 'songs',
-      side: 'left'
+      side: 'right'
     },
     {
       id: 'settings-bibles',
-      title: 'Bibles and the tapes',
+      title: 'Bibles',
       body: [
-        'The King James Version comes with Helm. Install other translations here, and show two side by side on the Sermon page.',
-        'Message, in the list on the left, is where Install the tapes lives.'
+        'The King James Version comes with Helm. Install other translations here, and show two side by side on the Sermon page.'
       ],
       target: tourTarget('settings-pane'),
       page: 'songs',
       settings: 'bibles',
-      side: 'left'
+      side: 'right'
+    },
+    {
+      id: 'settings-message',
+      title: 'Install the tapes',
+      body: [
+        'Install the tapes downloads the sermon transcripts, about 1,200 of them, so the Message track has something to search.',
+        'It needs the internet and takes a while. Start it when the computer can be left running.'
+      ],
+      target: tourTarget('settings-pane'),
+      page: 'songs',
+      settings: 'message',
+      side: 'right'
     },
     {
       id: 'settings-rest',
@@ -286,10 +298,11 @@ export const WELCOME: Tour = {
       title: 'More to explore',
       body: ['You know enough to run a service. When you want more:'],
       list: [
+        { name: 'Tips and tricks', where: 'keys and faster ways to work, in Settings → Walkthrough' },
+        { name: 'Fix a word in a song', where: 'right-click a section and choose Edit' },
         { name: 'Song keys', where: 'Fill in song keys, on the Songs page' },
-        { name: 'Song schedule', where: 'Settings → Songs' },
         { name: 'Two translations at once', where: 'the translation button on the Scripture track' },
-        { name: 'A clean song view for the pulpit', where: 'the outputs button in the header' },
+        { name: 'Leader view, for the pulpit', where: 'the outputs count in the header' },
         { name: 'Tell us what is missing', where: 'the speech-bubble button in the header' }
       ],
       page: 'songs'
@@ -298,8 +311,8 @@ export const WELCOME: Tour = {
       id: 'done',
       title: 'That’s the walkthrough',
       body: [
-        'To see it again, open Settings → Walkthrough, or the Help menu. Tips and tricks is there too, for once you know your way around.',
-        'A good first job: open Settings → Displays and set up your screens.'
+        'To see it again, open Settings → Walkthrough. Tips and tricks starts there too, for once you know your way around.',
+        'Good first jobs, all in Settings: set up your screens in Displays, bring in your songs, and install the tapes.'
       ],
       page: 'songs'
     }
@@ -343,8 +356,19 @@ export const TIPS: Tour = {
         { action: 'page.sermon', does: 'Sermon' }
       ],
       target: tourTarget('pages'),
-      page: 'songs',
+      page: 'pre',
       side: 'bottom'
+    },
+    {
+      id: 'pre-service',
+      title: 'Shape the loop',
+      body: [
+        'Drag a card to move it, or right-click it for Move up, Move down and Edit. On a list card, the + adds one more line without opening the editor.',
+        'In the editor, a short line ending in a colon becomes a section, and Tab tucks a line under the one above it.'
+      ],
+      target: '[data-pre-rail]',
+      page: 'pre',
+      side: 'right'
     },
     {
       id: 'search-keys',
@@ -507,17 +531,6 @@ export const TIPS: Tour = {
       side: 'right'
     },
     {
-      id: 'pre-service',
-      title: 'Shape the loop',
-      body: [
-        'Drag a card to move it, or right-click it for Move up, Move down and Edit. On a list card, the + adds one more line without opening the editor.',
-        'In the editor, a short line ending in a colon becomes a section, and Tab tucks a line under the one above it.'
-      ],
-      target: '[data-pre-rail]',
-      page: 'pre',
-      side: 'right'
-    },
-    {
       id: 'release',
       title: 'Hand the screens to another program',
       body: [
@@ -538,13 +551,13 @@ export const TIPS: Tour = {
       target: tourTarget('settings-pane'),
       page: 'songs',
       settings: 'shortcuts',
-      side: 'left'
+      side: 'right'
     },
     {
       id: 'done',
       title: 'That’s all the tips',
       body: [
-        'To see them again, open Settings → Walkthrough, or the Help menu.',
+        'To see them again, open Settings → Walkthrough.',
         'Is something missing, or slower than it should be? The speech-bubble button in the header sends it straight to us.'
       ],
       page: 'songs'

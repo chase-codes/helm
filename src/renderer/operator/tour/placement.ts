@@ -6,6 +6,11 @@ export interface Box {
 }
 export type Side = 'right' | 'left' | 'top' | 'bottom';
 
+/** The card keeps one width; its height follows the words (the card moves every step
+ *  anyway, so there is no footprint to hold between steps). */
+export const TOUR_CARD_W = 360;
+/** The ring stands this far off what it points at. */
+export const TOUR_RING_PAD = 6;
 /** Space between the ring and the card, and between the card and the window's edge. */
 export const TOUR_GAP = 14;
 export const TOUR_MARGIN = 12;

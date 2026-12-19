@@ -2,6 +2,8 @@ import { RADIUS } from './scale';
 import { useContext, type CSSProperties, type JSX, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { Z_MODAL } from './zLayers';
+import { TourOpenCtx } from './tour/TourOpenCtx';
+import { TOUR_CARD_W, TOUR_GAP, TOUR_RING_PAD } from './tour/placement';
 
 export interface ModalShellProps {
   /** Backdrop click closes. Omit to make the modal undismissable — SongImport does this
@@ -21,6 +23,10 @@ export interface ModalShellProps {
   maxHeight?: string;
   /** Overlay inset. SongImport's fixed-height card wants the extra vertical room. */
   overlayPadding?: string;
+  /** The walkthrough points inside this dialog (Settings), so it stays up while one runs
+   *  and sits to the left, leaving the card room beside it. Any other dialog is hidden
+   *  for as long as a walkthrough is up, and comes back as it was. */
+  inWalkthrough?: boolean;
   children: ReactNode;
 }
 
@@ -44,9 +50,11 @@ export function ModalShell({
   height,
   maxHeight,
   overlayPadding = '5vh 4vw',
+  inWalkthrough = false,
   children
 }: ModalShellProps): JSX.Element {
   const T = useContext(ThemeCtx);
+  const tourOpen = useContext(TourOpenCtx);
   const overlayStyle: CSSProperties = {
     position: 'fixed',
     inset: 0,
@@ -56,7 +64,9 @@ export function ModalShell({
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: overlayPadding
+    padding: overlayPadding,
+    ...(tourOpen && inWalkthrough ? { paddingRight: `calc(4vw + ${TOUR_CARD_W + TOUR_GAP + TOUR_RING_PAD}px)` } : null),
+    ...(tourOpen && !inWalkthrough ? { visibility: 'hidden' as const } : null)
   };
   const cardStyle: CSSProperties = {
     width,

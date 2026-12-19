@@ -20,6 +20,7 @@ import type { ResolvedHotkey } from '../../shared/hotkeys/match';
 import { SANS } from '../shared/fonts';
 import { TourOverlay } from './tour/TourOverlay';
 import { useTour } from './tour/useTour';
+import { TourOpenCtx } from './tour/TourOpenCtx';
 
 export type Mode = 'pre' | 'songs' | 'sermon';
 export type { ThemeMode } from '../../shared/theme';
@@ -212,6 +213,7 @@ function App(): JSX.Element {
     <ThemeCtx.Provider value={theme}>
       {/* Every preview on every page draws with the look the projector uses. */}
       <ScreenLookProvider>
+      <TourOpenCtx.Provider value={tour.open}>
       <div style={rootStyle}>
         <Header mode={mode} setMode={setMode} themeMode={themeMode} toggleTheme={toggleTheme} onOpenSettings={() => openSettings()} onOpenFeedback={() => setFeedbackOpen(true)} hotkeyOverrides={hotkeyOverrides} />
         <div style={mainStyle}>
@@ -269,9 +271,10 @@ function App(): JSX.Element {
         )}
         {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
         {tour.active && (
-          <TourOverlay tour={tour.active.tour} index={tour.active.index} onNext={tour.next} onPrevious={tour.previous} onEnd={tour.end} hotkeyOverrides={hotkeyOverrides} />
+          <TourOverlay key={tour.active.tour.id} tour={tour.active.tour} index={tour.active.index} onNext={tour.next} onPrevious={tour.previous} onEnd={tour.end} hotkeyOverrides={hotkeyOverrides} />
         )}
       </div>
+      </TourOpenCtx.Provider>
       </ScreenLookProvider>
     </ThemeCtx.Provider>
   );

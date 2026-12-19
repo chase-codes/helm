@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { JSX } from 'react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThemeCtx } from '../ThemeCtx';
 import { themeFor } from '../../../shared/theme';
@@ -145,5 +146,63 @@ describe('TourOverlay', () => {
   it('a step with no keys draws no key list', () => {
     show(1);
     expect(document.querySelector('[data-tour-keys]')).toBeNull();
+  });
+});
+
+describe('TourOverlay, measuring', () => {
+  const card = (): HTMLElement => document.querySelector<HTMLElement>('[data-tour-step]')!;
+  const tree = (index: number): JSX.Element => (
+    <ThemeCtx.Provider value={themeFor('classic', 'dark')}>
+      <TourOverlay tour={TOUR} index={index} onNext={vi.fn()} onPrevious={vi.fn()} onEnd={vi.fn()} />
+    </ThemeCtx.Provider>
+  );
+  /** jsdom lays nothing out: give the card a height and one element a box. */
+  function layout(): () => HTMLElement {
+    vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(200);
+    return () => {
+      const el = document.createElement('div');
+      el.setAttribute('data-tour', 'thing');
+      el.getBoundingClientRect = () => ({ left: 100, top: 100, width: 50, height: 50, right: 150, bottom: 150, x: 100, y: 100, toJSON: () => ({}) });
+      document.body.appendChild(el);
+      return el;
+    };
+  }
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    document.querySelectorAll('[data-tour="thing"]').forEach((el) => el.remove());
+  });
+
+  it('opens a step in its place on the first paint', () => {
+    layout()();
+    render(tree(1));
+    expect(card().style.opacity).toBe('1');
+    expect(document.querySelector('[data-tour-ring]')).toBeTruthy();
+  });
+
+  it('never shows a step’s words where the step before stood', () => {
+    vi.useFakeTimers();
+    const addTarget = layout();
+    const { rerender } = render(tree(0));
+    expect(card().style.opacity).toBe('1');
+    const firstTop = card().style.top;
+    // The next step's target is not on screen yet (a Sermon track comes up a tick later).
+    rerender(tree(1));
+    expect(card().dataset.tourStep).toBe('two');
+    expect(card().style.opacity).toBe('0');
+    addTarget();
+    act(() => void vi.advanceTimersByTime(130));
+    expect(card().style.opacity).toBe('1');
+    expect(card().style.top).not.toBe(firstTop);
+  });
+
+  it('shows the card in the middle when the target never appears', () => {
+    vi.useFakeTimers();
+    layout();
+    render(tree(1));
+    expect(card().style.opacity).toBe('0');
+    act(() => void vi.advanceTimersByTime(600));
+    expect(card().style.opacity).toBe('1');
+    expect(document.querySelector('[data-tour-ring]')).toBeNull();
   });
 });

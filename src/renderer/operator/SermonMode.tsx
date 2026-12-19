@@ -242,9 +242,22 @@ export function SermonMode({
   }, [lookupNonce]);
 
   // A walkthrough step about one track brings that track up, deferred for the reason above.
+  // When the walkthrough lets go, the track the operator was on comes back.
+  const trackBeforeTour = useRef<SermonTrack | null>(null);
   useEffect(() => {
-    if (!tourTrack) return;
-    const t = setTimeout(() => setTrack(tourTrack), 0);
+    const before = trackBeforeTour.current;
+    if (!tourTrack && !before) return;
+    const t = setTimeout(() => {
+      if (tourTrack) {
+        setTrack((now) => {
+          trackBeforeTour.current ??= now;
+          return tourTrack;
+        });
+      } else if (before) {
+        trackBeforeTour.current = null;
+        setTrack(before);
+      }
+    }, 0);
     return () => clearTimeout(t);
   }, [tourTrack]);
 

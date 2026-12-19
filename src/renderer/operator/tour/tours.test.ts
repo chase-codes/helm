@@ -59,6 +59,50 @@ describe('the shipped tours', () => {
   });
 });
 
+describe('the walkthrough', () => {
+  const words = (id: string): string => WELCOME.steps.find((s) => s.id === id)!.body.join(' ');
+  const last = WELCOME.steps.at(-1)!.body.join(' ');
+
+  // Chase, 2026-12-19: walk the tabs. Pre-service, then Songs, then Sermon.
+  it.each([WELCOME, TIPS].map((t) => [t.id, t] as const))('%s takes the pages in the order of the tabs', (_id, t) => {
+    const first = (page: string): number => t.steps.findIndex((s) => s.page === page && !s.settings);
+    expect(first('pre')).toBeGreaterThan(-1);
+    expect(first('pre')).toBeLessThan(t.steps.findIndex((s) => s.id.startsWith('song') || s.id === 'search-keys'));
+    expect(first('pre')).toBeLessThan(first('sermon'));
+  });
+
+  // Skip is on every step, so the way back has to be said before anyone can press it.
+  it('says on its first step how to run it again', () => {
+    expect(WELCOME.steps[0].body.join(' ')).toContain('Settings → Walkthrough');
+  });
+
+  // The operator window hides its menu bar on Windows until Alt is pressed.
+  it.each(tours.map((t) => [t.id, t] as const))('%s never sends the operator to the Help menu', (_id, t) => {
+    expect(t.steps.flatMap((s) => [s.title, ...s.body]).join(' ')).not.toMatch(/help menu/i);
+  });
+
+  it('shows Settings → Message, as its Message step promises', () => {
+    const at = (id: string): number => WELCOME.steps.findIndex((s) => s.id === id);
+    expect(words('message')).toContain('Settings → Message');
+    expect(WELCOME.steps.findIndex((s) => s.settings === 'message')).toBeGreaterThan(at('message'));
+  });
+
+  it('ends on first jobs it has shown: screens, songs and the tapes', () => {
+    for (const section of ['displays', 'songs', 'message'] as const) {
+      expect(WELCOME.steps.some((s) => s.settings === section), section).toBe(true);
+    }
+    expect(last).toMatch(/Displays/);
+    expect(last).toMatch(/songs/);
+    expect(last).toMatch(/tapes/);
+  });
+
+  // The card sits to the right of Settings, which moves over for it (ModalShell), so the
+  // section list is never under the card.
+  it.each(steps.filter(([, s]) => s.settings))('%s keeps the Settings list in view', (_name, s) => {
+    expect(s.side).toBe('right');
+  });
+});
+
 describe('Tips and tricks', () => {
   it('never opens by itself, on a new profile or an old one', () => {
     expect(tourAtLaunch({ seen: [] }, { live: false })?.id).toBe(WELCOME.id);
