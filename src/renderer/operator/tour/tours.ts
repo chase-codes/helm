@@ -32,7 +32,8 @@ import type { SettingsSection } from '../SettingsModal';
  * `TIPS` is a third tour on the same engine, for an operator who already knows their way
  * around. It never opens by itself: Settings → Walkthrough and the Help menu start it.
  * A tip about a key names the key in `keys`, never in its words, so the card shows the
- * key the operator really has (Settings → Shortcuts can change most of them).
+ * key the operator really has (Settings → Shortcuts can change most of them). A row
+ * whose action has no key is left out, so a tip's words must not count its rows.
  *
  * Words follow docs/ux-vocabulary.md: click (never tap), cue, Go live, Take down, Add,
  * Import, schedule, library.
@@ -348,7 +349,7 @@ export const TIPS: Tour = {
     {
       id: 'search-keys',
       title: 'Get to a search without the mouse',
-      body: ['The first two work from any page: they take you to the right page and put you in the field, ready to type.'],
+      body: ['Song search and Scripture lookup work from any page: they take you to the right page and put you in the field, ready to type.'],
       keys: [
         { action: 'song.search', does: 'Song search' },
         { action: 'scripture.lookup', does: 'Scripture lookup' },
@@ -420,7 +421,7 @@ export const TIPS: Tour = {
       title: 'Run the schedule from the number keys',
       body: [
         'The readings you add are numbered in order. Shift-click picks out a range of them. A deleted reading shows Undo for five seconds, so a slip is one click to put back.',
-        'Message quotes and Pre-service cards answer the same keys.'
+        'Message quotes answer both keys too. Pre-service cards answer the number keys.'
       ],
       keys: [
         { action: 'item.jump', does: 'Cue that reading' },
@@ -520,7 +521,7 @@ export const TIPS: Tour = {
       id: 'release',
       title: 'Hand the screens to another program',
       body: [
-        'To play something from another program, release the screens: Helm lets go of them until you take them back. The same key does both.'
+        'To play something from another program, release the screens: Helm lets go of them until you take them back, from the same button or the same key.'
       ],
       keys: [{ action: 'displays.release', does: 'Release the screens, or take them back' }],
       target: tourTarget('outputs'),
