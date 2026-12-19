@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, screen, fireEvent, cleanup, act, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { NOW_SINGING, SongsMode } from './SongsMode';
+import { FIRST_SECTION_TIP, LAST_SECTION_TIP, NOW_SINGING, SongsMode } from './SongsMode';
 import { LIBRARY_DELETE, LIBRARY_DELETE_ARMED } from './useLibraryDelete';
 import { ThemeCtx } from './ThemeCtx';
 import { themeFor } from '../../shared/theme';
@@ -1421,10 +1421,36 @@ describe('SongsMode — the transport is stable ground (#85)', () => {
     installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
     renderMode({ current: null });
     await heroShows('Verse 1');
+    fireEvent.click(verb(/^Next/));
+    await heroShows('Chorus');
     expect(verb(/Previous/).textContent?.trim()).toBe('‹ Previous');
     expect(verb(/Previous/).getAttribute('title')).toBe('Previous section');
     expect(verb(/^Next/).textContent?.trim()).toBe('Next ›');
     expect(verb(/^Next/).getAttribute('title')).toBe('Next section');
+  });
+
+  it('fades Next › on the last section and ‹ Previous on the first, and the rail says LAST', async () => {
+    installHelmStubWith([CHORUS_SONG], NOTHING_LIVE);
+    const keyHandlerRef: ModeKeyHandlerRef = { current: null };
+    renderMode(keyHandlerRef);
+    await heroShows('Verse 1');
+    expect(verb(/Previous/).disabled).toBe(true);
+    expect(verb(/Previous/).getAttribute('title')).toBe(FIRST_SECTION_TIP);
+    expect(verb(/^Next/).disabled).toBe(false);
+    // Only the last card carries LAST.
+    const marks = document.querySelectorAll('[data-last-section]');
+    expect(marks).toHaveLength(1);
+    expect(marks[0].closest('button')?.textContent).toContain('Chorus 2');
+
+    act(() => keyHandlerRef.current?.onAction?.({ id: 'song.verse', digit: 2 }));
+    await heroShows('Verse 2');
+    fireEvent.click(verb(/^Next/));
+    await heroShows('Chorus 2');
+    const next = verb(/^Next/);
+    expect(next.disabled).toBe(true);
+    expect(next.getAttribute('title')).toBe(LAST_SECTION_TIP);
+    expect(next.style.cursor).toBe('default');
+    expect(verb(/Previous/).disabled).toBe(false);
   });
 
   it('titles Take down "Black the audience screen"', async () => {

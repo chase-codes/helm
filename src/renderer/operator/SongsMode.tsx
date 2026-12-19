@@ -70,6 +70,9 @@ export interface SongsModeProps {
 /** The words before the hero's section name while that section is on the audience screen
  * (docs/ux-vocabulary.md, Supporting words). Never shown for a section that is only cued. */
 export const NOW_SINGING = 'NOW SINGING';
+/** Tooltips of the step buttons at either end of a song, where they fade. */
+export const LAST_SECTION_TIP = 'This is the last section';
+export const FIRST_SECTION_TIP = 'This is the first section';
 
 const RAIL_COLLAPSED_KEY = 'helmSectionRailCollapsed';
 
@@ -406,6 +409,8 @@ export function SongsMode({
 
   const activeSong = library.find((s) => s.id === activeSongId) ?? null;
   const clampedSection = activeSong ? Math.max(0, Math.min(section, activeSong.sections.length - 1)) : 0;
+  const canStepBack = !!activeSong && clampedSection > 0;
+  const canStepOn = !!activeSong && clampedSection < activeSong.sections.length - 1;
   const currentSectionObj = activeSong ? activeSong.sections[clampedSection] : undefined;
 
   // Tracks clampedSection for onSongSaved's re-cue (see saveSection below): a save's
@@ -1175,7 +1180,6 @@ export function SongsMode({
     overflow: 'hidden',
     textOverflow: 'ellipsis'
   });
-  const ghostBtn = transportGhostBtn(T);
   // A switch is always something to put on screen, so an arm re-arms the primary slot even
   // when the cued section is the live one.
   const canGoLive = !!armed || (!!activeSong && !!currentSectionObj && !cuedIsLive);
@@ -1302,10 +1306,24 @@ export function SongsMode({
             because a label that names a song makes the bar's width a function of the song
             library; the rail's QUEUED badge already says which song is queued. */}
         <div style={{ display: 'flex', gap: '10px', marginTop: '14px', flexShrink: 0 }} data-transport-bar>
-          <button style={ghostBtn} onClick={() => step(-1)} title="Previous section">
+          {/* At either end of the song the step that would do nothing fades (polish
+              review 2026-12-19): on the last verse Next › used to look ready and do
+              nothing. */}
+          <button
+            style={transportGhostBtn(T, canStepBack)}
+            onClick={() => step(-1)}
+            disabled={!canStepBack}
+            title={canStepBack ? 'Previous section' : FIRST_SECTION_TIP}
+          >
             ‹ Previous
           </button>
-          <button style={ghostBtn} onClick={() => step(1)} title="Next section">
+          <button
+            style={transportGhostBtn(T, canStepOn)}
+            onClick={() => step(1)}
+            disabled={!canStepOn}
+            title={canStepOn ? 'Next section' : LAST_SECTION_TIP}
+            data-next-section
+          >
             Next ›
           </button>
           <div style={{ flex: 1 }} />

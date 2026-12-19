@@ -70,7 +70,9 @@ ever means "put this on screen". Anything variable-width sits to the *left* of t
 spacer, so state changes recolour and relabel, never reflow. The primary is labelled Go
 live in every state, including while a song or reading is queued; what it will put up rides
 in the tooltip (`Go live with <title>`), never the label. The step buttons left of the
-spacer read `‹ Previous` and `Next ›` on every page; the unit lives in their tooltip.
+spacer read `‹ Previous` and `Next ›` on every page; the unit lives in their tooltip. On
+Songs a step with nowhere to go (Next › on the last section) keeps its slot and fades
+(`transportGhostBtn(T, false)`), so it never looks ready and does nothing.
 
 Pre-service draws the same row: ‹ Previous and Next ›, the loop verb (Start loop / Stop loop) and the
 dwell control left of the spacer, then Take down and the primary slot, which carries Show

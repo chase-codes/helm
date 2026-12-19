@@ -1,9 +1,10 @@
 import { RADIUS, TYPE } from './scale';
-import { useContext, useMemo, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useContext, useMemo, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type CSSProperties, type JSX, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { ThemeCtx } from './ThemeCtx';
 import { ModalShell } from './ModalShell';
 import { splitToSlides } from '../../shared/songs/splitToSlides';
 import { sectionsToText } from '../../shared/songs/sectionsToText';
+import { parseSongSelectPaste } from '../../shared/songs/songSelectPaste';
 import type { NewSongInput, Song, SongWebCandidate, UpdateSongInput } from '../../shared/types';
 import { MONO } from '../shared/fonts';
 import { KeyPickerPopover } from './KeyPicker';
@@ -41,6 +42,8 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
   const [author, setAuthor] = useState(editSong?.author ?? '');
   const [songKey, setSongKey] = useState(editSong?.key ?? '');
   const [text, setText] = useState(editSong ? sectionsToText(editSong.sections) : '');
+  // The CCLI number a SongSelect paste carried; saved with a new song.
+  const [ccli, setCcli] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [tab, setTab] = useState<QaTab>('paste');
@@ -126,6 +129,22 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
     }
   };
 
+  // A paste from SongSelect drops its licence footer and fills the empty title and author
+  // fields from it, so neither the title nor the footer turns into a slide. Any other paste
+  // goes through untouched.
+  const onLyricsPaste = (e: ReactClipboardEvent<HTMLTextAreaElement>): void => {
+    const parsed = parseSongSelectPaste(e.clipboardData.getData('text/plain'));
+    if (!parsed) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    const before = text.slice(0, el.selectionStart);
+    const after = text.slice(el.selectionEnd);
+    setText(before + parsed.text + after);
+    if (parsed.title && !title.trim()) setTitle(parsed.title);
+    if (parsed.author && !author.trim()) setAuthor(parsed.author);
+    if (parsed.ccli) setCcli(parsed.ccli);
+  };
+
   const save = (): void => {
     if (!canSave) return;
     setSaving(true);
@@ -150,6 +169,7 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
     if (author.trim()) input.author = author.trim();
     if (songKey.trim()) input.key = songKey.trim();
     if (fromWeb) input.source = 'web';
+    if (ccli) input.ccli = ccli;
     window.helm.songs.add(input).then(done, fail);
   };
 
@@ -171,6 +191,7 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
   };
   const textStyle: CSSProperties = {
     flex: 1,
+    minWidth: 0,
     minHeight: '300px',
     padding: '14px',
     background: T.inputBg,
@@ -218,7 +239,7 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         {tab === 'paste' ? (
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '10px', padding: '18px 20px', borderRight: `1px solid ${T.hairline}` }}>
+          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '10px', padding: '18px 20px', borderRight: `1px solid ${T.hairline}` }}>
             <div style={{ display: 'flex', gap: '10px' }}>
               <input
                 style={{ ...titleStyle, flex: 3, minWidth: 0 }}
@@ -263,6 +284,7 @@ export function QuickAdd({ open, initialTitle, editSong, onClose, onSaved }: Qui
               autoFocus={prefilled}
               value={text}
               onChange={(e) => setText(e.target.value)}
+              onPaste={onLyricsPaste}
               placeholder={'Paste lyrics here…\n\nVerse 1\nLine one\nLine two\n\nChorus\nThe chorus'}
             />
           </div>

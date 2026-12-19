@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, Menu, protocol, session, desktopCapturer, dialog } from 'electron'
+import { app, shell, BrowserWindow, Menu, protocol, screen, session, desktopCapturer, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import { autoUpdater } from 'electron-updater'
@@ -58,6 +58,8 @@ import {
   type SavedSession
 } from './liveSession'
 import { installWindowGuards } from './windowGuards'
+import { OPERATOR_MIN, WINDOW_PLACE_KEY, placeToRestore, rememberPlace } from './windowPlace'
+import type { SettingsRepo } from './settingsRepo'
 import { DEFAULT_FADE_MS, FADE_SETTING } from '../shared/presentation/fade'
 
 protocol.registerSchemesAsPrivileged([
@@ -68,15 +70,22 @@ protocol.registerSchemesAsPrivileged([
 ])
 
 let operatorWindow: BrowserWindow | null = null
+/** Where the operator window's size and place are kept; set once the library is open. */
+let placeStore: SettingsRepo | null = null
 
 function createWindow(): void {
+  // Opens where it was left (windowPlace.ts); the first launch, or a place on a screen
+  // that is no longer there, gets the default size centred on the main screen.
+  const place = placeToRestore(
+    placeStore?.get<unknown>(WINDOW_PLACE_KEY, null),
+    screen.getAllDisplays().map((d) => d.workArea)
+  )
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     title: 'Helm',
-    width: 1280,
-    height: 800,
-    minWidth: 1200,
-    minHeight: 760,
+    ...(place ? place.bounds : { width: 1280, height: 800 }),
+    minWidth: OPERATOR_MIN.width,
+    minHeight: OPERATOR_MIN.height,
     show: false,
     autoHideMenuBar: true,
     ...(process.platform === 'linux' ? { icon } : {}),
@@ -89,6 +98,8 @@ function createWindow(): void {
     }
   })
   operatorWindow = mainWindow
+  const store = placeStore
+  if (store) rememberPlace(mainWindow, (p) => store.set(WINDOW_PLACE_KEY, p))
   // A crashed operator screen reloads; live state lives in main, so nothing on air changes.
   // A longer hang grace than outputs: the operator page does more work of its own.
   watchForRecovery(mainWindow, { label: 'operator', hangGraceMs: 10_000 })
@@ -112,6 +123,9 @@ function createWindow(): void {
   })
 
   mainWindow.on('ready-to-show', () => {
+    // Here, not at creation: on Windows maximize() also shows the window, before its page
+    // has painted.
+    if (place?.maximized) mainWindow.maximize()
     mainWindow.show()
   })
 
@@ -424,6 +438,7 @@ app.whenReady().then(() => {
   })
 
   buildMenu()
+  placeStore = settingsRepo
   createWindow()
   updater.start()
   initDisplays(() => operatorWindow, settingsRepo)
