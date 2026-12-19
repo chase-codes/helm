@@ -271,7 +271,7 @@ function App(): JSX.Element {
         )}
         {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
         {tour.active && (
-          <TourOverlay tour={tour.active.tour} index={tour.active.index} onNext={tour.next} onPrevious={tour.previous} onEnd={tour.end} hotkeyOverrides={hotkeyOverrides} />
+          <TourOverlay key={tour.active.tour.id} tour={tour.active.tour} index={tour.active.index} onNext={tour.next} onPrevious={tour.previous} onEnd={tour.end} hotkeyOverrides={hotkeyOverrides} />
         )}
       </div>
       </TourOpenCtx.Provider>

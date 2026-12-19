@@ -356,7 +356,7 @@ export const TIPS: Tour = {
         { action: 'page.sermon', does: 'Sermon' }
       ],
       target: tourTarget('pages'),
-      page: 'songs',
+      page: 'pre',
       side: 'bottom'
     },
     {
