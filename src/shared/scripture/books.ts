@@ -104,5 +104,8 @@ export const RANKED_BOOKS: readonly string[] = [
   'Philippians',
   'Galatians',
   'Colossians',
-  'Revelation'
+  'Revelation',
+  // "1 c" and "2 c": the letters to Corinth are read far more often than the Chronicles.
+  '1 Corinthians',
+  '2 Corinthians'
 ]

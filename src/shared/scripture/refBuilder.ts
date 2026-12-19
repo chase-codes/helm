@@ -40,6 +40,16 @@ export function searchQuery(s: RefBuilderState): string {
   return s.stage === 'search' ? s.bookQuery : ''
 }
 
+/** The book a search began in, and the words typed after it: "john " then "love one
+ * another" is those words, looked for in John. Null when no book was committed first, and
+ * until there is a word to look for. The search still runs on the whole text as well, for
+ * the times the book's name is simply one of the words ("john the baptist"). */
+export function searchScope(s: RefBuilderState): { book: string; words: string } | null {
+  if (s.stage !== 'search' || s.prior === null || s.prior.stage !== 'chapter' || s.prior.book === null) return null
+  const words = s.bookQuery.slice((s.prior.bookQuery || s.prior.book).length + 1)
+  return words.trim() ? { book: s.prior.book, words } : null
+}
+
 function enterSearch(prior: RefBuilderState, query: string): RefBuilderState {
   return { ...initialBuilder(), stage: 'search', bookQuery: query, prior }
 }
@@ -106,8 +116,8 @@ export function toParsedRef(s: RefBuilderState): ParsedRef | null {
  * because they are the same function. Do not write a second rule for the display.
  *
  * Numbered books are the reason for the digit clause: a bare "1" prefix-matches 1 Samuel,
- * but space there inserts a literal space rather than committing, so anything containing a
- * digit must be an EXACT alias ("1 jo") before it counts as a completion.
+ * but space there inserts a literal space rather than committing, so a query that is only
+ * a number is never a completion. With a letter after it ("1 j", "1 thes") it is.
  */
 export function bookCompletion(s: RefBuilderState): string | null {
   // `renderBuilder`'s transparent ghost spacer is `s.bookQuery`, and it only renders that
@@ -118,7 +128,10 @@ export function bookCompletion(s: RefBuilderState): string | null {
   const q = s.bookQuery
   const b = matchBook(q)
   if (b === null) return null
-  if (/\d/.test(q) && matchBookExact(q) === null) return null
+  // A number with no letter after it yet ("1", "1 ") names no book: space there is a
+  // literal space on the way to "1 john". Once a letter follows ("1 j", "1 thes", "2 cor")
+  // the prefix means a book like any other, and RANKED_BOOKS settles "1 c".
+  if (/\d/.test(q) && !/[a-z]/i.test(q) && matchBookExact(q) === null) return null
   return b
 }
 
@@ -142,6 +155,41 @@ export function refGhost(s: RefBuilderState): RefGhost | null {
   return { kind: 'alias', book }
 }
 
+/**
+ * A bare number in the entry, read as a place in what the rail is showing: "16" is verse 16
+ * of this chapter, "16-18" a range in it, "4:2" (or "4 2", "4.2") chapter 4 verse 2 of this
+ * book. Mid-reading, "verse 28" is two keys and Shift+Enter instead of the whole reference.
+ *
+ * Null for anything else, for a chapter the book does not have, and while the book's extent
+ * is unknown: this names a verse that Enter would put on the screen, so it never guesses.
+ * A verse past the end of the chapter clamps to its last, as a typed reference does.
+ *
+ * The entry stays in the book stage ("1" may still become "1 john"); the caller shows what
+ * this returns as the ghost and commits it on Enter.
+ */
+export function hereRef(
+  s: RefBuilderState,
+  here: { book: string; ch: number },
+  extent: BookExtent
+): ParsedRef | null {
+  if (s.stage !== 'book' || s.book !== null || extent.chapters === 0) return null
+  const q = s.bookQuery.trim()
+  let ch = here.ch
+  let m = q.match(/^(\d+)(?:\s*-\s*(\d+))?$/)
+  if (!m) {
+    m = q.match(/^(\d+)\s*[ :.]\s*(\d+)(?:\s*[ -]\s*(\d+))?$/)
+    if (!m) return null
+    ch = Number(m[1])
+    m = [m[0], m[2], m[3]] as RegExpMatchArray
+  }
+  if (ch < 1 || ch > extent.chapters) return null
+  const a = Number(m[1])
+  if (a < 1) return null
+  const from = clampVerse(a, ch, extent)
+  const to = m[2] ? clampVerse(Math.max(Number(m[2]), 1), ch, extent) : from
+  return { book: here.book, ch, from: Math.min(from, to), to: Math.max(from, to) }
+}
+
 export function fromParsedRef(p: ParsedRef): RefBuilderState {
   const isRange = p.to > p.from
   return {
@@ -156,6 +204,9 @@ export function fromParsedRef(p: ParsedRef): RefBuilderState {
 }
 
 type Applied = { state: RefBuilderState; preventDefault: boolean }
+/** What ends a chapter number and starts the verse, and what ends a verse and starts a range. */
+const CHAPTER_MARKS = [' ', ':', '.', ',', ';']
+const RANGE_MARKS = [' ', '-', '–']
 const isDigit = (k: string): boolean => k >= '0' && k <= '9'
 const isAlnum = (k: string): boolean => /^[a-z0-9]$/i.test(k)
 
@@ -202,6 +253,17 @@ function printable(s: RefBuilderState, key: string, extent: BookExtent): RefBuil
         // an empty entry just ignores the space, as today.
         return s
       }
+      // A digit straight after a book's letters: "john3", "ps119". The book the ghost shows
+      // commits and the digit opens the chapter, as if a space had been typed between
+      // them. No alias ends in a digit, so this never cuts a book name short.
+      if (isDigit(key) && /[a-z]$/i.test(s.bookQuery)) {
+        const b = bookCompletion(s)
+        if (b !== null) return printable(commitBook(s, b), key, extent)
+      }
+      // A bare number can go on to be a place in the chapter on the rail ("3:16", "16-18",
+      // see `hereRef`), so the marks between its numbers are kept, not read as a search.
+      if ((key === ':' || key === '.' || key === '-') && /^\d[\d :.-]*$/.test(s.bookQuery))
+        return { ...s, bookQuery: s.bookQuery + key }
       if (isAlnum(key)) {
         const q = s.bookQuery + key
         // Letters that no book starts with: the operator is typing words, not a reference.
@@ -224,7 +286,9 @@ function printable(s: RefBuilderState, key: string, extent: BookExtent): RefBuil
         const c = clampChapter((s.chapter ?? 0) * 10 + Number(key), extent)
         return { ...s, chapter: c || null }
       }
-      if ((key === ' ' || key === ':') && s.chapter !== null) return { ...s, stage: 'verse' }
+      // Every mark people put between chapter and verse, the number pad's "." above all:
+      // "john 3.16" used to read as chapter 316 and clamp to the book's last chapter.
+      if (CHAPTER_MARKS.includes(key) && s.chapter !== null) return { ...s, stage: 'verse' }
       return s
     }
     case 'verse': {
@@ -232,7 +296,7 @@ function printable(s: RefBuilderState, key: string, extent: BookExtent): RefBuil
         const v = clampVerse((s.startVerse ?? 0) * 10 + Number(key), s.chapter, extent)
         return { ...s, startVerse: v || null }
       }
-      if ((key === ' ' || key === '-') && s.startVerse !== null) return { ...s, stage: 'endVerse' }
+      if (RANGE_MARKS.includes(key) && s.startVerse !== null) return { ...s, stage: 'endVerse' }
       return s
     }
     case 'endVerse': {
