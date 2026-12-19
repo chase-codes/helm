@@ -16,6 +16,8 @@ import {
   refGhost,
   isSearch,
   searchQuery,
+  searchScope,
+  hereRef,
   type RefBuilderState,
   type RefGhost
 } from './refBuilder'
@@ -404,12 +406,17 @@ test('ghost: no match, no ghost', () => {
   expect(refGhost(atBook('pe'))).toBeNull() // Peter is unreachable bare
 })
 
-test('ghost: numbered books stay silent until they resolve', () => {
+test('ghost: a numbered book stays silent until a letter follows its number', () => {
   expect(refGhost(atBook('1'))).toBeNull() // space inserts a space, does not commit
   expect(refGhost(atBook('1 '))).toBeNull()
-  expect(refGhost(atBook('1 j'))).toBeNull() // ambiguous: 1/2/3 John
-  expect(refGhost(atBook('1 jo'))).toEqual<RefGhost>({ kind: 'tail', text: 'hn' }) // exact alias
+  // The number is already typed, so one letter narrows it as far as it does for any book.
+  expect(refGhost(atBook('1 j'))).toEqual<RefGhost>({ kind: 'tail', text: 'ohn' })
+  expect(refGhost(atBook('1 jo'))).toEqual<RefGhost>({ kind: 'tail', text: 'hn' })
   expect(bookCompletion(atBook('1 jo'))).toBe('1 John')
+  expect(bookCompletion(atBook('1 thes'))).toBe('1 Thessalonians')
+  expect(bookCompletion(atBook('2 cor'))).toBe('2 Corinthians')
+  expect(bookCompletion(atBook('1 corin'))).toBe('1 Corinthians')
+  expect(bookCompletion(atBook('2 ch'))).toBe('2 Chronicles')
 })
 
 test('Tab commits the book when a ghost is showing', () => {
@@ -425,7 +432,7 @@ test('Tab commits the alias form too', () => {
 })
 
 test('Tab with no ghost leaves focus alone', () => {
-  for (const q of ['', 'xyz', '1', '1 j']) {
+  for (const q of ['', 'xyz', '1', '1 ']) {
     const s = atBook(q)
     const r = applyKey(s, 'Tab', false, EMPTY_EXTENT)
     expect(r.state, `"${q}"`).toBe(s) // identity: nothing changed
@@ -560,4 +567,90 @@ test('commitBook keeps the typed book text (nothing downstream reads it)', () =>
   expect(st).toMatchObject({ stage: 'chapter', book: 'John', bookQuery: 'jhn' })
   expect(renderBuilder(st)).toBe('John')
   expect(bookCompletion(st)).toBeNull()
+})
+
+// ── What an operator's hands actually type ─────────────────────────────────────────────
+
+const john: BookExtent = { chapters: 21, verseCounts: [51, 25, 36, 54, 47, 71, 53, 59, 41, 42, 57, 50, 38, 31, 27, 33, 26, 40, 42, 31, 25] }
+const typed = (keys: string, extent: BookExtent = john): string => renderBuilder(type(initialBuilder(), keys, extent))
+
+test('a dot, comma or semicolon ends the chapter as a colon does (the number pad has no colon)', () => {
+  for (const keys of ['john 3:16', 'john 3.16', 'john 3,16', 'john 3;16', 'john 3 16']) {
+    expect(typed(keys), keys).toBe('John 3:16')
+  }
+})
+
+test('an en dash starts the range as a hyphen does (a reference pasted from notes)', () => {
+  expect(typed('john 3:16-18')).toBe('John 3:16-18')
+  expect(typed('john 3:16–18')).toBe('John 3:16-18')
+  expect(typed('john 3.16 18')).toBe('John 3:16-18')
+})
+
+test('a digit right after a book name starts the chapter: no space needed', () => {
+  expect(typed('john3:16')).toBe('John 3:16')
+  expect(typed('jn3 16')).toBe('John 3:16')
+  expect(typed('1john4:8', EMPTY_EXTENT)).toBe('1 John 4:8')
+  // The typed spelling is kept, so backing out restores it as typed.
+  expect(type(initialBuilder(), 'john3', john)).toMatchObject({ stage: 'chapter', book: 'John', bookQuery: 'john', chapter: 3 })
+})
+
+test('the digit commits exactly the book a space would have: what the ghost shows', () => {
+  expect(typed('jo3')).toBe(typed('jo 3'))
+  expect(typed('ps119', EMPTY_EXTENT)).toBe('Psalm 119')
+})
+
+test('a numbered book completes from its number and a few letters', () => {
+  expect(typed('1 thes 4 16', EMPTY_EXTENT)).toBe('1 Thessalonians 4:16')
+  expect(typed('2 ch 7 14', EMPTY_EXTENT)).toBe('2 Chronicles 7:14')
+  expect(typed('1 corin 13', EMPTY_EXTENT)).toBe('1 Corinthians 13')
+})
+
+test('digits and their marks alone never search: they are a number still being typed', () => {
+  for (const keys of ['4:2', '4.2', '16-18', '4 2 5']) {
+    const st = type(initialBuilder(), keys, john)
+    expect(isSearch(st), keys).toBe(false)
+    expect(st.bookQuery, keys).toBe(keys)
+  }
+})
+
+const numbers = (q: string): RefBuilderState => ({ ...initialBuilder(), bookQuery: q })
+const inJohn3 = { book: 'John', ch: 3 }
+
+test('hereRef: a bare number is a verse of the chapter on the rail', () => {
+  expect(hereRef(numbers('16'), inJohn3, john)).toEqual({ book: 'John', ch: 3, from: 16, to: 16 })
+  expect(hereRef(numbers('16-18'), inJohn3, john)).toEqual({ book: 'John', ch: 3, from: 16, to: 18 })
+  expect(hereRef(numbers('18-16'), inJohn3, john)).toEqual({ book: 'John', ch: 3, from: 16, to: 18 })
+  expect(hereRef(numbers('99'), inJohn3, john)).toEqual({ book: 'John', ch: 3, from: 36, to: 36 }) // clamps, as a typed verse does
+})
+
+test('hereRef: two numbers are a chapter and verse of the book on the rail', () => {
+  for (const q of ['4:2', '4.2', '4 2']) {
+    expect(hereRef(numbers(q), inJohn3, john), q).toEqual({ book: 'John', ch: 4, from: 2, to: 2 })
+  }
+  expect(hereRef(numbers('4:2-5'), inJohn3, john)).toEqual({ book: 'John', ch: 4, from: 2, to: 5 })
+  expect(hereRef(numbers('4 2 5'), inJohn3, john)).toEqual({ book: 'John', ch: 4, from: 2, to: 5 })
+})
+
+test('hereRef never guesses: a chapter the book lacks, an unknown extent, anything but numbers', () => {
+  expect(hereRef(numbers('40:2'), inJohn3, john)).toBeNull()
+  expect(hereRef(numbers('16'), inJohn3, EMPTY_EXTENT)).toBeNull()
+  expect(hereRef(numbers('0'), inJohn3, john)).toBeNull()
+  expect(hereRef(numbers(''), inJohn3, john)).toBeNull()
+  expect(hereRef(numbers('1 '), inJohn3, john)).toEqual({ book: 'John', ch: 3, from: 1, to: 1 }) // still verse 1 until a letter makes it "1 john"
+  expect(hereRef(numbers('1 j'), inJohn3, john)).toBeNull()
+  expect(hereRef(type(initialBuilder(), 'john 3', john), inJohn3, john)).toBeNull() // a book is named: the entry speaks for itself
+  expect(hereRef(type(initialBuilder(), 'prod', john), inJohn3, john)).toBeNull() // a search
+})
+
+test('searchScope: words typed after a committed book are looked for in that book', () => {
+  expect(searchScope(type(initialBuilder(), 'acts repent and be', john))).toEqual({ book: 'Acts', words: 'repent and be' })
+  // The typed spelling is what the search text holds; the scope still names the book.
+  expect(searchScope(type(initialBuilder(), 'jhn love one', john))).toEqual({ book: 'John', words: 'love one' })
+  expect(searchScope(type(initialBuilder(), '1 cor charity', EMPTY_EXTENT))).toEqual({ book: '1 Corinthians', words: 'charity' })
+})
+
+test('searchScope: none without a committed book, or before there is a word', () => {
+  expect(searchScope(type(initialBuilder(), 'prodigal son', john))).toBeNull()
+  expect(searchScope(type(initialBuilder(), 'john 3', john))).toBeNull()
+  expect(searchScope(initialBuilder())).toBeNull()
 })

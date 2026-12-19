@@ -11,6 +11,7 @@ import {
   refGhost,
   renderBuilder,
   searchQuery,
+  searchScope,
   toParsedRef,
   type RefBuilderState,
   type RefGhost
@@ -127,7 +128,7 @@ export function usePreVerse(card: PreCard | null): PreVerse {
   }, []);
 
   const query = isSearch(builder) ? searchQuery(builder) : null;
-  const search = useVerseSearch(query, bible?.id ?? null);
+  const search = useVerseSearch(query, bible?.id ?? null, { scope: searchScope(builder) });
   const peekRef = query !== null && peek?.q === query ? peek.ref : null;
 
   // What the card should hold: the hit being looked at, else the typed reference once it
@@ -324,9 +325,9 @@ export function usePreVerse(card: PreCard | null): PreVerse {
         query,
         tokens: parseVerseQuery(query).tokens,
         abbr: bible?.abbr ?? '',
-        total: search.verseTotal,
-        passages: search.rows.passages,
-        verses: search.rows.verses,
+        total: search.total,
+        scopeBook: search.scopeBook,
+        items: search.items,
         highlighted: search.hi,
         onHover: (i) => {
           if (i !== null) search.setHighlighted(i);

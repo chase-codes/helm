@@ -4,8 +4,6 @@
 // Single source of truth for song_fts column order — songsRepo's bm25() weights are
 // positional, so the DDL and the weight table must agree; both derive from this list.
 export const SONG_FTS_COLUMNS = ['title', 'author', 'lyrics'] as const;
-// verse_fts column order — biblesRepo's INSERT is positional against this list.
-export const VERSE_FTS_COLUMNS = ['version_id', 'book', 'chapter', 'verse', 'text'] as const;
 // Columns added to `songs` after it first shipped. Single source of truth for both the
 // fresh-DB CREATE TABLE below and the ALTER TABLE upgrade in songMigrations.ts, so a
 // fresh install and an upgraded one end up with the same columns.
@@ -44,11 +42,8 @@ CREATE TABLE IF NOT EXISTS verses (
   PRIMARY KEY (version_id, book, chapter, verse)
 );
 CREATE INDEX IF NOT EXISTS idx_verses_chapter ON verses (book, chapter, version_id);
-CREATE VIRTUAL TABLE IF NOT EXISTS verse_fts USING fts5(
-  version_id UNINDEXED, book UNINDEXED, chapter UNINDEXED, verse UNINDEXED, text,
-  tokenize='unicode61 remove_diacritics 2'
-);
-CREATE VIRTUAL TABLE IF NOT EXISTS verse_vocab USING fts5vocab(verse_fts, 'row');
+DROP TABLE IF EXISTS verse_vocab;
+DROP TABLE IF EXISTS verse_fts;
 CREATE TABLE IF NOT EXISTS services (id TEXT PRIMARY KEY, title TEXT NOT NULL, date TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS service_items (
   id TEXT PRIMARY KEY, service_id TEXT NOT NULL, kind TEXT NOT NULL,

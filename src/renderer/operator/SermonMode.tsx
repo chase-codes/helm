@@ -21,10 +21,13 @@ import {
   fromParsedRef,
   toParsedRef,
   refGhost,
+  type RefGhost,
   EMPTY_EXTENT,
   reclamp,
   isSearch,
+  hereRef,
   searchQuery,
+  searchScope,
   type RefBuilderState
 } from '../../shared/scripture/refBuilder';
 import { parseVerseQuery } from '../../shared/search/verseScore';
@@ -424,11 +427,20 @@ export function SermonMode({
   // `useVerseSearch`, shared with the pre-service card editor so both entries find the
   // same verses.
   const query = isSearch(builder) ? searchQuery(builder) : null;
+  // "john love one another": the words after a committed book are looked for in that book.
+  const scope = searchScope(builder);
   const primaryVersion = versions[0] ?? null;
-  const { settled, verseTotal, resultCount, hi, setHighlighted, resultRef, rows: searchRows } =
-    useVerseSearch(query, primaryVersion);
+  const { settled, total: verseTotal, scopeBook, resultCount, hi, setHighlighted, resultRef, items: searchItems } =
+    useVerseSearch(query, primaryVersion, { here: { book: scrBook, ch: scrCh }, scope });
 
   const curExtent = builder.book ? bookExtents[builder.book] ?? EMPTY_EXTENT : EMPTY_EXTENT;
+  // A bare number in the entry is a place in the chapter on the rail: "16" is its verse 16,
+  // "4:2" chapter 4 verse 2 of this book (refBuilder `hereRef`). `named` is the entry with
+  // that reading applied, and it is what every commit, label and preview below goes by, so
+  // the number behaves exactly as the whole reference would have. The keystrokes still go
+  // to `builder`: "1" may yet become "1 john".
+  const hereTyped = hereRef(builder, { book: scrBook, ch: scrCh }, bookExtents[scrBook] ?? EMPTY_EXTENT);
+  const named = hereTyped ? fromParsedRef(hereTyped) : builder;
 
   const abbrOf = useCallback(
     (id: string): string => {
@@ -772,13 +784,13 @@ export function SermonMode({
   };
 
   // The rail previews the builder's book+chapter when resolved, else the cued chapter.
-  const previewBook = builder.book ?? scrBook;
-  const previewCh = builder.chapter ?? scrCh;
+  const previewBook = named.book ?? scrBook;
+  const previewCh = named.chapter ?? scrCh;
   const selectedRange =
-    builder.startVerse !== null
+    named.startVerse !== null
       ? {
-          from: Math.min(builder.startVerse, builder.endVerse ?? builder.startVerse),
-          to: Math.max(builder.startVerse, builder.endVerse ?? builder.startVerse)
+          from: Math.min(named.startVerse, named.endVerse ?? named.startVerse),
+          to: Math.max(named.startVerse, named.endVerse ?? named.startVerse)
         }
       : null;
 
@@ -869,7 +881,7 @@ export function SermonMode({
   // no hits there is nothing to name, so the button is withheld rather than quietly
   // falling back to a cursor verse nobody pointed at.
   const picked = query !== null ? resultRef(hi) : null;
-  const addRef = picked ?? addTarget(builder, cursor);
+  const addRef = picked ?? addTarget(named, cursor);
   const addLabel = `+ Add ${formatRef(addRef)}`;
   const canAdd = query === null || picked !== null;
 
@@ -889,18 +901,20 @@ export function SermonMode({
   // with an Undo affordance. Refusing the click instead would strand a mouse-only operator:
   // the entry has no clearable affordance, Delete is inert there, and the only rail tap that
   // clears the builder also moves the projector.
-  const builderUnresolved = renderBuilder(builder) !== '' && toParsedRef(builder) === null;
+  const builderUnresolved = renderBuilder(builder) !== '' && toParsedRef(named) === null;
 
   // What the entry names, when it names anything: the highlighted hit while searching, else
   // the typed reference once it parses. Null for an empty entry (Go live then means the
   // cursor, as it always has) and for a half-typed one ("Rom"), which names nothing yet —
   // the button falls back to the hero rather than guessing. This is `addRef` minus the
   // cursor fallback, so `+ Add` and Go live always agree on what the entry holds.
-  const typedRef: ParsedRef | null = query !== null ? picked : toParsedRef(builder);
+  const typedRef: ParsedRef | null = query !== null ? picked : toParsedRef(named);
 
   // The completion the entry previews. Same function the space/Tab handler commits with,
   // so what the operator sees and what the keystroke does cannot disagree.
-  const ghost = refGhost(builder);
+  // A bare number shows where it leads the same way an abbreviation does ("16 → John 3:16"),
+  // so Enter is never blind; Tab takes it into the entry as the whole reference.
+  const ghost: RefGhost | null = refGhost(builder) ?? (hereTyped ? { kind: 'alias', book: formatRef(hereTyped) } : null);
 
   // Two independent commits. The schedule is a plan; it is not a gate to the projector, and
   // nothing that reaches the projector writes a row. Enter and `+ Add` file; Shift+Enter and
@@ -953,8 +967,8 @@ export function SermonMode({
           tokens: parseVerseQuery(query).tokens,
           abbr: primaryVersion ? abbrOf(primaryVersion) : '',
           total: verseTotal,
-          passages: searchRows.passages,
-          verses: searchRows.verses,
+          scopeBook,
+          items: searchItems,
           highlighted: hi,
           onHover: (i) => {
             if (i !== null) setHighlighted(i);
@@ -1018,6 +1032,13 @@ export function SermonMode({
       }
       return;
     }
+    // Tab accepts what the ghost shows. For a book that is `applyKey`'s own rule; for a
+    // bare number the entry becomes the reference it stands for.
+    if (e.key === 'Tab' && hereTyped && refGhost(builder) === null) {
+      e.preventDefault();
+      setBuilder(named);
+      return;
+    }
     const r = applyKey(builder, e.key, e.shiftKey, curExtent);
     if (r.preventDefault) e.preventDefault();
     if (r.state !== builder) setBuilder(r.state);
@@ -1031,7 +1052,7 @@ export function SermonMode({
   // `selectedRange` highlights on the rail), else the cursor. The decision itself lives in
   // `railSelect` so it can be tested without mounting this component.
   const onRailSelectVerse = (v: number, shift: boolean): void => {
-    const next = railSelect(builder, cursor, { book: previewBook, ch: previewCh }, v, shift, railAnchor);
+    const next = railSelect(named, cursor, { book: previewBook, ch: previewCh }, v, shift, railAnchor);
     setBuilder(next.builder);
     setRailAnchor(next.anchor);
     jumpTo(next.cursor.book, next.cursor.ch, next.cursor.v);

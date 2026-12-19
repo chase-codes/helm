@@ -153,8 +153,8 @@ export function registerIpc(deps: IpcDeps): void {
   handleApi<HelmApi['bibles']['bookExtent']>(CH.biblesBookExtent, (book) =>
     biblesRepo.bookExtentAnyVersion(book),
   );
-  handleApi<HelmApi['bibles']['search']>(CH.biblesSearch, (q, versionId) =>
-    biblesRepo.search(q, versionId),
+  handleApi<HelmApi['bibles']['search']>(CH.biblesSearch, (q, versionId, book) =>
+    biblesRepo.search(q, versionId, undefined, book),
   );
   handleApi<HelmApi['schedule']['list']>(CH.scheduleList, () => scheduleRepo.list());
   handleApi<HelmApi['schedule']['add']>(CH.scheduleAdd, (r) => scheduleRepo.add(r));

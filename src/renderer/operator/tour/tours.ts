@@ -429,6 +429,7 @@ export const TIPS: Tour = {
       title: 'Type a reference in a few keys',
       body: [
         'Type the first letters of a book and press Space: jo becomes John. Then the chapter, Space, and the verse. A hyphen makes a range, so jo 3 16-18 is John 3:16 to 18.',
+        'A number alone is a verse of the chapter you are in.',
         'Words that are not a reference search the Bible instead.'
       ],
       keys: [

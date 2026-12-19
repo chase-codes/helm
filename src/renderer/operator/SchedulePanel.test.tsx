@@ -233,8 +233,8 @@ describe('SchedulePanel — search results rail', () => {
         {...baseProps}
         value="zacch"
         search={{
-          query: 'zacch', tokens: ['zacch'], abbr: 'KJV', total: 1, passages: [],
-          verses: [{ key: 'v', ref: 'Luke 19:2', text: 'a man named Zaccheus' }],
+          query: 'zacch', tokens: ['zacch'], abbr: 'KJV', total: 1,
+          items: [{ key: 'v', kind: 'verse', heading: 'VERSES', title: 'Luke 19:2', text: 'a man named Zaccheus' }],
           highlighted: 0, onHover: vi.fn(), onPick: vi.fn(), onActivate: vi.fn(), noVersion: false, settled: true
         }}
       />

@@ -17,8 +17,9 @@ const WORD_RE = /[A-Za-z0-9'’`]+(?:[–—-][A-Za-z0-9'’`]+)*/g;
 
 // What a reader expects to see bold: the word they typed, a longer word that starts with
 // it, or another form of it. Not a neighbour within edit distance ("trust" for "trump").
+const isWholeHit = (w: string, t: string): boolean => w === t || stemsPair(t, w);
 const isPlainHit = (w: string, t: string): boolean =>
-  w === t || (w.length > t.length && w.startsWith(t) && (t.length >= 3 || /^[0-9]+$/.test(t))) || stemsPair(t, w);
+  isWholeHit(w, t) || (w.length > t.length && w.startsWith(t) && (t.length >= 3 || /^[0-9]+$/.test(t)));
 
 export interface HighlightOpts {
   /** Bold only plain hits (the word, a word starting with it, an inflection). A typo match
@@ -28,6 +29,11 @@ export interface HighlightOpts {
   /** Fold archaic wording ("thy" for "your") on both sides, as the verse scorer does.
    * Off for Message quotes, whose scorer matches the words as written. */
   modern?: boolean;
+  /** With `strict`: a token the text holds as a whole word bolds only that word and its
+   * other endings, not every longer word that starts with it ("the" leaves "there" and
+   * "them" alone). A token cut short ("lov") still bolds the word it starts. This is the
+   * verse search's own rule for a finished word, so the bold is what was found. */
+  whole?: boolean;
 }
 
 /** Split `text` into runs, marking the words a query token matches (exact / anchored
@@ -37,16 +43,17 @@ export interface HighlightOpts {
  * some compound proper nouns with an en dash ("Beth–lehem") — and each candidate word is
  * folded through `foldCompoundNames` before matching, so "Beth–lehem" bolds as a whole for
  * the query "bethlehem" instead of splitting into two unmatchable halves. */
-export function highlightTokens(text: string, qts: string[], { modern = true, strict = false }: HighlightOpts = {}): HighlightSeg[] {
+export function highlightTokens(text: string, qts: string[], { modern = true, strict = false, whole = false }: HighlightOpts = {}): HighlightSeg[] {
   if (!qts.length) return [{ text, hit: false }];
   if (modern) qts = qts.map(modernWord);
   if (strict) {
     const words = [...text.matchAll(WORD_RE)].map((m) => norm(foldCompoundNames(m[0]))).map((w) => (modern ? modernWord(w) : w));
     const plain = qts.filter((t) => words.some((w) => isPlainHit(w, t)));
     const fuzzy = qts.filter((t) => !plain.includes(t));
+    const held = whole ? plain.filter((t) => words.some((w) => isWholeHit(w, t))) : [];
     const hit = (w: string): boolean => {
       const m = modern ? modernWord(w) : w;
-      return plain.some((t) => isPlainHit(m, t)) || isHit(w, fuzzy, modern);
+      return plain.some((t) => (held.includes(t) ? isWholeHit(m, t) : isPlainHit(m, t))) || isHit(w, fuzzy, modern);
     };
     // In a query of several words the small ones ("of", "the") are in every sentence.
     // Bold one only beside another bold word, so the phrase reads as a phrase and the

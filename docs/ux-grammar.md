@@ -308,8 +308,12 @@ thin ring alone when it is queued. The state word (`LIVE`, `QUEUED`, `CUED`) sit
 end of the title line. The row has two heights: two lines, and one dense line for the
 song schedule, whose rows need no second line. A result adds the words that matched under
 its title, clamped (two lines for a verse or a lyric, three for a quote) with the matched
-words in bold. Headings inside a list (`PASSAGES`, `QUOTES`, `ALSO IN LYRICS`) are one
-style too.
+words in bold. Bold is what was found, no more: in a verse row a typed word bolds itself
+and its other endings, not every longer word that starts with it, and a long verse shows
+from its matched words on. Headings inside a list (`REFERENCE`, `PASSAGES`, `IN ACTS`,
+`CLOSE MATCHES`, `QUOTES`, `ALSO IN LYRICS`) are one style too. A list that holds more
+than it shows says so in one faint line at its end (`And 11 more. Another word will
+narrow it.`), never by silently stopping.
 
 Every list explains itself the same way too. A rail or schedule has one hint, the rail
 hint sentence, drawn by `RailHint` under its heading. It shows while the list has three
@@ -349,7 +353,7 @@ tooltips say why.
 **Enforced by**
 - `src/renderer/operator/ListEmpty.tsx:4-18` — the shared empty state and its prop contract (#88).
 - Every status chip says `NOTHING ON SCREEN` when black (`screenStatus`), as do the Header and leader view.
-- First-run lines: `SongSearchRail.tsx:367-378` (the empty song library's line carries the `+ Import a song library` button itself, the rail's only import control; `SongSearchRail.test.tsx` "puts the import button inside the empty-library invitation"), `SchedulePanel.tsx:222-224`, `SlidesTrack.tsx:520-522`, `MessageSearchRail.tsx:298-306`, `PreServiceMode.tsx:335-337` (names `+ Add a card` in bold; `PreServiceMode.test.tsx:382`), `ScriptureSearchResults.tsx:106-107`.
+- First-run lines: `SongSearchRail.tsx:367-378` (the empty song library's line carries the `+ Import a song library` button itself, the rail's only import control; `SongSearchRail.test.tsx` "puts the import button inside the empty-library invitation"), `SchedulePanel.tsx:222-224`, `SlidesTrack.tsx:520-522`, `MessageSearchRail.tsx:298-306`, `PreServiceMode.tsx:335-337` (names `+ Add a card` in bold; `PreServiceMode.test.tsx:382`), `ScriptureSearchResults.tsx:133-134`.
 - `src/renderer/operator/SermonCenter.tsx:30-34` — `canGoLive` contract; `:172-174`, `:267-274` ghost + "Nothing to take" tooltip; `:259` "Nothing on screen".
 - `src/renderer/operator/SongsMode.tsx:882-885`, `:1002`, `:1010`; `preTransport.ts:57-73` (Show this card ghosts with "add a card first" on an empty loop, pinned in `preTransport.test.ts`).
 - `src/renderer/operator/transport.ts:36-42` — the ghost look, "the slot holds its ground, disabled".
@@ -408,9 +412,22 @@ live") and has no page-level binding.
 A verse is looked up through one entry wherever it is looked up. The Scripture track and
 the pre-service card editor render the same field (`ScriptureEntry`), run the same state
 machine (`refBuilder`: book ghost, space or Tab commits, digits clamp to the book) and the
-same search (`useVerseSearch`: stories first, then verses). Only the commit differs: the
-track files a reading or takes the screen, the editor fills a card. Mod and Alt chords
-pass through the entry untouched, so paste and the registry's shortcuts work in both.
+same search (`useVerseSearch`). Only the commit differs: the track files a reading or
+takes the screen, the editor fills a card. Mod and Alt chords pass through the entry
+untouched, so paste and the registry's shortcuts work in both.
+
+The entry reads what hands type, not one spelling of it. A colon, a dot, a comma, a
+semicolon or a space ends the chapter (`john 3.16`, the number pad has no colon); a digit
+straight after the book starts it (`john3:16`); a numbered book completes from its number
+and a few letters (`1 thes`). On the Scripture track a number alone is a place in the
+chapter on the rail (`16`, `16-18`, `4:2`), and the ghost says where it leads
+(`→ John 3:16`) before Enter can act on it. The search then has one order everywhere:
+what was typed read forgivingly as a reference (`phillipians 4 13`, `first john 4 8`)
+first, under `REFERENCE`; then stories named by the words; then verses, the ones in a
+book typed first (`acts repent`) under `IN ACTS`, and near misses last under `CLOSE
+MATCHES`. A verse that says the typed words outright goes above a story that was only
+matched by a line quoted from it. Among verses that match equally, the well-known one
+leads (`famous.ts`).
 
 **Enforced by**
 - `src/renderer/operator/escapeLadder.ts:21-36`: `EscapeLadder` and `runEscapeLadder`, the rung order; `:40` `blurFocusedField`, `:49` `takeDownWhenLive`, `:59` `clearSelectionRung`; `escapeLadder.test.ts`.
@@ -421,6 +438,8 @@ pass through the entry untouched, so paste and the registry's shortcuts work in 
 - `src/renderer/operator/keyDispatch.ts:34`: Escape first; `:85` registry actions behind the typing and modal guards; `keyDispatch.test.ts:160` pins digits on every scope.
 - `src/renderer/operator/RowNumber.tsx:8`: `SchedulePanel.tsx:238`, `MessageSearchRail.tsx:286`, `PreServiceMode.tsx:458`.
 - `src/renderer/operator/ScriptureEntry.tsx`, `useVerseSearch.ts`: the shared entry and search; adopters `SchedulePanel.tsx` + `SermonMode.tsx` (`onEntryKeyDown`) and `PreVersePicker.tsx` + `usePreVerse.ts` (`onKeyDown`, which also clears the entry on the first Escape before the page ladder closes the editor). `PreCardEditor.test.tsx` "completes a book name the way the Scripture track does" and "Escape clears the entry first"; `SermonMode.test.tsx` "leaves the paste chord to the browser".
+- `src/shared/scripture/refBuilder.ts` (`CHAPTER_MARKS`, `RANGE_MARKS`, `hereRef`, `searchScope`) and `looseRef.ts` (`looseRefs`): what the entry accepts; `refBuilder.test.ts` "a dot, comma or semicolon ends the chapter as a colon does", "hereRef never guesses", `looseRef.test.ts`. `SermonMode.test.tsx` "a bare number is a verse of the chapter on the rail" and "a misspelt reference is offered as the first row, and Shift+Enter takes it".
+- `src/shared/search/verseIndex.ts` (`searchVerseIndex`): the one verse ranking, held in memory per translation and warmed after launch (`main/index.ts`); `verseIndex.test.ts`, and `main/bibleSearchRanking.test.ts` pins what real phrases find in the bundled KJV. `useVerseSearch.test.tsx` pins the order of the list.
 - Mode tests: "Escape backs out progressively" (`SermonMode.test.tsx:1274`) and the quote schedule list kit (`:2284`), "SongsMode escape chain" (`SongsMode.test.tsx:680`), "the Escape ladder" (`PreServiceMode.test.tsx:570`).
 
 **Why:** an operator moving between pages must not have to remember which page blacks the screen on the first Escape, or which page ignores the number keys.

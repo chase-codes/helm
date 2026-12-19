@@ -106,8 +106,10 @@ describe('every search result and schedule row is the same row', () => {
   }
   const search: ScriptureSearchState = {
     query: 'love', tokens: ['love'], abbr: 'KJV', total: 1,
-    passages: [{ key: 'p1', title: 'God Is Love', meta: '1 John 4:7-21' }],
-    verses: [{ key: 'v1', ref: 'John 15:12', text: 'That ye love one another' }],
+    items: [
+      { key: 'p1', kind: 'passage', heading: 'PASSAGES', title: 'God Is Love', meta: '1 John 4:7-21' },
+      { key: 'v1', kind: 'verse', heading: 'VERSES', title: 'John 15:12', text: 'That ye love one another' }
+    ],
     highlighted: -1, onHover: vi.fn(), onPick: vi.fn(), onActivate: vi.fn(), noVersion: false, settled: true
   }
   const quote: MsgQuoteRow = { id: 'q1', title: 'Faith — ¶3', tapeNo: '58-0316A', preview: 'the eagle stirreth her nest', onClick: vi.fn(), onDoubleClick: vi.fn() }

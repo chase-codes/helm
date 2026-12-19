@@ -13,9 +13,9 @@ export function ensureFtsNormVersion(db: Database.Database): void {
   const row = db.prepare('SELECT value_json FROM settings WHERE key = ?').get(STAMP_KEY) as { value_json: string } | undefined;
   if (row !== undefined && (JSON.parse(row.value_json) as number) === NORM_VERSION) return;
   db.transaction(() => {
-    // verse_fts is only wiped here: openDb runs biblesRepo.ensureSearchIndex() right
-    // after, and its backfill (the repo's own norm'd insert) refills per version.
-    db.exec('DELETE FROM song_fts; DELETE FROM paragraph_fts; DELETE FROM verse_fts;');
+    // Verses are not here: their search index is built in memory from the verses table
+    // each launch (biblesRepo), so it can never be a stale snapshot of norm().
+    db.exec('DELETE FROM song_fts; DELETE FROM paragraph_fts;');
     const insertSongFts = db.prepare('INSERT INTO song_fts (rowid, title, author, lyrics) VALUES (?,?,?,?)');
     const songs = db.prepare('SELECT rowid, title, author, sections_json FROM songs').all() as
       { rowid: number; title: string; author: string; sections_json: string }[];

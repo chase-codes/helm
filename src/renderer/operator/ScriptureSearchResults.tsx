@@ -1,28 +1,42 @@
 import { TYPE } from './scale';
 import { Fragment, type CSSProperties, type JSX } from 'react';
 import type { Theme } from '../../shared/theme';
-import { highlightTokens } from '../../shared/search/highlight';
+import { highlightTokens, snippetAround } from '../../shared/search/highlight';
 import { INSTALL_HINT } from '../../shared/scripture/labels';
 import { ListEmpty } from './ListEmpty';
 import { RowHits } from './ListRow';
 import { listBodyStyle, listHeadingStyle, listMetaStyle, listRowStyle, listScrollStyle, listTitleStyle } from './listRows';
 
-export interface PassageResultRow { key: string; title: string; meta: string }
-export interface VerseResultRow {
-  key: string; ref: string; text: string;
-  /** A close match — the verse holds all but one of the words typed. These come after the
-   * exact hits, under their own header, and are not in `total`. */
-  near?: boolean;
+/** One row of the results, whatever it came from. The list is flat: the arrows, the mouse
+ * and `+ Add` all index the same array the rail draws. */
+export interface SearchResultItem {
+  key: string;
+  /** `reference`: what was typed, read as a reference after all ("phillipians 4 13").
+   * `passage`: a story or well-known passage. `verse`: a verse whose words matched. */
+  kind: 'reference' | 'passage' | 'verse';
+  /** A list heading drawn above this row (`PASSAGES`, `IN JOHN`, `CLOSE MATCHES`). */
+  heading?: string;
+  title: string;
+  /** One quiet line under the title: a passage's reference. */
+  meta?: string;
+  /** The verse's words under the title. A `verse` shows them from its matched words on,
+   * with those words in bold; a `reference` shows them plain, from the start. */
+  text?: string;
+  /** The words to bold in this row, when they are not the whole query's (a search kept to
+   * one book looks for the words after the book's name). */
+  tokens?: string[];
 }
 
 export interface ScriptureSearchState {
   query: string;
   tokens: string[];
   abbr: string;
+  /** Verses that hold every word typed: the header's count, not the number of rows. */
   total: number;
-  passages: PassageResultRow[];
-  verses: VerseResultRow[];
-  /** Index into the combined list: passages first, then verses. */
+  /** Set when `total` counts one book's verses: the header says `3 IN ACTS`. */
+  scopeBook?: string | null;
+  items: SearchResultItem[];
+  /** Index into `items`. */
   highlighted: number;
   onHover: (index: number | null) => void;
   /** Single click: a PREVIEW — the caller moves the highlight and the cursor and leaves the
@@ -86,7 +100,13 @@ function Row({ index, title, body, bodySegs, theme: T, accent, highlighted, onHo
   );
 }
 
-export const SEARCH_VERSE_ROWS = 10;
+/** How many verse rows the rail lists. The header carries the full count; past this the
+ * list says how many more there are and that another word will narrow it. */
+export const SEARCH_VERSE_ROWS = 50;
+
+/** How far before its first matched word a verse row starts. A row is two lines; a long
+ * verse that matched near its end would otherwise show none of what matched. */
+const SNIPPET_LEAD = 24;
 
 export interface ScriptureSearchResultsProps {
   theme: Theme;
@@ -98,36 +118,51 @@ export interface ScriptureSearchResultsProps {
 }
 
 export function ScriptureSearchResults({ theme: T, search: s, accent = T.scripture }: ScriptureSearchResultsProps): JSX.Element {
-  const count = `${s.total} ${s.total === 1 ? 'VERSE' : 'VERSES'}${s.abbr ? ` · ${s.abbr}` : ''}`;
-  const verses = s.verses.slice(0, SEARCH_VERSE_ROWS);
+  const noun = s.scopeBook ? `IN ${s.scopeBook.toUpperCase()}` : s.total === 1 ? 'VERSE' : 'VERSES';
+  const count = `${s.total} ${noun}${s.abbr ? ` · ${s.abbr}` : ''}`;
   // Only an ANSWERED query can be empty. While one is in flight the list area stays blank
   // rather than claiming "No verses match" for a query nothing has looked at yet.
-  const nothing = s.settled && s.passages.length === 0 && verses.length === 0;
-  // Close matches trail the exact hits (main sends them last), so one header before the
-  // first of them splits the list. -1 when there are none.
-  const firstNear = verses.findIndex((v) => v.near);
+  const nothing = s.settled && s.items.length === 0;
+  // Verses that hold every word but did not fit the list.
+  const listed = s.items.filter((it) => it.kind === 'verse').length;
+  const more = s.settled && listed >= SEARCH_VERSE_ROWS ? s.total - listed : 0;
   return (
     <>
       <div style={headerStyle(T)}>{count}</div>
       <div style={listScrollStyle()}>
         {s.noVersion && nothing && <ListEmpty>{INSTALL_HINT}</ListEmpty>}
         {!s.noVersion && nothing && <ListEmpty>No verses match “{s.query.trim()}”.</ListEmpty>}
-        {s.passages.length > 0 && <div style={listHeadingStyle(T)}>PASSAGES</div>}
-        {s.passages.map((p, i) => (
-          <Row key={p.key} index={i} title={p.title} body={p.meta} theme={T} accent={accent} highlighted={s.highlighted === i}
-            onHover={s.onHover} onPick={s.onPick} onActivate={s.onActivate} />
-        ))}
-        {s.passages.length > 0 && verses.length > 0 && firstNear !== 0 && <div style={listHeadingStyle(T)}>VERSES</div>}
-        {verses.map((v, j) => {
-          const i = s.passages.length + j;
+        {s.items.map((it, i) => {
+          const tokens = it.tokens ?? s.tokens;
           return (
-            <Fragment key={v.key}>
-              {j === firstNear && <div style={listHeadingStyle(T)}>CLOSE MATCHES</div>}
-              <Row index={i} title={v.ref} bodySegs={highlightTokens(v.text, s.tokens)} theme={T} accent={accent}
-                highlighted={s.highlighted === i} onHover={s.onHover} onPick={s.onPick} onActivate={s.onActivate} />
+            <Fragment key={it.key}>
+              {it.heading !== undefined && <div style={listHeadingStyle(T)}>{it.heading}</div>}
+              <Row
+                index={i}
+                title={it.title}
+                body={it.meta}
+                bodySegs={
+                  it.text === undefined
+                    ? undefined
+                    : it.kind === 'verse'
+                      ? highlightTokens(snippetAround(it.text, tokens, SNIPPET_LEAD), tokens, { strict: true, whole: true })
+                      : [{ text: it.text, hit: false }]
+                }
+                theme={T}
+                accent={accent}
+                highlighted={s.highlighted === i}
+                onHover={s.onHover}
+                onPick={s.onPick}
+                onActivate={s.onActivate}
+              />
             </Fragment>
           );
         })}
+        {more > 0 && (
+          <div data-search-more style={{ padding: '8px 10px', color: T.faint, fontSize: TYPE.small, textAlign: 'center', textWrap: 'balance' }}>
+            And {more} more. Another word will narrow it.
+          </div>
+        )}
       </div>
     </>
   );
