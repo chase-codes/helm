@@ -48,9 +48,11 @@ export function primaryBtnStyle(T: Theme, kind: VerbKind): CSSProperties {
 }
 
 /** Prev / next. Content-sized on purpose — they sit LEFT of the flex spacer, so their
- * widths can't push the verbs around. */
-export function transportGhostBtn(T: Theme): CSSProperties {
-  return {
+ * widths can't push the verbs around. `enabled: false` is the end of the list (the last
+ * section of a song): same footprint, faint words, no pointer, so a step that would do
+ * nothing says so before it is pressed. */
+export function transportGhostBtn(T: Theme, enabled = true): CSSProperties {
+  const base: CSSProperties = {
     height: '46px',
     padding: '0 16px',
     borderRadius: RADIUS.lg,
@@ -67,6 +69,7 @@ export function transportGhostBtn(T: Theme): CSSProperties {
     whiteSpace: 'nowrap',
     flexShrink: 0
   };
+  return enabled ? base : { ...base, color: T.faint, cursor: 'default' };
 }
 
 /** A page's own verb that sits LEFT of the spacer (Pre-service's secondary verb).

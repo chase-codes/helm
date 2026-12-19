@@ -16,6 +16,8 @@ import { railHint } from './railHints';
 import { RailHint } from './RailHint';
 
 const SECTION_HINT = railHint('section');
+/** Beside the label of a song's last section: `VERSE 4 · LAST`. */
+export const LAST_SECTION = 'LAST';
 
 export interface SectionRailProps {
   theme: Theme;
@@ -195,7 +197,17 @@ export function SectionRail({
           const isEditing = i === editingIndex;
           const header = (
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
-              <div style={secLabelStyle(isCued)}>{sc.label}</div>
+              <div style={secLabelStyle(isCued)}>
+                {sc.label}
+                {/* The end of the song, so the operator sees it coming (not on a
+                    one-section song, where there is nothing to come). */}
+                {i === sections.length - 1 && sections.length > 1 && (
+                  <span data-last-section style={{ color: T.faint }}>
+                    {' \u00b7 '}
+                    {LAST_SECTION}
+                  </span>
+                )}
+              </div>
               {isLive ? <LiveBadge theme={T} /> : isCued && <CuedBadge theme={T} />}
             </div>
           );

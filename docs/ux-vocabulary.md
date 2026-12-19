@@ -41,6 +41,11 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
 - **‹ Previous** and **Next ›**: the step buttons, identical on every page. The unit goes in
   the tooltip only: "Previous section", "Next verse", "Next paragraph", "Next slide",
   "Next card". Retired: `‹ Back`, `‹ Prev`, `Cue next ›`, `Next verse ›`, bare `‹` and `›`.
+  On Songs, at either end of the song the step that would do nothing fades, with the
+  tooltip `This is the last section` (or `first`).
+- **LAST**: beside the label of a song's last section in the Sections rail
+  (`VERSE 4 · LAST`, faint), so the end of the song is seen coming. Not on a song with one
+  section (`LAST_SECTION`, `SectionRail.tsx`).
 - **NOW SINGING**: the words before the section name on the Songs hero (`NOW SINGING ·
   VERSE 1`), only while that section is on the audience screen. A section that is cued but
   not live shows its name alone, as Scripture's hero shows its reference. Never over a
