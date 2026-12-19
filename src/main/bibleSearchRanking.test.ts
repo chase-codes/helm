@@ -1,5 +1,5 @@
 // The quality guard for verse search: real KJV, real index, ~25 operator queries with the
-// verse an operator means. Keep this green when touching verseScore / biblesRepo.search.
+// verse an operator means. Keep this green when touching verseIndex / biblesRepo.search.
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeAll, expect, test } from 'vitest'
@@ -41,23 +41,52 @@ const TOP1: [string, string][] = [
   ['bethlehem of judaea', 'Matthew:2:1'],
   ['armour of god', 'Ephesians:6:11'],
   ['fruit of the spirit', 'Galatians:5:22'],
-  ['fiery furnace', 'Daniel:3:6'],
+  ['fiery furnace', 'Daniel:3:17'],     // eight verses say it; the one people quote leads (famous.ts)
   ['lazarus come forth', 'John:11:43'],
   // what the pastor SAID, against what the KJV prints (wording.ts)
-  ['love your neighbor as yourself', 'Leviticus:19:18'],
+  ['love your neighbor as yourself', 'Matthew:22:39'],
   ['trust in the lord with all your heart', 'Proverbs:3:5'],
   ['ask and you shall receive', 'John:16:24'],
   ['greater love has no man than this', 'John:15:13'],
   ['god loves a cheerful giver', '2 Corinthians:9:7'],
   ['be still and know that i am god', 'Psalm:46:10'],
+  // many verses say it: the well-known one leads, not the first in the Bible
+  ['trust in the lord', 'Proverbs:3:5'],
+  ['wait upon the lord', 'Isaiah:40:31'],
+  ['this is the day', 'Psalm:118:24'],
+  ['judge not', 'Matthew:7:1'],
+  ['hear o israel', 'Deuteronomy:6:4'],
+  ['go ye therefore', 'Matthew:28:19'],
+  ['make a joyful noise', 'Psalm:100:1'],
+  ['be strong and of a good courage', 'Joshua:1:9'],
+  ['the just shall live by faith', 'Romans:1:17'],
+  ['shepherd', 'Psalm:23:1'],
+  // "if" is not "of": Exodus 22:25 says "of my people"
+  ['if my people', '2 Chronicles:7:14'],
+  // a small word wrong or extra, which the old all-words gate answered with nothing
+  ['if god is for us who can be against us', 'Romans:8:31'],
+  ['present your bodies as a living sacrifice', 'Romans:12:1'],
+  ['this is the day that the lord has made', 'Psalm:118:24'],
+  ['jesus christ is the same yesterday today and forever', 'Hebrews:13:8'],
+  ['on this rock i will build my church', 'Matthew:16:18'],
+  ['ask and it will be given to you', 'Matthew:7:7'],
+  ['rejoice in the lord always', 'Philippians:4:4'],
+  ['for all have sinned and fall short', 'Romans:3:23'],
+  ['do not be conformed to this world', 'Romans:12:2'],
+  ['for by grace you have been saved', 'Ephesians:2:8'],
+  ['greater is he who is in you than he who is in the world', '1 John:4:4'],
+  ['man looks at the outward appearance but the lord looks at the heart', '1 Samuel:16:7'],
+  ['be anxious for nothing', 'Philippians:4:6'],
+  ['the truth will set you free', 'John:8:32'],
+  ['come to me all who are weary', 'Matthew:11:28'],
 ]
 
 // [query, expected top CLOSE match] — no verse holds every word; the nearest one leads.
 const NEAR1: [string, string][] = [
   ['for god so loved the earth', 'John:3:16'],                                  // a misquote
   ['i can do all things through christ who strengthens me', 'Philippians:4:13'], // "which strengtheneth"
-  ['come to me all who are weary', 'Matthew:11:28'],
-  ['let the little children come to me', 'Matthew:19:14'],
+  ['let the little children come to me', 'Mark:10:14'],  // "Suffer the little children to come unto me"
+  ['wipe away every tear', 'Revelation:21:4'],
 ]
 
 for (const [q, want] of NEAR1) {
@@ -83,12 +112,13 @@ const TOP3: [string, string[]][] = [
   ['mustard seed', ['Matthew:13:31', 'Matthew:17:20']],
 ]
 
-test('a plain place name returns every mention, in canonical order', () => {
+test('a plain place name returns every mention: the best-known verse, then the order of the Bible', () => {
   const r = repo.search('bethlehem', 'kjv')
   expect(r.total).toBeGreaterThanOrEqual(50)
+  expect(verseKey(r.hits[0])).toBe('Micah:5:2')
   // Genesis 35:19, the first mention — this getbible KJV writes it "Beth–lehem" (en dash);
-  // foldCompoundNames joins it before indexing/scoring so it's found like any other verse.
-  expect(verseKey(r.hits[0])).toBe('Genesis:35:19')
+  // foldCompoundNames joins it before indexing so it's found like any other verse.
+  expect(verseKey(r.hits[1])).toBe('Genesis:35:19')
 })
 
 for (const [q, any] of TOP3) {
@@ -102,6 +132,30 @@ test('a word the KJV never uses returns nothing (passages layer covers it)', () 
   expect(repo.search('prodigal', 'kjv').total).toBe(0)
 })
 
+test('a verse that says most of it in order outranks one that merely holds every word', () => {
+  // Jeremiah 46:10 holds all nine words, scattered; Psalm 118:24 is what was meant.
+  const r = repo.search('this is the day that the lord has made', 'kjv')
+  expect(r.total).toBe(1)
+  expect(r.hits.slice(0, 2).map((h) => [verseKey(h), h.near ?? false])).toEqual([
+    ['Psalm:118:24', true],
+    ['Jeremiah:46:10', false],
+  ])
+})
+
+test('a finished word is not the start of a longer one: "you" is not "young"', () => {
+  expect(repo.search('young men shall see visions', 'kjv').hits.map(verseKey)).toContain('Acts:2:17')
+  const texts = repo.search('you free', 'kjv').hits.map((h) => h.text.toLowerCase())
+  expect(texts.length).toBeGreaterThan(0)
+  expect(texts.every((t) => /\b(you|ye|thee|thou)\b/.test(t))).toBe(true)
+})
+
+test('one book only: the words, among that book\'s verses', () => {
+  const r = repo.search('repent and be baptized', 'kjv', 50, 'Acts')
+  expect(verseKey(r.hits[0])).toBe('Acts:2:38')
+  expect(r.hits.every((h) => h.book === 'Acts')).toBe(true)
+  expect(repo.search('faith', 'kjv', 50, 'Romans').total).toBeGreaterThan(20)
+})
+
 test('a query that finds its verse never carries close matches', () => {
   expect(repo.search('jesus wept', 'kjv').hits.some((h) => h.near)).toBe(false)
   expect(repo.search('for god so loved the world', 'kjv').hits.some((h) => h.near)).toBe(false)
@@ -112,7 +166,8 @@ test('the close-match pass is fast enough for a keystroke, even on a long or sto
   repo.search('i can do all things through christ who strengthens me', 'kjv')
   repo.search('for god so loved the earth', 'kjv')
   repo.search('and the of zzzz', 'kjv')
-  expect(performance.now() - t0).toBeLessThan(400) // CI-safe; ~10 ms each on a laptop
+  repo.search('and the lord said unto', 'kjv')
+  expect(performance.now() - t0).toBeLessThan(400) // CI-safe; ~1 ms each on a laptop
 })
 
 test('a single-word query over 31k verses is fast enough for a keystroke', () => {
@@ -120,5 +175,5 @@ test('a single-word query over 31k verses is fast enough for a keystroke', () =>
   repo.search('love', 'kjv')
   repo.search('lord', 'kjv')
   repo.search('zacchaeus', 'kjv')
-  expect(performance.now() - t0).toBeLessThan(300) // CI-safe; real target is ~16 ms each
+  expect(performance.now() - t0).toBeLessThan(300) // CI-safe; ~1 ms each on a laptop
 })

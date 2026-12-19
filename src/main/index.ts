@@ -339,6 +339,16 @@ app.whenReady().then(() => {
   // third of a second on the full tape library). Do that shortly after launch, in the
   // background, so the operator's first search mid-service is as quick as the rest.
   setTimeout(() => void searchMessages('warm up the words', null).catch(() => {}), 4000)
+  // The same for verse search: its word list is built from the translation on first use
+  // (about a third of a second for a whole Bible), so build it for the translation the
+  // operator reads from before they type a word.
+  setTimeout(() => {
+    try {
+      biblesRepo.warmSearch(settingsRepo.get<string[]>('scriptureVersions', ['kjv'])[0] ?? 'kjv')
+    } catch {
+      // A search builds it on demand; a failed warm-up costs only that first wait.
+    }
+  }, 2500)
   const messagesScheduleRepo = createMessagesScheduleRepo(db)
   const songScheduleRepo = createSongScheduleRepo(db)
   const broadcastMessageInstallProgress = broadcastAll(CH.messageInstallProgress)

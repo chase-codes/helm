@@ -190,42 +190,6 @@ test('bookExtentAnyVersion returns {0, []} when no version is installed', () => 
   expect(repo.bookExtentAnyVersion('James')).toEqual({ chapters: 0, verseCounts: [] })
 })
 
-const ftsCount = (versionId: string): number =>
-  (db.prepare('SELECT count(*) AS n FROM verse_fts WHERE version_id = ?').get(versionId) as { n: number }).n
-
-test('install writes one verse_fts row per verse; uninstall removes them', () => {
-  repo.install(kjv)
-  expect(ftsCount('kjv')).toBe(3)
-  repo.uninstall('kjv')
-  expect(ftsCount('kjv')).toBe(0)
-})
-
-test('verse_fts MATCH finds verse text for the right version only', () => {
-  repo.install(kjv)
-  repo.install(esv)
-  const rows = db
-    .prepare('SELECT version_id AS v, book, chapter, verse FROM verse_fts WHERE verse_fts MATCH ? AND version_id = ?')
-    .all('"heaven"', 'kjv') as { v: string; book: string }[]
-  expect(rows).toEqual([{ v: 'kjv', book: 'Genesis', chapter: 1, verse: 1 }])
-})
-
-test('ensureSearchIndex backfills a version installed before the index existed', () => {
-  repo.install(kjv)
-  db.exec("DELETE FROM verse_fts WHERE version_id = 'kjv'") // simulate a pre-index install
-  expect(ftsCount('kjv')).toBe(0)
-  repo.ensureSearchIndex()
-  expect(ftsCount('kjv')).toBe(3)
-  repo.ensureSearchIndex() // idempotent
-  expect(ftsCount('kjv')).toBe(3)
-})
-
-test('verse_vocab lists the indexed terms', () => {
-  repo.install(kjv)
-  const terms = (db.prepare('SELECT term FROM verse_vocab').all() as { term: string }[]).map((r) => r.term)
-  expect(terms).toContain('beginning')
-  expect(terms).toContain('word')
-})
-
 const lukeKjv: NormalizedBible = {
   id: 'kjv2', abbr: 'KJV', name: 'KJV (Luke)', language: 'en',
   books: [{ name: 'Luke', chapters: [{ n: 19, verses: [
@@ -242,7 +206,14 @@ test('search: prefix match, total, version filter', () => {
   expect(r.versionId).toBe('kjv')
   expect(r.total).toBe(2)
   expect(r.hits.map((h) => `${h.book} ${h.chapter}:${h.verse}`)).toEqual(['Genesis 1:1', 'John 1:1'])
-  expect(repo.search('heavens', 'kjv').total).toBe(0) // "heavens" is ESV-only
+  // Each translation is searched in its own words: "word" is in both, "firmament" in neither.
+  expect(repo.search('heavens', 'esv').hits.map((h) => h.text)).toEqual(['In the beginning, God created the heavens and the earth.'])
+  expect(repo.search('firmament', 'kjv').total).toBe(0)
+})
+
+test('search: another ending of the word counts (heavens finds heaven)', () => {
+  repo.install(kjv)
+  expect(repo.search('heavens', 'kjv').hits.map((h) => `${h.book} ${h.chapter}:${h.verse}`)).toEqual(['Genesis 1:1'])
 })
 
 test('search: AND across words', () => {
@@ -275,11 +246,19 @@ test('search: empty / punctuation-only query returns nothing', () => {
   expect(repo.search('"', 'kjv')).toEqual({ hits: [], total: 0, versionId: 'kjv' })
 })
 
-test('search: vocabulary cache is refreshed by a later install', () => {
+test('search: the index follows a later install and an uninstall', () => {
   repo.install(kjv)
-  expect(repo.search('zacchaeus', 'kjv2').total).toBe(0) // kjv2 not installed; also warms the vocab cache
+  expect(repo.search('zacchaeus', 'kjv2').total).toBe(0) // kjv2 not installed
   repo.install(lukeKjv)
   expect(repo.search('zacchaeus', 'kjv2').total).toBe(2)
+  repo.uninstall('kjv2')
+  expect(repo.search('zacchaeus', 'kjv2').total).toBe(0)
+})
+
+test('warmSearch builds the index ahead of the first search', () => {
+  repo.install(lukeKjv)
+  repo.warmSearch('kjv2')
+  expect(repo.search('jesus wept', 'kjv2').total).toBe(1)
 })
 
 const weptVsWent: NormalizedBible = {
@@ -312,12 +291,13 @@ test('search: an en-dash compound name is indexed solid; the returned text keeps
   expect(hits[0].text).toBe('And Rachel died, and was buried in the way to Ephrath, which is Beth\u2013lehem.')
 })
 
-test('search: total counts SCORED hits, not the coarser FTS candidates', () => {
+test('search: the word still being typed matches from its first letter; a finished one must be a word', () => {
   repo.install(kjv)
-  // FTS's `"wo"*` prefix-matches "word" in John 1:1, but the scorer gives no prefix
-  // credit below 3 characters — so the gate rejects the only candidate. The header must
-  // say 0, not 1: a total with an empty list under it is a lie the operator can see.
-  const r = repo.search('beginning wo', 'kjv')
+  // "wo" with no space after it is "word" on its way. With a space it is a finished word
+  // this translation does not have, and the header must say 0, not 1: a total with an
+  // empty list under it is a lie the operator can see.
+  expect(repo.search('beginning wo', 'kjv').hits.map((h) => h.book)).toEqual(['John'])
+  const r = repo.search('beginning wo ', 'kjv')
   expect(r.hits).toEqual([])
   expect(r.total).toBe(0)
 })
@@ -325,10 +305,11 @@ test('search: total counts SCORED hits, not the coarser FTS candidates', () => {
 test('search: limit pages the hits; total stays the full scored count', () => {
   repo.install(lukeKjv)
   const all = repo.search('"which was"', 'kjv2')
-  expect(all.hits.map((h) => h.verse)).toEqual([2, 10])
+  // Both say it; the better-known verse leads (famous.ts), then the order of the Bible.
+  expect(all.hits.map((h) => h.verse)).toEqual([10, 2])
   const one = repo.search('"which was"', 'kjv2', 1)
   expect(one.hits).toHaveLength(1)
-  expect(one.total).toBe(2) // rankVerses' own default limit must not cap the count
+  expect(one.total).toBe(2) // the page size must not cap the count
 })
 
 test('search: a query with no token of 3+ characters matches nothing', () => {
@@ -336,16 +317,23 @@ test('search: a query with no token of 3+ characters matches nothing', () => {
   expect(repo.search('th', 'kjv')).toEqual({ hits: [], total: 0, versionId: 'kjv' })
 })
 
-// The FTS gate must tokenize the way norm() does: "Lord's" is one term "lords", not
-// "lord"/"s". A pre-norm index split it, so possessive queries only survived via typo
-// expansion ("lords" fuzzed to "lord"), polluting retrieval and ranking.
-test('indexes verses norm()-tokenized so possessives hit the FTS gate', () => {
+// The index must split words the way norm() does: "Lord's" is one word "lords", not
+// "lord" and "s".
+test('a possessive is one word, found as typed', () => {
   repo.install({
     id: 'kjv2', abbr: 'KJV', name: 'KJV', language: 'en',
     books: [{ name: 'Psalms', chapters: [{ n: 118, verses: [{ n: 23, text: "This is the LORD'S doing; it is marvellous in our eyes." }] }] }]
   })
-  const n = (db.prepare(`SELECT count(*) AS n FROM verse_fts WHERE verse_fts MATCH '"lords"'`).get() as { n: number }).n
-  expect(n).toBe(1)
+  expect(repo.search("lord's doing", 'kjv2').total).toBe(1)
+  expect(repo.search('lords doing', 'kjv2').total).toBe(1)
+})
+
+test('search: one book only', () => {
+  repo.install(lukeKjv)
+  expect(repo.search('was', 'kjv2').total).toBe(2)
+  expect(repo.search('jesus', 'kjv2', 50, 'Luke').total).toBe(0)
+  expect(repo.search('jesus', 'kjv2', 50, 'John').hits.map((h) => h.verse)).toEqual([35])
+  expect(repo.search('jesus', 'kjv2', 50, 'Nowhere')).toEqual({ hits: [], total: 0, versionId: 'kjv2' })
 })
 
 test('search: another era\'s wording finds the verse (your → thy, modern → KJV)', () => {

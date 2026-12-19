@@ -446,7 +446,14 @@ export interface ChapterData {
 export interface BookExtent { chapters: number; verseCounts: number[] } // verseCounts[chapterIndex0] = verses in chapter (index+1)
 export type { VerseHit } from './search/verseScore';
 export type { FeedbackContext, FeedbackPayload, FeedbackSendResult, FeedbackType } from './feedbackIssue';
-export interface VerseSearchResult { hits: import('./search/verseScore').VerseHit[]; total: number; versionId: string }
+export interface VerseSearchResult {
+  hits: import('./search/verseScore').VerseHit[];
+  /** Verses holding every word typed. Close matches (`near`) are not counted. */
+  total: number;
+  versionId: string;
+  /** A verse says the whole query, word for word and in order: the search is answered. */
+  phrase?: boolean;
+}
 export interface ScriptureReading { id: string; book: string; ch: number; from: number; to: number }
 export interface NormalizedBible {
   id: string; abbr: string; name: string; language: string;
@@ -559,7 +566,8 @@ export interface HelmApi {
     uninstall(id: string): Promise<BibleManifestEntry[]>;
     getChapter(book: string, chapter: number): Promise<ChapterData>;
     bookExtent(book: string): Promise<BookExtent>;
-    search(q: string, versionId: string): Promise<VerseSearchResult>;
+    /** `book` keeps the search to one book. */
+    search(q: string, versionId: string, book?: string): Promise<VerseSearchResult>;
     onProgress(cb: (p: BibleInstallProgress) => void): () => void;
   };
   schedule: {

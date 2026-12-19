@@ -22,8 +22,6 @@ function seedPreNormDb(): Database.Database {
     .run('kjv', 'KJV', 'King James Version', 'en', 1);
   db.prepare('INSERT INTO verses (version_id, book, chapter, verse, text) VALUES (?,?,?,?,?)')
     .run('kjv', 'Psalms', 118, 23, "This is the LORD'S doing; it is marvellous in our eyes.");
-  db.prepare('INSERT INTO verse_fts (version_id, book, chapter, verse, text) VALUES (?,?,?,?,?)')
-    .run('kjv', 'Psalms', 118, 23, "This is the LORD'S doing; it is marvellous in our eyes.");
   return db;
 }
 
@@ -35,11 +33,11 @@ test('rebuilds a pre-norm index on version mismatch: apostrophe words become sea
   expect(createSongsRepo(db).search("i'd", 'all')).toHaveLength(0); // the bug, pre-rebuild
 
   ensureFtsNormVersion(db);
-  createBiblesRepo(db).ensureSearchIndex(); // verse_fts is wiped above and backfilled here, as openDb does
 
   expect(createSongsRepo(db).search("i'd", 'all').map((x) => x.song.title)).toContain("I'd Rather Have Jesus");
   expect(matchCount(db, 'paragraph_fts', '"id"*')).toBe(1);
-  expect(matchCount(db, 'verse_fts', '"lords"')).toBe(1);
+  // Verses need no rebuild: their index is built in memory from the verses table.
+  expect(createBiblesRepo(db).search('lords doing', 'kjv').total).toBe(1);
 });
 
 test('a current stamp skips the rebuild; a bumped version triggers it again', () => {
