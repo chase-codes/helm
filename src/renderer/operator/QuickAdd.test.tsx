@@ -388,3 +388,51 @@ describe('QuickAdd edit mode', () => {
     expect((screen.getByPlaceholderText(/Paste lyrics here/) as HTMLTextAreaElement).value).toContain('Amazing grace');
   });
 });
+
+describe('QuickAdd paste from SongSelect', () => {
+  const SONGSELECT =
+    'Amazing Grace (My Chains Are Gone)\n\nVerse 1\nAmazing grace\n\nChorus\nMy chains are gone\n\n' +
+    'CCLI Song # 4768151\nChris Tomlin | John Newton\n© 2006 sixsteps Music\n' +
+    'For use solely with the SongSelect® Terms of Use. All rights reserved. www.ccli.com\nCCLI License # 1234567'
+  const paste = (el: HTMLElement, text: string): void => {
+    fireEvent.paste(el, { clipboardData: { getData: () => text } })
+  }
+
+  it('fills title and author, keeps only the sections, and saves the CCLI number', async () => {
+    const add = vi.fn().mockResolvedValue({ id: 's1', title: 'x', author: '', sections: [], source: '', createdAt: 1 })
+    ;(window as unknown as { helm: unknown }).helm = { songs: { add } }
+    renderQuickAdd()
+    const lyrics = screen.getByPlaceholderText(/Paste lyrics here/) as HTMLTextAreaElement
+    paste(lyrics, SONGSELECT)
+    expect(lyrics.value).toBe('Verse 1\nAmazing grace\n\nChorus\nMy chains are gone')
+    expect((screen.getByPlaceholderText('Song title') as HTMLInputElement).value).toBe('Amazing Grace (My Chains Are Gone)')
+    expect((screen.getByPlaceholderText('Author (optional)') as HTMLInputElement).value).toBe('Chris Tomlin, John Newton')
+    expect(screen.getByText(/PREVIEW · 2 slides/)).toBeTruthy()
+    fireEvent.click(screen.getByText('Add to library'))
+    await waitFor(() =>
+      expect(add).toHaveBeenCalledWith({
+        title: 'Amazing Grace (My Chains Are Gone)',
+        author: 'Chris Tomlin, John Newton',
+        text: 'Verse 1\nAmazing grace\n\nChorus\nMy chains are gone',
+        ccli: '4768151'
+      })
+    )
+  })
+
+  it('never overwrites a title or author already typed', () => {
+    renderQuickAdd('My Title')
+    fireEvent.change(screen.getByPlaceholderText('Author (optional)'), { target: { value: 'Me' } })
+    paste(screen.getByPlaceholderText(/Paste lyrics here/), SONGSELECT)
+    expect((screen.getByPlaceholderText('Song title') as HTMLInputElement).value).toBe('My Title')
+    expect((screen.getByPlaceholderText('Author (optional)') as HTMLInputElement).value).toBe('Me')
+  })
+
+  it('lets an ordinary paste through untouched', () => {
+    renderQuickAdd()
+    const lyrics = screen.getByPlaceholderText(/Paste lyrics here/) as HTMLTextAreaElement
+    const event = fireEvent.paste(lyrics, { clipboardData: { getData: () => 'Verse 1\nLine' } })
+    // Not prevented: the browser's own paste puts the text in.
+    expect(event).toBe(true)
+    expect((screen.getByPlaceholderText('Song title') as HTMLInputElement).value).toBe('')
+  })
+})
