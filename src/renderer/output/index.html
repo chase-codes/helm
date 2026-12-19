@@ -3,16 +3,14 @@
   <head>
     <meta charset="UTF-8" />
     <title>Helm — Output</title>
-    <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
+    <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
+         Every typeface is bundled (shared/fonts.ts); nothing is fetched at launch. A stylesheet
+         linked from the network holds the first paint until it answers, and on a network that
+         connects but never answers that left this window blank for 30 seconds. `data:` in
+         font-src is for the small font subsets the build inlines. -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: helm-media:; media-src 'self' helm-media:; connect-src 'self' helm-media:"
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,16..72,400;0,16..72,500;1,16..72,400;1,16..72,500&family=JetBrains+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: helm-media:; media-src 'self' helm-media:; connect-src 'self' helm-media:"
     />
   </head>
 

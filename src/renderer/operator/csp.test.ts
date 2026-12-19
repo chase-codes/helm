@@ -21,3 +21,16 @@ describe('renderer CSP allows the helm-media scheme', () => {
     });
   }
 });
+
+// Both windows draw with bundled typefaces only. A stylesheet or font linked from the
+// network holds the first paint until it answers: on a network that connects but never
+// answers, the operator window and every projector window stayed blank for 30 seconds.
+describe('renderer pages load nothing from the network', () => {
+  for (const file of FILES) {
+    it(`${file} links no remote stylesheet, font or script`, () => {
+      const html = readFileSync(file, 'utf8');
+      const tags = html.replace(/<!--[\s\S]*?-->/g, '');
+      expect(tags).not.toMatch(/https?:\/\//);
+    });
+  }
+});
