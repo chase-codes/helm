@@ -41,7 +41,8 @@ const NO_OVERRIDES: HotkeyOverrides = {};
  *
  * Nothing under it can be clicked, so a walkthrough can never put something on the
  * screen. From the keyboard: Right or Enter is Next ›, Left is ‹ Previous, Escape ends
- * it. Those keys stop here, in the capture phase, and never reach the page.
+ * it. Every key stops here, in the capture phase, and never reaches the page: not the
+ * shortcuts a tip shows, and not Release screens, which works even behind Settings.
  */
 export function TourOverlay({ tour, index, onNext, onPrevious, onEnd, hotkeyOverrides = NO_OVERRIDES }: TourOverlayProps): JSX.Element {
   const T = useContext(ThemeCtx);
@@ -105,6 +106,10 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd, hotkeyOver
           btns[(at + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
         });
       }
+      // Every other key stops here too, with its default left alone. A tip draws real
+      // keys on its card (Release screens, a section jump), and a key the operator tries
+      // while reading must not act on the page or the screens under the overlay.
+      else e.stopPropagation();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);

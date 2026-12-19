@@ -540,9 +540,10 @@ Not a thirteenth rule, but a surface that leans on several. The walkthrough
 tour after an update, and for Tips and tricks: `tours.ts` holds the steps as data,
 `TourOverlay.tsx` draws any of them. What it promises:
 
-- **It can never touch the screen.** Nothing under the overlay can be clicked, its keys
-  (Right, Enter, Left, Escape) stop in the capture phase, and App treats an open tour as
-  an open dialog, so Enter never reaches Go live. It does not open at launch while
+- **It can never touch the screen.** Nothing under the overlay can be clicked, and every
+  key stops at the overlay in the capture phase: its own (Right, Enter, Left, Escape) and
+  any other, Release screens included, so a key a tip shows can be tried without it
+  doing anything. App also treats an open tour as an open dialog. It does not open at launch while
   something is live (`tourAtLaunch`, `tourState.ts`); the next launch asks again.
 - **It is shown once.** However a tour ends (Done, Skip, Escape), the profile remembers
   its id under the `tours` setting. The first-run walkthrough also marks every what's-new

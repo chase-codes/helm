@@ -78,7 +78,7 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   opens by itself. `See tips and tricks`, the outlined button beside `Start the
   walkthrough`, and Help → Show Tips and Tricks start it. A tip is a **tip**; the set is
   always **Tips and tricks**, never hints, shortcuts guide or cheat sheet. Its last step
-  is titled `That’s the tips`.
+  is titled `That’s all the tips`.
 - **Click, double-click, Shift-click**: operator copy never says tap.
 - **Schedule**: this Sunday's list on a page. **Library**: every Sunday's store
   (`SONG LIBRARY`).

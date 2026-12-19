@@ -542,7 +542,7 @@ export const TIPS: Tour = {
     },
     {
       id: 'done',
-      title: 'That’s the tips',
+      title: 'That’s all the tips',
       body: [
         'To see them again, open Settings → Walkthrough, or the Help menu.',
         'Is something missing, or slower than it should be? The speech-bubble button in the header sends it straight to us.'

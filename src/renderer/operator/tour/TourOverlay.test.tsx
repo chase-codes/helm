@@ -99,6 +99,10 @@ describe('TourOverlay', () => {
     document.addEventListener('keydown', page);
     show(1);
     for (const k of ['Enter', 'Escape', 'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Tab']) key(k);
+    // The keys a tip shows, and a rebound Next (a clicker's PageDown), stop here as well.
+    for (const k of ['c', '3', 'PageDown', 'Delete', '/']) key(k);
+    fireEvent.keyDown(document.body, { key: 'b', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'b', metaKey: true });
     document.removeEventListener('keydown', page);
     expect(page).not.toHaveBeenCalled();
   });
