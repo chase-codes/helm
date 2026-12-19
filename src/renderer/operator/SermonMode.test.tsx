@@ -3022,6 +3022,114 @@ describe('SermonMode — verse text search from the entry', () => {
     await waitFor(() => expect((document.querySelector('[data-ghost-text]') as HTMLElement | null)?.textContent).toBe('tthew'))
     expect(search).not.toHaveBeenCalled()
   })
+
+  it('a misspelt reference is offered as the first row, and Shift+Enter takes it', async () => {
+    const { resolveChapter, resolveSecondChapter, take, goLive } = installHelmStub(NOTHING_LIVE, [], { verseSearch: hits }, { book: 'Luke', ch: 19, data: LUKE_19 })
+    render(<Harness />)
+    resolveChapter()
+    resolveSecondChapter()
+    await waitFor(() => expect(entry()).toBeTruthy())
+    fireEvent.focus(entry())
+    // "lue" is no book, so the strict entry is searching words by now.
+    typeInEntry('luek 19 5')
+    await waitFor(() => expect(screen.getByText('REFERENCE')).toBeTruthy())
+    const row = resultRow('Luke 19:5')
+    expect(row.getAttribute('data-search-row')).toBe('0')
+    expect(row.getAttribute('data-highlighted')).toBe('true')
+    expect(row.textContent).toContain('Zaccheus, make haste')
+    // Numbers in a reference are not story titles: no PASSAGES under it.
+    expect(screen.queryByText('PASSAGES')).toBeNull()
+    fireEvent.keyDown(entry(), { key: 'Enter', shiftKey: true })
+    await waitFor(() => expect(take).toHaveBeenCalled())
+    expect(take.mock.calls[0][0]).toBe('scr:Luke:19:5')
+    expect(goLive).not.toHaveBeenCalled()
+  })
+
+  it('Enter on a misspelt reference puts the real one in the entry', async () => {
+    const { resolveChapter, resolveSecondChapter } = installHelmStub(NOTHING_LIVE, [], { verseSearch: hits }, { book: 'Luke', ch: 19, data: LUKE_19 })
+    render(<Harness />)
+    resolveChapter()
+    resolveSecondChapter()
+    await waitFor(() => expect(entry()).toBeTruthy())
+    fireEvent.focus(entry())
+    typeInEntry('luek 19 5')
+    await waitFor(() => expect(resultRow('Luke 19:5')).toBeTruthy())
+    fireEvent.keyDown(entry(), { key: 'Enter' })
+    await waitFor(() => expect((entry() as HTMLInputElement).value).toBe('Luke 19:5'))
+    expect(document.querySelector('[data-search-row]')).toBeNull()
+  })
+
+  it('words after a book are looked for in that book as well', async () => {
+    const { resolveChapter, search } = installHelmStub(NOTHING_LIVE, [], {
+      verseSearch: (q) =>
+        q === 'haste'
+          ? { hits: [{ book: 'Luke', chapter: 19, verse: 5, text: 'Zaccheus, make haste' }], total: 1 }
+          : { hits: [{ book: 'Genesis', chapter: 19, verse: 22, text: 'Haste thee, escape thither, said Luke' }], total: 1 }
+    })
+    render(<Harness />)
+    resolveChapter()
+    await waitFor(() => expect(entry()).toBeTruthy())
+    fireEvent.focus(entry())
+    typeInEntry('luke haste')
+    await waitFor(() => expect(screen.getByText('1 IN LUKE · KJV')).toBeTruthy())
+    expect(search).toHaveBeenCalledWith('luke haste', 'kjv')
+    expect(search).toHaveBeenCalledWith('haste', 'kjv', 'Luke')
+    expect(screen.getByText('IN LUKE')).toBeTruthy()
+    // Passages matched by name still lead; among the verses, the book's own come first.
+    const verses = Array.from(document.querySelectorAll('[data-search-row]'))
+      .filter((r) => r.querySelector('[data-row-meta]') === null)
+      .map((r) => r.querySelector('[data-row-title]')?.textContent)
+    expect(verses).toEqual(['Luke 19:5', 'Genesis 19:22'])
+  })
+})
+
+describe('SermonMode: a bare number is a verse of the chapter on the rail', () => {
+  const ghostText = (): string | undefined => (document.querySelector('[data-ghost-text]') as HTMLElement | null)?.textContent?.trim()
+  const land = async (): Promise<ReturnType<typeof installHelmStub>> => {
+    const stub = installHelmStub()
+    render(<Harness />)
+    stub.resolveChapter()
+    await waitFor(() => expect(screen.getByText('And God said, Let there be light')).toBeTruthy())
+    fireEvent.focus(entry())
+    return stub
+  }
+
+  it('the ghost says where the number leads, and Shift+Enter takes that verse', async () => {
+    const { take, goLive, search } = await land()
+    typeInEntry('3')
+    await waitFor(() => expect(ghostText()).toBe('→ Genesis 1:3'))
+    fireEvent.keyDown(entry(), { key: 'Enter', shiftKey: true })
+    await waitFor(() => expect(take).toHaveBeenCalled())
+    expect(take.mock.calls[0][0]).toBe('scr:Genesis:1:3')
+    expect(goLive).not.toHaveBeenCalled()
+    expect((entry() as HTMLInputElement).value).toBe('')
+    expect(search).not.toHaveBeenCalled()
+  })
+
+  it('Enter files the verse the number names', async () => {
+    const { add } = await land()
+    typeInEntry('2-4')
+    await waitFor(() => expect(ghostText()).toBe('→ Genesis 1:2–4'))
+    fireEvent.keyDown(entry(), { key: 'Enter' })
+    await waitFor(() => expect(add).toHaveBeenCalledWith({ book: 'Genesis', ch: 1, from: 2, to: 4 }))
+  })
+
+  it('Tab turns the number into the whole reference in the entry', async () => {
+    await land()
+    typeInEntry('3')
+    await waitFor(() => expect(ghostText()).toBe('→ Genesis 1:3'))
+    fireEvent.keyDown(entry(), { key: 'Tab' })
+    await waitFor(() => expect((entry() as HTMLInputElement).value).toBe('Genesis 1:3'))
+    expect(ghostText()).toBeUndefined()
+  })
+
+  it('a number that goes on to be a numbered book is that book, not a verse', async () => {
+    await land()
+    typeInEntry('1')
+    await waitFor(() => expect(ghostText()).toBe('→ Genesis 1:1'))
+    typeInEntry(' jo')
+    await waitFor(() => expect(ghostText()).toBe('hn'))
+  })
 })
 
 describe('SermonMode: a schedule click while scripture is live queues it (decision 3)', () => {

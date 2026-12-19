@@ -196,3 +196,18 @@ test('matching the whole table is cheap enough to run on a keystroke', () => {
   for (const q of ['resurrection', 'jesus feeds the 5000', 'the lord is my shepherd', 'love', 'zacch']) matchPassages(q)
   expect(performance.now() - t0).toBeLessThan(250) // CI-safe; a few ms each on a laptop
 })
+
+test('named: true when the words name the story, false when they quote a line from it', () => {
+  expect(matchPassages('prodigal son')[0]).toMatchObject({ title: 'The Prodigal Son', named: true })
+  expect(matchPassages('fruit of the spirit')[0]).toMatchObject({ title: 'The Fruit of the Spirit', named: true })
+  // A line from the passage: verse search has the very verse, so the caller lets it lead.
+  expect(matchPassages('thoughts of peace')[0]).toMatchObject({ title: 'Plans to Prosper You', named: false })
+  expect(matchPassages('new every morning')[0]).toMatchObject({ title: 'Great Is Thy Faithfulness', named: false })
+})
+
+test('lines people remember from newer translations still find the KJV passage', () => {
+  expect(titles('plans to prosper you and not to harm you')[0]).toBe('Plans to Prosper You')
+  expect(titles('a future and a hope')[0]).toBe('Plans to Prosper You')
+  expect(titles('his mercies never come to an end')[0]).toBe('Great Is Thy Faithfulness')
+  expect(titles('you reap what you sow')[0]).toBe('Bear One Another\'s Burdens')
+})

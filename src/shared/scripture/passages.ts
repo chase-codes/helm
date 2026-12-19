@@ -17,7 +17,13 @@ import { canonicalBookIndex } from './books'
 export interface PassageRef { book: string; ch: number; from: number; to: number }
 export interface Story { title: string; aliases: string[]; refs: PassageRef[] }
 /** One result row: a story at one of the places it is told. */
-export interface Passage extends PassageRef { title: string }
+export interface Passage extends PassageRef {
+  title: string
+  /** The query names the story by its title ("prodigal son"), rather than quoting a line
+   * from it ("for god so loved"). A quoted line is also a verse, and verse search finds
+   * the very verse; a title is only here. */
+  named: boolean
+}
 
 /** `'Matthew 28:1-10; Mark 16:1-8'` → refs. One chapter per ref (a ParsedRef is one
  * chapter); a story that runs across chapters lists each chapter as its own ref. */
@@ -230,10 +236,10 @@ export const STORIES: Story[] = [
   S('Jeremiah\'s Call', 'Jeremiah 1:4-10', 'before i formed thee', 'i am a child'),
   S('The Heart Is Deceitful', 'Jeremiah 17:5-10', 'deceitful above all things', 'blessed is the man that trusteth in the lord'),
   S('The Potter and the Clay', 'Jeremiah 18:1-12; Isaiah 64:8', 'potter', 'clay', 'potters house'),
-  S('Plans to Prosper You', 'Jeremiah 29:10-14', 'thoughts of peace', 'plans to prosper', 'expected end', 'jeremiah 29 11', 'i know the thoughts that i think toward you', 'ye shall seek me and find me'),
+  S('Plans to Prosper You', 'Jeremiah 29:10-14', 'thoughts of peace', 'plans to prosper', 'plans to prosper you and not to harm you', 'a future and a hope', 'expected end', 'jeremiah 29 11', 'i know the thoughts that i think toward you', 'ye shall seek me and find me'),
   S('The New Covenant', 'Jeremiah 31:31-34; Hebrews 8:6-13', 'new covenant', 'law in their inward parts'),
   S('Call unto Me', 'Jeremiah 33:1-3', 'call unto me and i will answer thee', 'great and mighty things'),
-  S('Great Is Thy Faithfulness', 'Lamentations 3:19-26', 'new every morning', 'great is thy faithfulness', 'his compassions fail not'),
+  S('Great Is Thy Faithfulness', 'Lamentations 3:19-26', 'new every morning', 'great is thy faithfulness', 'his compassions fail not', 'his mercies never come to an end', 'the steadfast love of the lord never ceases'),
   S('Ezekiel\'s Vision', 'Ezekiel 1:1-28', 'wheel in the middle of a wheel', 'four living creatures'),
   S('The Watchman', 'Ezekiel 33:1-11', 'watchman on the wall', 'blood will i require at thine hand'),
   S('A New Heart', 'Ezekiel 36:22-28', 'heart of stone', 'heart of flesh', 'new spirit'),
@@ -514,7 +520,7 @@ export const STORIES: Story[] = [
   S('Sons of God Through Faith', 'Galatians 3:23-29; Galatians 4:1-7', 'neither jew nor greek', 'schoolmaster', 'fulness of the time', 'heir of god through christ'),
   S('Stand Fast in Liberty', 'Galatians 5:1-15', 'liberty wherewith christ hath made us free', 'yoke of bondage', 'faith which worketh by love'),
   S('The Fruit of the Spirit', 'Galatians 5:16-26', 'fruit of the spirit', 'works of the flesh', 'walk in the spirit', 'love joy peace'),
-  S('Bear One Another\'s Burdens', 'Galatians 6:1-10', 'bear ye one anothers burdens', 'whatsoever a man soweth', 'be not weary in well doing', 'god is not mocked', 'sowing and reaping'),
+  S('Bear One Another\'s Burdens', 'Galatians 6:1-10', 'bear ye one anothers burdens', 'whatsoever a man soweth', 'be not weary in well doing', 'god is not mocked', 'sowing and reaping', 'you reap what you sow'),
   S('Every Spiritual Blessing', 'Ephesians 1:3-14', 'chosen us in him before the foundation of the world', 'sealed with that holy spirit of promise', 'accepted in the beloved'),
   S('Paul\'s Prayer for the Ephesians', 'Ephesians 1:15-23; Ephesians 3:14-21', 'eyes of your understanding', 'exceeding abundantly above all that we ask or think', 'breadth and length and depth and height', 'rooted and grounded in love'),
   S('Saved by Grace', 'Ephesians 2:1-10', 'by grace are ye saved', 'not of works', 'his workmanship', 'dead in trespasses and sins', 'grace through faith'),
@@ -712,6 +718,6 @@ export function matchPassages(q: string, limit = PASSAGE_ROWS): Passage[] {
       for (let i = 0; i < 3; i++) if (a.ix.order[i] !== b.ix.order[i]) return a.ix.order[i] - b.ix.order[i]
       return 0
     })
-    .flatMap((x) => x.ix.s.refs.map((r) => ({ title: x.ix.s.title, ...r })))
+    .flatMap((x) => x.ix.s.refs.map((r) => ({ title: x.ix.s.title, named: x.titled === 1, ...r })))
     .slice(0, limit)
 }

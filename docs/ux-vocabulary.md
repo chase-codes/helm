@@ -195,6 +195,26 @@ search is typed the rail shows the results alone, from either tab; clearing the 
 brings the tab back. A set longer than the rail scrolls itself to keep the queued song (or
 the live or cued one) in view.
 
+## Scripture search
+
+Typing words that are not a reference into the Scripture entry (the track's, or the
+pre-service card editor's) lists what they find in place of the schedule
+(`ScriptureSearchResults.tsx`, `useVerseSearch.ts`). Enter picks the highlighted row into
+the entry; Shift+Enter or a double-click takes it to the screen.
+
+| Word | Means | Where it appears |
+|---|---|---|
+| **12 VERSES · KJV** | How many verses hold every word typed, in the translation read from. Not the number of rows: near misses and stories are not counted. `1 VERSE`. | The line above the results |
+| **3 IN ACTS · KJV** | The same count when a book was typed first (`acts repent`) and that book has matches: the verses in that book. | The line above the results |
+| **REFERENCE** | What was typed, read as a reference after all: a misspelt book (`phillipians 4 13`), a spoken form (`first john 4 8`, `john chapter 3 verse 16`). The row is the reference over the verse's words. Always first. | Heading over the first row |
+| **PASSAGES** | Stories and well-known passages found by name or by a line from them, one row per place the story is told. | Heading in the results |
+| **IN ACTS** | Verses that hold the words typed after a book's name, in that book. | Heading in the results, the book in capitals |
+| **VERSES** | Verses that hold every word. The heading shows only when another list sits above. | Heading in the results |
+| **CLOSE MATCHES** | Verses that miss one word of several, for a line remembered almost right. At most five, after everything else. | Heading at the end of the results |
+| **And 11 more. Another word will narrow it.** | The list shows fifty verses; this says how many more matched. | A faint line under the last row |
+| **No verses match “…”.** | Nothing was found: no reference, story, verse or close match. | The empty results |
+| **→ John 3:16** | Where a number typed on its own leads: `16` is verse 16 of the chapter on the rail, `4:2` chapter 4 verse 2 of that book. Tab puts the whole reference in the entry. Scripture track only. | The entry's ghost |
+
 ## Import notes
 
 `+ Import notes` on the Scripture rail, under the add chip (`NotesImport.tsx`,

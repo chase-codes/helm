@@ -79,3 +79,13 @@ test('bolds a small word only beside another bold word', () => {
   const segs = highlightTokens('One of them heard the trump of God.', ['trump', 'of', 'god'], { strict: true, modern: false });
   expect(segs.filter((x) => x.hit).map((x) => x.text)).toEqual(['trump', 'of', 'God']);
 });
+
+test('whole: a word the text holds whole does not bold the longer words that start with it', () => {
+  const hits = (text: string, q: string[]): string[] =>
+    highlightTokens(text, q, { strict: true, whole: true }).filter((x) => x.hit).map((x) => x.text);
+  expect(hits('The LORD is my shepherd; there is nothing for them to want.', ['the', 'lord'])).toEqual(['The', 'LORD']);
+  // Another ending of the word is still the word.
+  expect(hits('He loved them, and loveth them still, O lovely one', ['love'])).toEqual(['loved', 'loveth']);
+  // A word cut short has nothing whole to prefer, so it bolds what it starts.
+  expect(hits('For God so loved the world', ['lov'])).toEqual(['loved']);
+});
