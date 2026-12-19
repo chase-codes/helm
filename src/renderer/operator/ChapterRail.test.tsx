@@ -43,14 +43,14 @@ describe('ChapterRail', () => {
   })
 
   it('scales verse preview text with the panel width, like the songs section rail', () => {
-    // width/24 clamped to 13–18px — the SectionRail formula, copied verbatim.
+    // width/24 clamped to 13–26px — the SectionRail formula, copied verbatim.
     render(<ChapterRail {...baseProps} width={240} />)
     let el = screen.getByText('verse 3 text') as HTMLElement
     expect(el.style.fontSize).toBe('13px') // 240/24 = 10 → floor 13
     cleanup()
     render(<ChapterRail {...baseProps} width={480} />)
     el = screen.getByText('verse 3 text') as HTMLElement
-    expect(el.style.fontSize).toBe('18px') // 480/24 = 20 → ceiling 18
+    expect(el.style.fontSize).toBe('20px') // 480/24 = 20, past the old 18px stop
     cleanup()
     render(<ChapterRail {...baseProps} width={360} />)
     el = screen.getByText('verse 3 text') as HTMLElement
