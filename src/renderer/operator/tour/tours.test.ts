@@ -63,6 +63,14 @@ describe('the walkthrough', () => {
   const words = (id: string): string => WELCOME.steps.find((s) => s.id === id)!.body.join(' ');
   const last = WELCOME.steps.at(-1)!.body.join(' ');
 
+  // Chase, 2026-12-19: walk the tabs. Pre-service, then Songs, then Sermon.
+  it.each([WELCOME, TIPS].map((t) => [t.id, t] as const))('%s takes the pages in the order of the tabs', (_id, t) => {
+    const first = (page: string): number => t.steps.findIndex((s) => s.page === page && !s.settings);
+    expect(first('pre')).toBeGreaterThan(-1);
+    expect(first('pre')).toBeLessThan(t.steps.findIndex((s) => s.id.startsWith('song') || s.id === 'search-keys'));
+    expect(first('pre')).toBeLessThan(first('sermon'));
+  });
+
   // Skip is on every step, so the way back has to be said before anyone can press it.
   it('says on its first step how to run it again', () => {
     expect(WELCOME.steps[0].body.join(' ')).toContain('Settings → Walkthrough');

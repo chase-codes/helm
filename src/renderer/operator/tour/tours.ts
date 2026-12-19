@@ -93,11 +93,22 @@ export const WELCOME: Tour = {
       title: 'Three pages, in the order of the service',
       body: [
         'Pre-service is the loop of cards that runs before you start. Songs is the song service. Sermon holds Scripture, Message quotes and Slides.',
-        'Switch whenever you like: each page keeps what you had cued.'
+        'Switch whenever you like: each page keeps what you had cued. This walkthrough takes them from left to right.'
       ],
       target: tourTarget('pages'),
-      page: 'songs',
+      page: 'pre',
       side: 'bottom'
+    },
+    {
+      id: 'pre-service',
+      title: 'Pre-service',
+      body: [
+        'A loop of cards for before the service: a welcome, a verse, announcements, prayer requests. + Add a card makes one, and the pencil on a card edits it.',
+        'Start loop, at the bottom, puts the cards on the screen one after another on a timer.'
+      ],
+      target: '[data-pre-rail]',
+      page: 'pre',
+      side: 'right'
     },
     {
       id: 'songs-rail',
@@ -199,17 +210,6 @@ export const WELCOME: Tour = {
       target: tourTarget('slides-rail'),
       page: 'sermon',
       track: 'slides',
-      side: 'right'
-    },
-    {
-      id: 'pre-service',
-      title: 'Pre-service',
-      body: [
-        'A loop of cards for before the service: a welcome, a verse, announcements, prayer requests. + Add a card makes one, and the pencil on a card edits it.',
-        'Start loop, at the bottom, puts the cards on the screen one after another on a timer.'
-      ],
-      target: '[data-pre-rail]',
-      page: 'pre',
       side: 'right'
     },
     {
@@ -358,6 +358,17 @@ export const TIPS: Tour = {
       target: tourTarget('pages'),
       page: 'songs',
       side: 'bottom'
+    },
+    {
+      id: 'pre-service',
+      title: 'Shape the loop',
+      body: [
+        'Drag a card to move it, or right-click it for Move up, Move down and Edit. On a list card, the + adds one more line without opening the editor.',
+        'In the editor, a short line ending in a colon becomes a section, and Tab tucks a line under the one above it.'
+      ],
+      target: '[data-pre-rail]',
+      page: 'pre',
+      side: 'right'
     },
     {
       id: 'search-keys',
@@ -517,17 +528,6 @@ export const TIPS: Tour = {
       target: tourTarget('divider'),
       page: 'sermon',
       track: 'scripture',
-      side: 'right'
-    },
-    {
-      id: 'pre-service',
-      title: 'Shape the loop',
-      body: [
-        'Drag a card to move it, or right-click it for Move up, Move down and Edit. On a list card, the + adds one more line without opening the editor.',
-        'In the editor, a short line ending in a colon becomes a section, and Tab tucks a line under the one above it.'
-      ],
-      target: '[data-pre-rail]',
-      page: 'pre',
       side: 'right'
     },
     {
