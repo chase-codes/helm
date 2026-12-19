@@ -27,9 +27,25 @@ import type { SettingsSection } from '../SettingsModal';
  * first-run walkthrough marks every tour shipped at that moment as seen, so anything a
  * new operator needs to know belongs in `WELCOME` as well.
  *
+ * ## Tips and tricks
+ *
+ * `TIPS` is a third tour on the same engine, for an operator who already knows their way
+ * around. It never opens by itself: Settings → Walkthrough and the Help menu start it.
+ * A tip about a key names the key in `keys`, never in its words, so the card shows the
+ * key the operator really has (Settings → Shortcuts can change most of them). A row
+ * whose action has no key is left out, so a tip's words must not count its rows.
+ *
  * Words follow docs/ux-vocabulary.md: click (never tap), cue, Go live, Take down, Add,
  * Import, schedule, library.
  */
+/**
+ * One row of a step's key list: the key, and what it does. `action` is an id from
+ * `HOTKEY_ACTIONS` and shows whatever that action is bound to now. `keys` is for a key
+ * that is not in the registry because it belongs to one field (Shift+Enter in the
+ * Scripture entry), written as a binding string: `Mod` is Ctrl or ⌘.
+ */
+export type TourKey = { does: string } & ({ action: string } | { keys: string[] });
+
 export interface TourStep {
   /** Stable within its tour; used as the React key and in tests. */
   id: string;
@@ -38,6 +54,8 @@ export interface TourStep {
   body: string[];
   /** A short list under the body: a name in bold and where to find it. */
   list?: Array<{ name: string; where: string }>;
+  /** Keys under the body, drawn as key caps: each key and what it does. */
+  keys?: TourKey[];
   target?: string;
   page?: Mode;
   track?: SermonTrack;
@@ -280,7 +298,7 @@ export const WELCOME: Tour = {
       id: 'done',
       title: 'That’s the walkthrough',
       body: [
-        'To see it again, open Settings → Walkthrough, or the Help menu.',
+        'To see it again, open Settings → Walkthrough, or the Help menu. Tips and tricks is there too, for once you know your way around.',
         'A good first job: open Settings → Displays and set up your screens.'
       ],
       page: 'songs'
@@ -295,3 +313,241 @@ export const WELCOME: Tour = {
 export const WHATS_NEW: Tour[] = [];
 
 export const WHATS_NEW_LABEL = 'What’s new';
+
+export const TIPS_ID = 'tips';
+
+/**
+ * Tips and tricks: what makes an operator faster once the basics are known. One tip a
+ * step, in the order of the service, each pointing at the real thing. Every fact here is
+ * something the app does today; when a gesture or a key changes, change its tip with it.
+ */
+export const TIPS: Tour = {
+  id: TIPS_ID,
+  label: 'Tips and tricks',
+  steps: [
+    {
+      id: 'intro',
+      title: 'Tips and tricks',
+      body: [
+        'Short tips for working faster, for once you know your way around. Each one points at the real thing, and nothing goes on the screen while they run.',
+        'The keys shown are your own: change one in Settings → Shortcuts and its tip changes with it.'
+      ]
+    },
+    {
+      id: 'page-keys',
+      title: 'Change pages from the keyboard',
+      body: ['Each page keeps what you had cued, so going to another page and back in the middle of a service loses nothing.'],
+      keys: [
+        { action: 'page.pre', does: 'Pre-service' },
+        { action: 'page.songs', does: 'Songs' },
+        { action: 'page.sermon', does: 'Sermon' }
+      ],
+      target: tourTarget('pages'),
+      page: 'songs',
+      side: 'bottom'
+    },
+    {
+      id: 'search-keys',
+      title: 'Get to a search without the mouse',
+      body: ['Song search and Scripture lookup work from any page: they take you to the right page and put you in the field, ready to type.'],
+      keys: [
+        { action: 'song.search', does: 'Song search' },
+        { action: 'scripture.lookup', does: 'Scripture lookup' },
+        { action: 'focus.search', does: 'This page’s search' },
+        { action: 'field.clear', does: 'Empty the field' }
+      ],
+      target: tourTarget('songs-rail'),
+      page: 'songs',
+      side: 'right'
+    },
+    {
+      id: 'song-search',
+      title: 'Find a song by any line of it',
+      body: [
+        'The search reads the lyrics as well as the titles, so a line from the middle of the chorus finds the song. All, Title and Lyric under the field narrow it down.',
+        'Not in the library? The add button turns what you typed into the title of a new song.'
+      ],
+      keys: [{ keys: ['Enter'], does: 'Cue the top match' }],
+      target: tourTarget('songs-rail'),
+      page: 'songs',
+      side: 'right'
+    },
+    {
+      id: 'queue',
+      title: 'Line up the next song while one is live',
+      body: [
+        'While a song is live, a click on another song queues it: the screen stays on the song being sung, and Go live takes the queued one when you are ready.',
+        'Click it again to drop it. A double-click takes a song straight away.'
+      ],
+      target: tourTarget('songs-rail'),
+      page: 'songs',
+      side: 'right'
+    },
+    {
+      id: 'section-keys',
+      title: 'Follow the song leader',
+      body: [
+        'When the chorus comes round again or a verse is skipped, one key gets you there. While the song is live the screen goes with you.',
+        'Right-click a section and choose Edit to fix a word on the spot.'
+      ],
+      keys: [
+        { action: 'song.chorus', does: 'Chorus' },
+        { action: 'song.bridge', does: 'Bridge' },
+        { action: 'song.tag', does: 'Tag or ending' },
+        { action: 'song.verse', does: 'Verse 1 to 9' }
+      ],
+      target: tourTarget('songs-sections'),
+      page: 'songs',
+      side: 'left'
+    },
+    {
+      id: 'scripture-typing',
+      title: 'Type a reference in a few keys',
+      body: [
+        'Type the first letters of a book and press Space: jo becomes John. Then the chapter, Space, and the verse. A hyphen makes a range, so jo 3 16-18 is John 3:16 to 18.',
+        'Words that are not a reference search the Bible instead.'
+      ],
+      keys: [
+        { keys: ['Enter'], does: 'Add it to the schedule' },
+        { keys: ['Shift+Enter'], does: 'Go live with it' }
+      ],
+      target: tourTarget('scripture-rail'),
+      page: 'sermon',
+      track: 'scripture',
+      side: 'right'
+    },
+    {
+      id: 'schedule-keys',
+      title: 'Run the schedule from the number keys',
+      body: [
+        'The readings you add are numbered in order. Shift-click picks out a range of them. A deleted reading shows Undo for five seconds, so a slip is one click to put back.',
+        'Message quotes answer both keys too. Pre-service cards answer the number keys.'
+      ],
+      keys: [
+        { action: 'item.jump', does: 'Cue that reading' },
+        { action: 'item.delete', does: 'Delete what is selected' }
+      ],
+      target: tourTarget('scripture-rail'),
+      page: 'sermon',
+      track: 'scripture',
+      side: 'right'
+    },
+    {
+      id: 'import-notes',
+      title: 'Let Helm read the pastor’s notes',
+      body: [
+        '+ Import notes takes a paste, or a Word, PDF or text file, and lists every verse and quote it finds, in the order of the notes.',
+        'Untick what you do not want, and one button files the rest in the Scripture and Message schedules.'
+      ],
+      target: tourTarget('scripture-rail'),
+      page: 'sermon',
+      track: 'scripture',
+      side: 'right'
+    },
+    {
+      id: 'translations',
+      title: 'Two translations side by side',
+      body: [
+        'Click this button and pick two translations: the screen shows the verse in both.',
+        'One that is not installed says Install…, and a click on it opens Settings → Bibles.'
+      ],
+      target: tourTarget('translations'),
+      page: 'sermon',
+      track: 'scripture',
+      side: 'top'
+    },
+    {
+      id: 'quote-search',
+      title: 'Find a quote from what you remember',
+      body: [
+        'You do not need the exact words. A few words close to how it was said find the paragraph, even with one of them wrong.',
+        'A tape number such as 65-1204 finds the tape. Click a tape to search inside it alone.'
+      ],
+      keys: [
+        { keys: ['ArrowUp', 'ArrowDown'], does: 'Move through the results' },
+        { keys: ['Enter'], does: 'Cue the quote; again to go live' }
+      ],
+      target: tourTarget('message-rail'),
+      page: 'sermon',
+      track: 'message',
+      side: 'right'
+    },
+    {
+      id: 'quote-part',
+      title: 'Show only part of a quote',
+      body: [
+        'With a quote cued, click a sentence in the preview to show that sentence alone. Shift-click another to take everything between the two. Whole paragraph puts it all back.',
+        'A long paragraph goes up a screen at a time, and Next › walks through the screens.'
+      ],
+      target: '[data-hero-card]',
+      page: 'sermon',
+      track: 'message',
+      side: 'right'
+    },
+    {
+      id: 'slides',
+      title: 'Go to a slide by its number',
+      body: [
+        'With a presentation cued, a number key goes to that slide of it.',
+        '+ Import takes PowerPoint and PDF files as well as pictures and videos, and they stay in this library for every Sunday.'
+      ],
+      keys: [{ action: 'item.jump', does: 'That slide of the cued presentation' }],
+      target: tourTarget('slides-rail'),
+      page: 'sermon',
+      track: 'slides',
+      side: 'right'
+    },
+    {
+      id: 'resize',
+      title: 'Make room for what you are reading',
+      body: ['Drag the line between a list and the preview to make either one wider. Helm keeps the width you leave it at.'],
+      target: tourTarget('divider'),
+      page: 'sermon',
+      track: 'scripture',
+      side: 'right'
+    },
+    {
+      id: 'pre-service',
+      title: 'Shape the loop',
+      body: [
+        'Drag a card to move it, or right-click it for Move up, Move down and Edit. On a list card, the + adds one more line without opening the editor.',
+        'In the editor, a short line ending in a colon becomes a section, and Tab tucks a line under the one above it.'
+      ],
+      target: '[data-pre-rail]',
+      page: 'pre',
+      side: 'right'
+    },
+    {
+      id: 'release',
+      title: 'Hand the screens to another program',
+      body: [
+        'To play something from another program, release the screens: Helm lets go of them until you take them back, from the same button or the same key.'
+      ],
+      keys: [{ action: 'displays.release', does: 'Release the screens, or take them back' }],
+      target: tourTarget('outputs'),
+      page: 'songs',
+      side: 'bottom'
+    },
+    {
+      id: 'shortcuts',
+      title: 'Make the keys your own',
+      body: [
+        'Every key Helm answers is listed here. Click a key, then press the one you would rather use.',
+        'Single-letter keys never fire while you are typing in a field, so a search for a song cannot jump to the chorus.'
+      ],
+      target: tourTarget('settings-pane'),
+      page: 'songs',
+      settings: 'shortcuts',
+      side: 'left'
+    },
+    {
+      id: 'done',
+      title: 'That’s all the tips',
+      body: [
+        'To see them again, open Settings → Walkthrough, or the Help menu.',
+        'Is something missing, or slower than it should be? The speech-bubble button in the header sends it straight to us.'
+      ],
+      page: 'songs'
+    }
+  ]
+};

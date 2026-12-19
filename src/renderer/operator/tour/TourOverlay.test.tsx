@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ThemeCtx } from '../ThemeCtx';
 import { themeFor } from '../../../shared/theme';
 import { TourOverlay } from './TourOverlay';
+import { keyCaps } from './keyCaps';
+import type { HotkeyOverrides } from '../../../shared/hotkeys/actions';
 import { tourTarget, type Tour } from './tours';
 
 afterEach(cleanup);
@@ -14,15 +16,27 @@ const TOUR: Tour = {
   steps: [
     { id: 'one', title: 'First', body: ['Hello.'] },
     { id: 'two', title: 'Second', body: ['Look here.'], target: tourTarget('thing'), list: [{ name: 'Keys', where: 'Settings' }] },
-    { id: 'three', title: 'Third', body: ['Bye.'] }
+    { id: 'three', title: 'Third', body: ['Bye.'] },
+    {
+      id: 'four',
+      title: 'Keys',
+      body: ['Press one.'],
+      keys: [
+        { action: 'song.bridge', does: 'Bridge' },
+        { action: 'song.chorus', does: 'Chorus' },
+        { action: 'song.verse', does: 'Verse 1 to 9' },
+        { keys: ['Shift+Enter'], does: 'Go live with it' },
+        { action: 'no.such.action', does: 'Nothing' }
+      ]
+    }
   ]
 };
 
-function show(index: number): { onNext: ReturnType<typeof vi.fn>; onPrevious: ReturnType<typeof vi.fn>; onEnd: ReturnType<typeof vi.fn> } {
+function show(index: number, hotkeyOverrides?: HotkeyOverrides): { onNext: ReturnType<typeof vi.fn>; onPrevious: ReturnType<typeof vi.fn>; onEnd: ReturnType<typeof vi.fn> } {
   const fns = { onNext: vi.fn(), onPrevious: vi.fn(), onEnd: vi.fn() };
   render(
     <ThemeCtx.Provider value={themeFor('classic', 'dark')}>
-      <TourOverlay tour={TOUR} index={index} {...fns} />
+      <TourOverlay tour={TOUR} index={index} hotkeyOverrides={hotkeyOverrides} {...fns} />
     </ThemeCtx.Provider>
   );
   return fns;
@@ -33,7 +47,7 @@ describe('TourOverlay', () => {
   it('shows the step, its place in the tour, and its list', () => {
     show(1);
     expect(screen.getByRole('dialog', { name: 'Walkthrough: Second'})).toBeTruthy();
-    expect(document.querySelector('[data-tour-count]')?.textContent).toBe('Walkthrough · 2 of 3');
+    expect(document.querySelector('[data-tour-count]')?.textContent).toBe('Walkthrough · 2 of 4');
     expect(screen.getByText('Look here.')).toBeTruthy();
     expect(screen.getByText('Keys')).toBeTruthy();
   });
@@ -56,7 +70,7 @@ describe('TourOverlay', () => {
   });
 
   it('the last step turns Next › into Done, which ends, and drops Skip', () => {
-    const f = show(2);
+    const f = show(3);
     expect(screen.queryByText('Next ›')).toBeNull();
     fireEvent.click(screen.getByText('Skip'));
     expect(f.onEnd).not.toHaveBeenCalled();
@@ -75,7 +89,7 @@ describe('TourOverlay', () => {
   });
 
   it('Enter on the last step ends the tour', () => {
-    const f = show(2);
+    const f = show(3);
     key('Enter');
     expect(f.onEnd).toHaveBeenCalledTimes(1);
   });
@@ -85,6 +99,10 @@ describe('TourOverlay', () => {
     document.addEventListener('keydown', page);
     show(1);
     for (const k of ['Enter', 'Escape', 'ArrowRight', 'ArrowLeft', 'ArrowUp', 'ArrowDown', 'Tab']) key(k);
+    // The keys a tip shows, and a rebound Next (a clicker's PageDown), stop here as well.
+    for (const k of ['c', '3', 'PageDown', 'Delete', '/']) key(k);
+    fireEvent.keyDown(document.body, { key: 'b', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'b', metaKey: true });
     document.removeEventListener('keydown', page);
     expect(page).not.toHaveBeenCalled();
   });
@@ -102,5 +120,30 @@ describe('TourOverlay', () => {
     el.remove();
     show(1);
     expect(document.querySelector('[data-tour-ring]')).toBeNull();
+  });
+
+  it('draws a step’s keys as caps, with what each does, and leaves out a key that is not bound', () => {
+    show(3);
+    const rows = Array.from(document.querySelectorAll('[data-tour-keys] dt')).map((dt) => [
+      Array.from(dt.querySelectorAll('kbd')).map((k) => k.textContent),
+      dt.nextElementSibling?.textContent
+    ]);
+    expect(rows).toEqual([
+      [['B'], 'Bridge'],
+      [['Home', 'C'], 'Chorus'],
+      [['1–9'], 'Verse 1 to 9'],
+      [[keyCaps({ keys: ['Shift+Enter'], does: '' }, {})[0]], 'Go live with it']
+    ]);
+    expect(['Shift+Enter', '⇧Enter']).toContain(rows[3][0]![0]);
+  });
+
+  it('shows the key the operator rebound, not the one Helm shipped', () => {
+    show(3, { 'song.bridge': ['G'] });
+    expect(document.querySelector('[data-tour-keys] kbd')?.textContent).toBe('G');
+  });
+
+  it('a step with no keys draws no key list', () => {
+    show(1);
+    expect(document.querySelector('[data-tour-keys]')).toBeNull();
   });
 });

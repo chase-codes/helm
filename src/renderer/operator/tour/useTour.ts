@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Mode } from '../App';
-import { WELCOME, WHATS_NEW, type Tour, type TourStep } from './tours';
+import { TIPS, WELCOME, WHATS_NEW, type Tour, type TourStep } from './tours';
 import { TOURS_KEY, pendingWhatsNew, rememberTour, sanitizeTourMemory, tourAtLaunch, type TourMemory } from './tourState';
 
 export type TourPlace = Pick<TourStep, 'page' | 'track' | 'settings'>;
@@ -14,6 +14,7 @@ export interface UseTourOpts {
   /** Test seams; the shipped tours by default. */
   welcome?: Tour;
   whatsNew?: Tour[];
+  tips?: Tour;
 }
 
 export interface TourControls {
@@ -26,6 +27,8 @@ export interface TourControls {
   startWalkthrough: () => void;
   /** Every what's-new tour again, seen or not; undefined while none has shipped. */
   startWhatsNew: (() => void) | undefined;
+  /** Tips and tricks. Never opens at launch: only from Settings and the Help menu. */
+  startTips: () => void;
 }
 
 /**
@@ -33,7 +36,7 @@ export interface TourControls {
  * the profile remembers afterwards. It knows nothing about pages or Settings; `goTo`
  * takes the operator to each step.
  */
-export function useTour({ goTo, page, welcome = WELCOME, whatsNew = WHATS_NEW }: UseTourOpts): TourControls {
+export function useTour({ goTo, page, welcome = WELCOME, whatsNew = WHATS_NEW, tips = TIPS }: UseTourOpts): TourControls {
   const [active, setActive] = useState<{ tour: Tour; index: number } | null>(null);
   // What the callbacks read. Kept in step in a layout effect, so it is current before
   // anything the operator can press after a commit.
@@ -79,7 +82,7 @@ export function useTour({ goTo, page, welcome = WELCOME, whatsNew = WHATS_NEW }:
     };
   }, [start, welcome, whatsNew]);
 
-  useEffect(() => window.helm.tour.onOpen(() => start(welcome)), [start, welcome]);
+  useEffect(() => window.helm.tour.onOpen((which) => start(which === 'tips' ? tips : welcome)), [start, welcome, tips]);
 
   const next = useCallback((): void => {
     const a = activeRef.current;
@@ -101,11 +104,12 @@ export function useTour({ goTo, page, welcome = WELCOME, whatsNew = WHATS_NEW }:
   }, [goTo, whatsNew]);
 
   const startWalkthrough = useCallback((): void => start(welcome), [start, welcome]);
+  const startTips = useCallback((): void => start(tips), [start, tips]);
   const all = pendingWhatsNew({ seen: [] }, whatsNew);
   const startWhatsNew = useCallback((): void => {
     const t = pendingWhatsNew({ seen: [] }, whatsNew);
     if (t) start(t);
   }, [start, whatsNew]);
 
-  return { active, open: active !== null, next, previous, end, startWalkthrough, startWhatsNew: all ? startWhatsNew : undefined };
+  return { active, open: active !== null, next, previous, end, startWalkthrough, startWhatsNew: all ? startWhatsNew : undefined, startTips };
 }

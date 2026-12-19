@@ -31,7 +31,7 @@ export function PanelDivider({ active, onMouseDown, hit = 10, title = 'Drag to r
     background: active ? T.accent : T.border,
   };
   return (
-    <div style={wrapStyle} title={title} onMouseDown={onMouseDown}>
+    <div style={wrapStyle} title={title} onMouseDown={onMouseDown} data-tour="divider">
       <div style={gripStyle} />
     </div>
   );

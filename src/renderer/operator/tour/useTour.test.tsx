@@ -16,25 +16,26 @@ const WELCOME: Tour = {
     { id: 'c', title: 'C', body: ['.'], page: 'songs', settings: 'displays' }
   ]
 };
+const TIPS: Tour = { id: 'tips', label: 'Tips and tricks', steps: [{ id: 't', title: 'T', body: ['.'], page: 'sermon' }] };
 const NEWS: Tour = { id: '2027-01-news', label: 'x', steps: [{ id: 'n', title: 'N', body: ['.'], page: 'pre' }] };
 
 // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
 function setup({ stored = null as unknown, output = 'black', whatsNew = [] as Tour[] } = {}) {
   const set = vi.fn();
-  let openFromMenu: () => void = () => {};
+  let openFromMenu: (which: 'walkthrough' | 'tips') => void = () => {};
   (window as unknown as { helm: unknown }).helm = {
     settings: { get: vi.fn(() => Promise.resolve(stored)), set },
     presentation: { get: vi.fn(() => Promise.resolve({ output })) },
     tour: {
-      onOpen: (cb: () => void) => {
+      onOpen: (cb: (which: 'walkthrough' | 'tips') => void) => {
         openFromMenu = cb;
         return () => {};
       }
     }
   };
   const goTo = vi.fn<(p: TourPlace) => void>();
-  const hook = renderHook(() => useTour({ goTo, page: 'pre', welcome: WELCOME, whatsNew }));
-  return { set, goTo, hook, menu: () => openFromMenu() };
+  const hook = renderHook(() => useTour({ goTo, page: 'pre', welcome: WELCOME, whatsNew, tips: TIPS }));
+  return { set, goTo, hook, menu: (which: 'walkthrough' | 'tips' = 'walkthrough') => openFromMenu(which) };
 }
 
 describe('useTour', () => {
@@ -98,6 +99,21 @@ describe('useTour', () => {
     act(() => hook.result.current.end());
     act(() => menu());
     expect(hook.result.current.active?.index).toBe(0);
+  });
+
+  it('runs Tips and tricks from Settings or the Help menu, and never at launch', async () => {
+    const { hook, menu, goTo, set } = setup({ stored: { seen: ['welcome'] } });
+    await act(async () => {});
+    expect(hook.result.current.open).toBe(false);
+    act(() => hook.result.current.startTips());
+    expect(hook.result.current.active?.tour.id).toBe('tips');
+    expect(goTo).toHaveBeenLastCalledWith(expect.objectContaining({ page: 'sermon' }));
+    act(() => hook.result.current.end());
+    // Back where the operator was; the walkthrough stays seen.
+    expect(goTo).toHaveBeenLastCalledWith({ page: 'pre' });
+    expect(set).toHaveBeenLastCalledWith(TOURS_KEY, { seen: ['welcome', 'tips'] });
+    act(() => menu('tips'));
+    expect(hook.result.current.active?.tour.id).toBe('tips');
   });
 
   it('offers what’s new again once an update has shipped a tour', async () => {

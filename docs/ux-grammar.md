@@ -536,13 +536,14 @@ Everything drawn on the audience screen is outside the scale, as it is outside t
 ## The walkthrough
 
 Not a thirteenth rule, but a surface that leans on several. The walkthrough
-(`src/renderer/operator/tour/`) is one engine for the first launch and for a what's-new
-tour after an update: `tours.ts` holds the steps as data, `TourOverlay.tsx` draws any of
-them. What it promises:
+(`src/renderer/operator/tour/`) is one engine for the first launch, for a what's-new
+tour after an update, and for Tips and tricks: `tours.ts` holds the steps as data,
+`TourOverlay.tsx` draws any of them. What it promises:
 
-- **It can never touch the screen.** Nothing under the overlay can be clicked, its keys
-  (Right, Enter, Left, Escape) stop in the capture phase, and App treats an open tour as
-  an open dialog, so Enter never reaches Go live. It does not open at launch while
+- **It can never touch the screen.** Nothing under the overlay can be clicked, and every
+  key stops at the overlay in the capture phase: its own (Right, Enter, Left, Escape) and
+  any other, Release screens included, so a key a tip shows can be tried without it
+  doing anything. App also treats an open tour as an open dialog. It does not open at launch while
   something is live (`tourAtLaunch`, `tourState.ts`); the next launch asks again.
 - **It is shown once.** However a tour ends (Done, Skip, Escape), the profile remembers
   its id under the `tours` setting. The first-run walkthrough also marks every what's-new
@@ -553,6 +554,15 @@ them. What it promises:
   them back on the page they started from at the end.
 - **Its buttons hold still** (rule 2): `‹ Previous` ghosts on the first step and `Next ›`
   becomes `Done` on the last, in the same slots at the same width.
+
+- **A key it teaches is the key the operator has.** A step lists keys in `keys`, by
+  their id in `HOTKEY_ACTIONS`, and the card draws whatever that action is bound to now
+  in the key chip of Settings → Shortcuts (`keyCaps.ts`). A key that belongs to one field
+  and cannot be rebound (Shift+Enter in the Scripture entry) is written out. A tip never
+  names a rebindable key in its sentences; `tours.test.ts` holds that.
+- **Tips and tricks never opens by itself.** It is for an operator who knows the basics,
+  so only Settings → Walkthrough (`See tips and tricks`) and Help → Show Tips and Tricks
+  start it (`TIPS`, `tours.ts`). The walkthrough's last step says where it is.
 
 To add a what's-new tour for a release, append to `WHATS_NEW` in `tours.ts`; the note at
 the top of that file is the how-to.

@@ -1,10 +1,12 @@
-import { useCallback, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
+import { Fragment, useCallback, useContext, useLayoutEffect, useRef, useState, type CSSProperties, type JSX } from 'react';
 import { ThemeCtx } from '../ThemeCtx';
 import { RADIUS, TYPE } from '../scale';
 import { modalCancelStyle, modalPrimaryStyle } from '../controls';
 import { Z_TOUR } from '../zLayers';
 import { MONO } from '../../shared/fonts';
 import { findTarget, placeCard, type Box } from './placement';
+import type { HotkeyOverrides } from '../../../shared/hotkeys/actions';
+import { keyCaps } from './keyCaps';
 import type { Tour } from './tours';
 
 export interface TourOverlayProps {
@@ -14,6 +16,8 @@ export interface TourOverlayProps {
   onPrevious: () => void;
   /** Skip, Escape, or Done on the last step. */
   onEnd: () => void;
+  /** The operator's rebinds (Settings → Shortcuts), so a step's keys are the real ones. */
+  hotkeyOverrides?: HotkeyOverrides;
 }
 
 /** The card keeps one width; its height follows the words (the card moves every step
@@ -28,15 +32,19 @@ const MEASURE_MS = 120;
 const sameBox = (a: Box | null, b: Box | null): boolean =>
   a === b || (!!a && !!b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height);
 
+const NO_OVERRIDES: HotkeyOverrides = {};
+
 /**
  * The walkthrough's one surface: the window dims, a ring is cut out around what the step
- * is about, and a card beside it says one thing. Any tour draws this way (tours.ts).
+ * is about, and a card beside it says one thing. Any tour draws this way (tours.ts): the
+ * walkthrough, a what's-new tour, and Tips and tricks.
  *
  * Nothing under it can be clicked, so a walkthrough can never put something on the
  * screen. From the keyboard: Right or Enter is Next ›, Left is ‹ Previous, Escape ends
- * it. Those keys stop here, in the capture phase, and never reach the page.
+ * it. Every key stops here, in the capture phase, and never reaches the page: not the
+ * shortcuts a tip shows, and not Release screens, which works even behind Settings.
  */
-export function TourOverlay({ tour, index, onNext, onPrevious, onEnd }: TourOverlayProps): JSX.Element {
+export function TourOverlay({ tour, index, onNext, onPrevious, onEnd, hotkeyOverrides = NO_OVERRIDES }: TourOverlayProps): JSX.Element {
   const T = useContext(ThemeCtx);
   const step = tour.steps[index];
   const first = index === 0;
@@ -98,6 +106,10 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd }: TourOver
           btns[(at + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus();
         });
       }
+      // Every other key stops here too, with its default left alone. A tip draws real
+      // keys on its card (Release screens, a section jump), and a key the operator tries
+      // while reading must not act on the page or the screens under the overlay.
+      else e.stopPropagation();
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
@@ -148,6 +160,32 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd }: TourOver
   const bodyStyle: CSSProperties = { fontSize: TYPE.body, lineHeight: 1.55, color: T.dim, margin: '0 0 8px' };
   const listStyle: CSSProperties = { margin: '2px 0 8px', padding: 0, listStyle: 'none', display: 'grid', gap: '6px' };
   const itemStyle: CSSProperties = { fontSize: TYPE.body, lineHeight: 1.4, color: T.dim };
+  // Key rows: the caps keep one column, so what each key does lines up down the card.
+  const keysStyle: CSSProperties = {
+    margin: '4px 0 8px',
+    display: 'grid',
+    // What a key does keeps at least half the card; a row with two long caps stacks them.
+    gridTemplateColumns: 'minmax(0, max-content) minmax(50%, 1fr)',
+    alignItems: 'center',
+    gap: '7px 12px'
+  };
+  const capsStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: 0 };
+  // The key chip of Settings → Shortcuts, so a key looks the same where it is taught and
+  // where it is changed.
+  const capStyle: CSSProperties = {
+    fontFamily: MONO,
+    fontSize: TYPE.meta,
+    fontWeight: 600,
+    padding: '4px 8px',
+    borderRadius: RADIUS.sm,
+    background: T.panel3,
+    boxShadow: `inset 0 0 0 1px ${T.border}`,
+    color: T.text,
+    whiteSpace: 'nowrap'
+  };
+  const keyRows = (step.keys ?? [])
+    .map((k) => ({ caps: keyCaps(k, hotkeyOverrides), does: k.does }))
+    .filter((r) => r.caps.length > 0);
   const footStyle: CSSProperties = { display: 'flex', alignItems: 'center', gap: '8px', marginTop: '14px' };
   const skipStyle: CSSProperties = {
     fontSize: TYPE.small,
@@ -197,6 +235,22 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd }: TourOver
             ))}
           </ul>
         )}
+        {keyRows.length > 0 && (
+          <dl style={keysStyle} data-tour-keys>
+            {keyRows.map((r) => (
+              <Fragment key={r.does}>
+                <dt style={capsStyle}>
+                  {r.caps.map((c) => (
+                    <kbd key={c} style={capStyle}>
+                      {c}
+                    </kbd>
+                  ))}
+                </dt>
+                <dd style={{ ...itemStyle, margin: 0 }}>{r.does}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
         <div style={footStyle}>
           <button
             style={skipStyle}
@@ -204,7 +258,7 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd }: TourOver
             data-inert={last ? '' : undefined}
             aria-hidden={last || undefined}
             tabIndex={last ? -1 : 0}
-            title="End the walkthrough here. Settings → Walkthrough runs it again."
+            title="End it here. Settings → Walkthrough runs it again."
           >
             Skip
           </button>

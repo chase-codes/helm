@@ -264,11 +264,12 @@ function App(): JSX.Element {
             setThemeMode={setThemeMode}
             onStartWalkthrough={tour.startWalkthrough}
             onStartWhatsNew={tour.startWhatsNew}
+            onStartTips={tour.startTips}
           />
         )}
         {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
         {tour.active && (
-          <TourOverlay tour={tour.active.tour} index={tour.active.index} onNext={tour.next} onPrevious={tour.previous} onEnd={tour.end} />
+          <TourOverlay tour={tour.active.tour} index={tour.active.index} onNext={tour.next} onPrevious={tour.previous} onEnd={tour.end} hotkeyOverrides={hotkeyOverrides} />
         )}
       </div>
       </ScreenLookProvider>

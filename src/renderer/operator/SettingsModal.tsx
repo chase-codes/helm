@@ -70,6 +70,7 @@ export interface SettingsModalProps {
   // Settings → Walkthrough. App closes Settings and starts the tour; `whatsNew` is absent
   // while no update has shipped one.
   onStartWalkthrough: () => void
+  onStartTips: () => void
   onStartWhatsNew?: () => void
 }
 
@@ -103,6 +104,7 @@ export function SettingsModal({
   themeMode,
   setThemeMode,
   onStartWalkthrough,
+  onStartTips,
   onStartWhatsNew
 }: SettingsModalProps): JSX.Element | null {
   const T = useContext(ThemeCtx)
@@ -498,6 +500,9 @@ export function SettingsModal({
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button style={installBtnStyle} title={SETTINGS_TIP.walkthrough} onClick={onStartWalkthrough}>
                     Start the walkthrough
+                  </button>
+                  <button style={ghostBtnStyle(false)} title={SETTINGS_TIP.tips} onClick={onStartTips}>
+                    See tips and tricks
                   </button>
                   {onStartWhatsNew && (
                     <button style={ghostBtnStyle(false)} title={SETTINGS_TIP.whatsNew} onClick={onStartWhatsNew}>

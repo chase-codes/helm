@@ -61,9 +61,11 @@ function renderModal({
   songSchedule = false,
   onSongScheduleChange = () => {},
   onStartWalkthrough = () => {},
+  onStartTips = () => {},
   onStartWhatsNew
 }: {
   onStartWalkthrough?: () => void
+  onStartTips?: () => void
   onStartWhatsNew?: () => void
   initialSection?: SettingsSection
   onClose?: () => void
@@ -88,6 +90,7 @@ function renderModal({
         themeMode="dark"
         setThemeMode={() => {}}
         onStartWalkthrough={onStartWalkthrough}
+        onStartTips={onStartTips}
         onStartWhatsNew={onStartWhatsNew}
       />
     </ThemeCtx.Provider>
@@ -304,6 +307,15 @@ describe('SettingsModal: Walkthrough', () => {
     fireEvent.click(screen.getByText('Start the walkthrough'))
     expect(onStartWalkthrough).toHaveBeenCalledTimes(1)
     expect(screen.queryByText('See what’s new')).toBeNull()
+  })
+
+  it('starts Tips and tricks from the outlined button beside it', () => {
+    const onStartTips = vi.fn()
+    const onStartWalkthrough = vi.fn()
+    renderModal({ initialSection: 'walkthrough', onStartTips, onStartWalkthrough })
+    fireEvent.click(screen.getByText('See tips and tricks'))
+    expect(onStartTips).toHaveBeenCalledTimes(1)
+    expect(onStartWalkthrough).not.toHaveBeenCalled()
   })
 
   it('offers what’s new once an update has shipped a tour', () => {

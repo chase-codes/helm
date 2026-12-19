@@ -72,6 +72,13 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   `Done`, and `Skip` ends it at any step. **What's new** is the same thing after an
   update: a few steps on what changed, shown once (`WHATS_NEW` in `tour/tours.ts`), and
   again from `See what’s new` beside the Settings button. Never tour, tutorial or guide.
+- **Tips and tricks** (Chase, 2026-12-18): the same card and ring, for an operator who
+  already knows their way around: one tip a step, in the order of the service, with its
+  keys drawn as key chips. Its card counts `TIPS AND TRICKS · 3 OF 18`. It never
+  opens by itself. `See tips and tricks`, the outlined button beside `Start the
+  walkthrough`, and Help → Show Tips and Tricks start it. A tip is a **tip**; the set is
+  always **Tips and tricks**, never hints, shortcuts guide or cheat sheet. Its last step
+  is titled `That’s all the tips`.
 - **Click, double-click, Shift-click**: operator copy never says tap.
 - **Schedule**: this Sunday's list on a page. **Library**: every Sunday's store
   (`SONG LIBRARY`).
