@@ -59,8 +59,8 @@ export const SETTINGS_TIP = {
   importSongs: 'A song already in Helm is never added twice.',
   scheduleOn:
     'The Songs page gets two tabs, Schedule and Library, and every library song gets a + to add it.',
-  walkthrough: 'About two minutes. Skip ends it at any step.',
+  walkthrough: 'About four minutes. Skip ends it at any step.',
   whatsNew: 'The short tour of what changed in recent updates.',
-  tips: 'Keys and shortcuts for once you know your way around. About three minutes.',
+  tips: 'Keys and shortcuts for once you know your way around. About four minutes.',
   scheduleOff: 'The Songs page shows the library alone. The schedule is kept.'
 } as const;

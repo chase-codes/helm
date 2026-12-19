@@ -4,7 +4,7 @@ import { RADIUS, TYPE } from '../scale';
 import { modalCancelStyle, modalPrimaryStyle } from '../controls';
 import { Z_TOUR } from '../zLayers';
 import { MONO } from '../../shared/fonts';
-import { findTarget, placeCard, type Box } from './placement';
+import { TOUR_CARD_W, TOUR_RING_PAD, findTarget, placeCard, type Box } from './placement';
 import type { HotkeyOverrides } from '../../../shared/hotkeys/actions';
 import { keyCaps } from './keyCaps';
 import type { Tour } from './tours';
@@ -20,11 +20,8 @@ export interface TourOverlayProps {
   hotkeyOverrides?: HotkeyOverrides;
 }
 
-/** The card keeps one width; its height follows the words (the card moves every step
- *  anyway, so there is no footprint to hold between steps). */
-export const TOUR_CARD_W = 360;
-/** The ring stands this far off what it points at. */
-const RING_PAD = 6;
+export { TOUR_CARD_W };
+const RING_PAD = TOUR_RING_PAD;
 /** How often the target is measured again while a step is up: a page or Settings needs
  *  a moment to lay out after the step sends the operator there, and a window can resize. */
 const MEASURE_MS = 120;
@@ -33,6 +30,21 @@ const sameBox = (a: Box | null, b: Box | null): boolean =>
   a === b || (!!a && !!b && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height);
 
 const NO_OVERRIDES: HotkeyOverrides = {};
+
+interface Measured {
+  /** The step these numbers belong to. */
+  index: number;
+  /** Measurements taken of that step so far, counted only until the wait runs out. */
+  tries: number;
+  target: Box | null;
+  cardH: number;
+  /** The card can be shown: its target is found, or it has none, or the wait ran out. */
+  ready: boolean;
+}
+const UNMEASURED: Measured = { index: -1, tries: 0, target: null, cardH: 0, ready: false };
+/** How many measurements a step's target gets to appear before the card shows in the
+ *  middle of the window instead. */
+const SETTLE_TRIES = 3;
 
 /**
  * The walkthrough's one surface: the window dims, a ring is cut out around what the step
@@ -50,27 +62,43 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd, hotkeyOver
   const first = index === 0;
   const last = index === tour.steps.length - 1;
 
-  const [target, setTarget] = useState<Box | null>(null);
+  // What was last measured, and for which step. The ring is drawn from it straight away;
+  // the card waits until it belongs to this step, so a step's words are never seen where
+  // the step before stood.
+  const [seen, setSeen] = useState<Measured>(UNMEASURED);
   const [view, setView] = useState({ width: window.innerWidth, height: window.innerHeight });
-  const [cardH, setCardH] = useState(0);
   const cardRef = useRef<HTMLDivElement | null>(null);
   const nextRef = useRef<HTMLButtonElement | null>(null);
 
   const measure = useCallback((): void => {
     const box = findTarget(step.target);
-    setTarget((prev) => (sameBox(prev, box) ? prev : box));
+    const cardH = cardRef.current?.offsetHeight ?? 0;
+    setSeen((prev) => {
+      const tries = prev.index === index ? Math.min(prev.tries + 1, SETTLE_TRIES + 1) : 1;
+      // A Sermon track comes up a moment after its step asks for it. Until it does, or
+      // the wait runs out, the ring stays where it was and the card stays hidden.
+      const waiting = !box && !!step.target && tries <= SETTLE_TRIES;
+      const next: Measured = { index, tries, target: waiting ? prev.target : box, cardH, ready: !waiting && cardH > 0 };
+      return prev.index === next.index &&
+        prev.tries === next.tries &&
+        prev.cardH === next.cardH &&
+        prev.ready === next.ready &&
+        sameBox(prev.target, next.target)
+        ? prev
+        : next;
+    });
     setView((prev) =>
       prev.width === window.innerWidth && prev.height === window.innerHeight
         ? prev
         : { width: window.innerWidth, height: window.innerHeight }
     );
-    const h = cardRef.current?.offsetHeight ?? 0;
-    setCardH((prev) => (prev === h ? prev : h));
-  }, [step.target]);
+  }, [step.target, index]);
 
-  // Measured on the next frame and then on a timer, never inside the effect itself: the
-  // card stays hidden until it has a height, so nothing is seen in the wrong place.
+  // Measured before the step's first paint, so the card opens in its place, and then on
+  // a timer: a page needs a moment to lay out after a step sends the operator there, and
+  // a window can resize.
   useLayoutEffect(() => {
+    measure();
     const frame = requestAnimationFrame(measure);
     const timer = setInterval(measure, MEASURE_MS);
     window.addEventListener('resize', measure);
@@ -79,7 +107,10 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd, hotkeyOver
       clearInterval(timer);
       window.removeEventListener('resize', measure);
     };
-  }, [measure, index]);
+  }, [measure]);
+
+  const target = seen.target;
+  const shown = seen.ready && seen.index === index;
 
   // Focus rides on Next › so the ring the keyboard draws is on the button Enter presses.
   useLayoutEffect(() => {
@@ -115,7 +146,7 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd, hotkeyOver
     return () => window.removeEventListener('keydown', onKey, true);
   }, [first, last, onEnd, onNext, onPrevious]);
 
-  const pos = placeCard(target, { width: TOUR_CARD_W, height: cardH }, view, step.side);
+  const pos = placeCard(target, { width: TOUR_CARD_W, height: seen.cardH }, view, step.side);
 
   const blockerStyle: CSSProperties = { position: 'fixed', inset: 0, zIndex: Z_TOUR };
   // One element does both jobs: its outline is the ring and its spread shadow is the dim,
@@ -144,9 +175,9 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd, hotkeyOver
     borderRadius: RADIUS.xl,
     boxShadow: T.modalShadow,
     padding: '18px 20px 16px',
-    // Measured before it is shown, so it never flashes in the corner first. Opacity, not
-    // visibility: Next › has to be able to take focus straight away.
-    opacity: cardH === 0 ? 0 : 1
+    // Measured before it is shown, so it never flashes in the wrong place first. Opacity,
+    // not visibility: Next › has to be able to take focus straight away.
+    opacity: shown ? 1 : 0
   };
   const eyebrowStyle: CSSProperties = {
     fontFamily: MONO,
@@ -208,7 +239,9 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd, hotkeyOver
 
   return (
     <div style={blockerStyle} data-tour-overlay={tour.id}>
-      <div style={holeStyle} data-tour-ring={target ? '' : undefined} />
+      {/* Keyed, so a ring that follows a step with none opens in place: only a move from
+          one target to the next slides. */}
+      <div key={target ? 'ring' : 'dim'} style={holeStyle} data-tour-ring={target ? '' : undefined} />
       <div
         ref={cardRef}
         style={cardStyle}
