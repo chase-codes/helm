@@ -67,8 +67,16 @@ describe('rail card builders', () => {
 
   it('railFont matches the width-derived formula both rails shared', () => {
     for (const w of [200, 300, 320, 380, 431, 500]) {
-      expect(railFont(w)).toBe(Math.round(Math.max(13, Math.min(18, w / 24)) * 10) / 10)
+      expect(railFont(w)).toBe(Math.round(Math.max(13, Math.min(26, w / 24)) * 10) / 10)
     }
+  })
+
+  it('railFont keeps growing to the widest rail a page allows', () => {
+    expect(railFont(260)).toBe(13)
+    expect(railFont(432)).toBe(18)
+    expect(railFont(520)).toBe(21.7)
+    expect(railFont(620)).toBe(25.8)
+    expect(railFont(900)).toBe(26)
   })
 
   it('railRowStyle: live wears the red ring and outranks the range selection', () => {

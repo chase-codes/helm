@@ -43,9 +43,10 @@ export function tintChip(accent: string): CSSProperties {
 
 /** Width-derived rail font (#136): the pastor reads these columns over the pulpit
  *  mirror, so widening a rail must enlarge the text. Shared by ChapterRail and
- *  SectionRail. */
+ *  SectionRail. The ceiling sits above the widest rail (Songs' 620px gives 25.8), so
+ *  the words keep growing for the whole drag instead of stopping partway. */
 export function railFont(width: number): number {
-  return Math.round(Math.max(13, Math.min(18, width / 24)) * 10) / 10;
+  return Math.round(Math.max(13, Math.min(26, width / 24)) * 10) / 10;
 }
 
 export interface RailTier {
