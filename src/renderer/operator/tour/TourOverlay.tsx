@@ -159,11 +159,12 @@ export function TourOverlay({ tour, index, onNext, onPrevious, onEnd, hotkeyOver
   const keysStyle: CSSProperties = {
     margin: '4px 0 8px',
     display: 'grid',
-    gridTemplateColumns: 'max-content 1fr',
+    // What a key does keeps at least half the card; a row with two long caps stacks them.
+    gridTemplateColumns: 'minmax(0, max-content) minmax(50%, 1fr)',
     alignItems: 'center',
     gap: '7px 12px'
   };
-  const capsStyle: CSSProperties = { display: 'flex', gap: '4px', margin: 0 };
+  const capsStyle: CSSProperties = { display: 'flex', flexWrap: 'wrap', gap: '4px', margin: 0 };
   // The key chip of Settings → Shortcuts, so a key looks the same where it is taught and
   // where it is changed.
   const capStyle: CSSProperties = {
