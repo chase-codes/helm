@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JS script */
 // Run with ELECTRON_RUN_AS_NODE=1 and an isolated snapshot. See docs/message-search.md.
 import Database from 'better-sqlite3'
+import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
@@ -10,6 +11,38 @@ import { heldOut } from './message-heldout.mjs'
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
 const save = (path, data) => writeFileSync(path, JSON.stringify(data, null, 2) + '\n')
 const open = (path) => new Database(path, { readonly: true, fileMustExist: true })
+
+// Three independent authors, one tape per story. Keep the third batch
+// out of tuning. Never silently score a different paragraph after an import.
+function stories(db) {
+  const lookup = db.prepare(`
+    SELECT m.id, f.text FROM messages m
+    JOIN paragraphs p ON p.message_id=m.id JOIN paragraph_fts f ON f.rowid=p.rowid
+    WHERE m.tape_no=? AND p.ord=? AND m.source='vgr'`)
+  const seen = new Set()
+  const rows = read(new URL('./message-stories.json', import.meta.url))
+  if (rows.length !== 180) throw Error('Expected three batches of 60 stories')
+  return rows.map(([tape, ord, q, fingerprint], i) => {
+    const matches = lookup.all(tape, ord)
+    if (
+      seen.has(tape) ||
+      matches.length !== 1 ||
+      createHash('sha256').update(matches[0].text).digest('hex').slice(0, 16) !== fingerprint
+    ) {
+      throw Error('Check story source for ' + tape + ' at ordinal ' + ord)
+    }
+    seen.add(tape)
+    const batch = Math.floor(i / 60)
+    return {
+      id: matches[0].id,
+      ord,
+      q,
+      scope: null,
+      kind: 'story-' + batch,
+      split: batch === 2 ? 'heldout' : 'development'
+    }
+  })
+}
 
 function development(db) {
   const tapes = db.prepare('SELECT id,title,tape_no AS no,date FROM messages ORDER BY id').all()
@@ -224,7 +257,13 @@ function compare(before, after, paged) {
 }
 
 const [action, ...args] = process.argv.slice(2)
-if (action === 'memory') {
+if (action === 'stories') {
+  const db = open(args[0])
+  const rows = stories(db)
+  db.close()
+  save(args[1], rows)
+  console.log(rows.length, 'story queries')
+} else if (action === 'memory') {
   const db = open(args[0])
   // Exclude the first sample's queries and paragraphs for a second,
   // reproducible evaluation after choosing the ranking parameters.
@@ -279,4 +318,4 @@ if (action === 'memory') {
   const { worse, hidden } = compare(a.results, b.results, paged)
   save(args[2], { before: summarize(a, paged), after: summarize(b), worse, hidden })
   console.log(worse.length, 'regressions including prefixes')
-} else throw Error('See docs/message-search.md for generate/memory/run/compare usage')
+} else throw Error('See docs/message-search.md for generate/memory/stories/run/compare usage')

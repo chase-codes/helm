@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { MIN_STORY_WEIGHT, type StoryTerm } from './messageStory';
 import { messageRevision } from './messageRevision';
 import { messageDistance } from '../shared/search/messageQuery';
 import { matchTol, stemsPair } from '../shared/search/fuzzy';
@@ -48,6 +49,7 @@ export interface Coverage {
    *  word start is hundreds of index terms and up to half a second a keystroke. */
   openEnded(token: string): boolean;
   corrections(token: string): string[];
+  story(tokens: string[], scan: boolean): { terms: Map<string, StoryTerm>; ids: number[] };
   /** One weight per token for the scorer: about 1 on average, more for a rarer word. */
   weights(tokens: string[]): number[];
   /** Number of paragraphs in the same revision as the word lists. */
@@ -170,15 +172,18 @@ export function createCoverage(db: Database.Database): Coverage {
     return docs.has(token) ? [] : variants(token, 0).map(v => v.term);
   };
 
-  const find = (tokens: string[], limit: number): CoverageHit[] | null => {
-    refresh();
-    const n = size.rows;
-    if (!n || tokens.length < 3) return null;
+  const clearScores = (): void => {
     if (acc.length <= size.hi) {
       acc = new Float32Array(size.hi + 1);
       mark = new Int32Array(size.hi + 1);
     } else acc.fill(0);
+  };
 
+  const find = (tokens: string[], limit: number): CoverageHit[] | null => {
+    refresh();
+    const n = size.rows;
+    if (!n || tokens.length < 3) return null;
+    clearScores();
     const last = tokens.length - 1;
     const prefixLast = tokens[last].length >= PREFIX_MIN && openEnded(tokens[last]);
     const exact: number[] = tokens.map(() => 0);
@@ -303,5 +308,58 @@ export function createCoverage(db: Database.Database): Coverage {
     return raw.map((x) => Math.min(2.5, Math.max(0.3, x / mean)));
   };
 
-  return { find, weights, corrections, openEnded, count: () => { refresh(); return size.rows; } };
+  // A paraphrase can miss the normal coverage floor when several
+  // remembered words differ. Combine only the rarer posting lists.
+  // Never broaden a story clue to arbitrary edits or an open prefix.
+  const story = (tokens: string[], scan: boolean): { terms: Map<string, StoryTerm>; ids: number[] } => {
+    refresh();
+    words();
+    const terms = new Map<string, StoryTerm>();
+    const n = size.rows;
+    // A single word cannot reach the passage threshold by itself.
+    // Terms appearing in over ~5% of the collection are too common.
+    const rarity = (word: string): number => Math.min(9, Math.log(1 + n / (docs.get(word) ?? 1))) - 1;
+    const clues: string[] = [];
+    for (const token of new Set(tokens)) {
+      if (token.length < 3 || rarity(token) < 2 || clues.some(t => stemsPair(token, t))) continue;
+      clues.push(token);
+      const forms = [token, ...variants(token, docs.get(token) ?? 0).map(v => v.term).filter(t => stemsPair(token, t))];
+      for (const word of forms) {
+        if (!docs.has(word) || rarity(word) < 2) continue;
+        const weight = Math.min(rarity(token), rarity(word)) * (word === token ? 1 : 0.9);
+        if (weight > (terms.get(word)?.weight ?? 0)) terms.set(word, { token, weight });
+      }
+    }
+    const strongest = new Map<string, number>();
+    for (const { token, weight } of terms.values()) {
+      strongest.set(token, Math.max(weight, strongest.get(token) ?? 0));
+    }
+    if (strongest.size < 2 || [...strongest.values()].reduce((sum, w) => sum + w, 0) < MIN_STORY_WEIGHT) {
+      return { terms: new Map(), ids: [] };
+    }
+    if (scan) return { terms, ids: [] };
+    // The first gate has finished. Reuse its arrays and cached lists.
+    // Group forms together and count the best spelling of a term once.
+    clearScores();
+    let previous = '';
+    const ids: number[] = [];
+    const ordered = [...terms].sort(([,a], [,b]) => (a.token < b.token ? -1 : a.token > b.token ? 1 : b.weight - a.weight));
+    for (const [word, { token, weight }] of ordered) {
+      if (token !== previous) stamp++;
+      previous = token;
+      for (const id of list(ftsTerm(word, false))) {
+        if (mark[id] === stamp) continue;
+        mark[id] = stamp;
+        const before = acc[id];
+        acc[id] += weight;
+        if (before < MIN_STORY_WEIGHT && acc[id] >= MIN_STORY_WEIGHT) ids.push(id);
+      }
+    }
+    ids.sort((a,b) => acc[b] - acc[a] || a - b);
+    // Bound the second text fetch. The remaining ties after 40 rows
+    // stay in rowid order, as in the initial coverage gate.
+    return { terms, ids: ids.slice(0, 40) };
+  };
+
+  return { find, story, weights, corrections, openEnded, count: () => { refresh(); return size.rows; } };
 }

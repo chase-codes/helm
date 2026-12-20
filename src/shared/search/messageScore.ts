@@ -94,6 +94,9 @@ function messageWord(word: string, tokens: string[]): WordFuzz | null {
   let f: WordFuzz | null = null;
   for (let i = 0; i < tokens.length; i++) {
     const t = tokens[i];
+    // A different initial rules out prefixes and common stems. Reject
+    // impossible edit lengths before doing spelling work for every word.
+    if (t[0] !== word[0] && (t.length < 3 || Math.abs(t.length - word.length) > matchTol(t.length))) continue;
     // Inside a longer phrase a dropped final letter ("it" for "its") can
     // bridge adjacent words, but never count as a solid anchor by itself.
     const d = t.length === 2 && word.length === 3 && word.startsWith(t) && tokens.length >= 3
@@ -356,6 +359,13 @@ export function scoreQuoteLoose(
   weights?: number[]
 ): LooseScore {
   const qts = norm(query).split(' ').filter(Boolean);
+  return scorePassage(qts, alternateWording(qts), row, memo, weights);
+}
+
+function scorePassage(
+  qts: string[], alternate: string[] | null,
+  row: { text: string; ntext?: string }, memo: FuzzMemo, weights?: number[]
+): LooseScore {
   const n = qts.length;
   if (n < 3) return NO_LOOSE;
   // `ntext` is the paragraph already normalised (the search index stores it that way):
@@ -365,7 +375,7 @@ export function scoreQuoteLoose(
   // A verbatim match wins even if it contains only one substantial word
   // ("he is risen"). With weights capped at 2.5, even the lowest
   // literal tier must exceed (3 + 2) * 2.5 + 2 + 2 + 1 per token.
-  const literal = literalMatch(text, qts);
+  const literal = literalMatch(text, qts, alternate);
   if (literal) return {
     score: literal.tier * 20 * n, matched: n, pairs: n - 1, dist: 0,
     words: body.length, start: literal.start
@@ -474,9 +484,15 @@ export function scoreQuoteLoose(
 /** The forgiving ranking for a query of three or more words (see scoreQuoteLoose).
  *  `weights` is one number per query token, about 1 on average, more for a rarer word. */
 export function rankQuotesLoose(query: string, rows: QuoteCandidate[], rel?: Map<string, number>, limit = QUOTE_ROWS, weights?: number[]): QuoteRow[] {
+  return rankQuotePassages(query, rows, rel, limit, weights).quotes;
+}
+
+export function rankQuotePassages(query: string, rows: QuoteCandidate[], rel?: Map<string, number>, limit = QUOTE_ROWS, weights?: number[]): { quotes: QuoteRow[]; strength: number } {
+  const tokens = norm(query).split(' ');
   const memo: FuzzMemo = new Map();
-  return rows
-    .map((r) => ({ r, s: scoreQuoteLoose(query, r, memo, weights), rel: rel?.get(`${r.msgId}:${r.ord}`) ?? 0 }))
+  const alternate = alternateWording(tokens);
+  const best = rows
+    .map((r) => ({ r, s: scorePassage(tokens, alternate, r, memo, weights), rel: rel?.get(`${r.msgId}:${r.ord}`) ?? 0 }))
     .filter((x) => x.s.score > 0)
     .sort((a, b) => {
       if (Math.abs(b.s.score - a.s.score) > 1e-6) return b.s.score - a.s.score;
@@ -487,8 +503,11 @@ export function rankQuotesLoose(query: string, rows: QuoteCandidate[], rel?: Map
       if (a.r.tapeNo !== b.r.tapeNo) return a.r.tapeNo < b.r.tapeNo ? -1 : 1;
       return a.r.ord - b.r.ord;
     })
-    .slice(0, limit)
-    .map((x) => located(x.r, norm(query).split(' '), memo, x.s.start));
+    .slice(0, limit);
+  return {
+    quotes: best.map(x => located(x.r, tokens, memo, x.s.start)),
+    strength: (best[0]?.s.score ?? 0) / tokens.length
+  };
 }
 
 export function rankQuotes(

@@ -17,6 +17,61 @@ Baseline was `2791537` after #259. Both versions used the same snapshot, Electro
 * The 64 typing sequences add 1,475 nonfinal prefixes, including spaces. Every prefix is evaluated in order, irrespective of debounce. The worker test separately times actual scheduling at 90 ms per key.
 * MRR uses reciprocal rank, with zero for missing targets. Quotes have a hard 12-row ceiling. Tape rank uses the full ordered tape list. Initial availability counts rows accessible without expanding the tape list, including scrolling. It makes no assumption about monitor height. The original rail mounted all tape matches.
 
+## Finding a story from remembered details
+
+This round compares the previous quote search (`df7d270`) with the story fallback. Try ordinary searches such as “educated engineer train no steam for the whistle” or “vision government monster metal fingers”. Actual transcript words are highlighted. A result still represents a single original paragraph. Review the text and tape before taking it live.
+
+### Independent story benchmark
+
+Three agents each read anecdotes in a different third of the installed tapes, then wrote 60 search queries without consulting the ranker. The 180 targets are from 180 distinct tapes and exclude prior target paragraphs and queries. No query copied a contiguous three-word sequence from its source after normalization. The agents chose their own examples, so the mix may differ from a live service. These are simulated operator searches.
+
+We used the first 120 cases for development and reserved the third author's 60 until the first ranking trial was selected. After that test, code review prompted changes to scope, clue handling, screen selection and the number of previous wording hits retained. The final rerun returned identical first results to the frozen trial for all 180 searches. The strict metric counts only the specified paragraph, even for repeated stories.
+
+| Previous → new | n | Tape first | Paragraph first | Top 3 | Top 5 | Top 12 | MRR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| All stories | 180 | 7.8 → 28.3 | 7.2 → 27.8 | 10.0 → 40.0 | 12.8 → 46.1 | 15.6 → 51.1 | .092 → .349 |
+| Held-out author | 60 | 5.0 → 33.3 | 5.0 → 31.7 | 6.7 → 45.0 | 10.0 → 50.0 | 10.0 → 53.3 | .063 → .390 |
+
+**Did the first paragraph tell the right story?** A different agent from the query author judged each non-target first result against the source and query without knowing which build returned it. Identical results were judged once. An exact source counts automatically. Unclear cases get no credit. One reviewer per query makes this a supplementary, subjective measure.
+
+| First result | Previous | New |
+|---|---:|---:|
+| Target paragraph | 13 | 50 |
+| Same incident, different paragraph | 36 | 60 |
+| Unclear | 12 | 11 |
+| Different incident | 66 | 56 |
+| Empty | 53 | 3 |
+
+Recognizable stories rose from **49 to 110 of 180**, including **19 to 40 of 60** on the reserved set. Of 53 previously empty searches, 33 found the right incident, 15 returned a different incident, two were unclear and three stayed empty. Raising the minimum score to 12 in a development simulation reduced wrong first hits from 38 to 36 but lost nine top-12 targets. The broader setting retains useful results while requiring the operator to verify the match.
+
+### Changes and limits
+
+* Normal quote search still runs first. A best score under 4.5 per token on a query with at least three settled words permits a second pass. Literal and strong phrase matches keep their order. Global title-only results stay intact. In a selected tape, an unrelated title cannot block the story search.
+* Several paraphrases missed the existing candidate cutoff altogether. Others reached the ranker but failed the short window or the order requirement. The extra pass reuses the cached SQLite posting lists and score buffers. It looks for two or more distinct, uncommon words or inflections, without approximate spellings or open prefixes. Repeating one clue earns no extra weight.
+* Rarity-weighted clues can occur in either order within 80 words, with closer clues favored. A 40-row global cap limits the extra text fetch. A cap of 12 lost two development targets from the top 12, while 40 retained the same count as 60. A tie at the cap can still exclude a later row. Scoped searches use the already loaded paragraphs. No new index, network request or language model is needed.
+* A strong story match can move ahead of a weak wording match. If they nearly agree on the first paragraph, keep the wording order. Reserve places for the first three wording hits among repeated tellings. The preview uses the strongest cluster within the screen picker's word budget. Worker scheduling, IPC payload shape and live commands are unchanged.
+* The first prototype took 12.9 ms at median versus 10.6 on the 120-query development sample. Reusing buffers, preparing query text once, rejecting impossible edit lengths early and scoring only new fallback rows brought the development median back to about 10.6 ms.
+
+There were 69 improved paragraph ranks and no lower paragraph ranks on the 180 stories. Two tape ranks fell. For “found the gray squirrel hidden under leaves”, tape 59-1115 fell from first to fourth while its target paragraph entered at fourth. For “bedtime vision gray haired mother on the phone”, tape 54-1219E fell from third to eighth and the target remained absent. In the separate blind assessment, “women left the laundry to hear Jesus preach by the water” lost a recognizable retelling. The original 4,949 finished queries and 1,475 prefixes had no paragraph or tape rank losses. The original 11 manually phrased searches rose from 3 to 5 first and 7 to 8 visible.
+
+A story told with entirely different words, one identifying detail, or clues spread across paragraphs remains difficult. The system cannot infer meaning from a description without shared vocabulary. A familiar detail can also point to a different telling or an unrelated event.
+
+### Story search timing
+
+Milliseconds, previous → new. The 180-story standalone run was unusually slow on the new build. To separate ordering and host load from code cost, the paired trial used one warm-up pass, then four measured passes, alternating which build ran first per query and round. Both used independent repositories on the same read-only connection. The paired mean was 11.68 → 11.64 ms. Small timing differences should be treated as measurement noise.
+
+| Path | Median | p95 | p99 |
+|---|---:|---:|---:|
+| Paired stories, 720 per build | 11.12 → 11.17 | 23.88 → 24.39 | 31.68 → 30.28 |
+| Standalone stories, 180 per build | 10.79 → 13.75 | 23.08 → 42.21 | 32.02 → 69.28 |
+| Original 3,414 queries | 9.73 → 9.44 | 23.03 → 22.30 | 30.37 → 29.88 |
+| Cold connection, 100 per build | 139.97 → 139.87 | 146.21 → 146.82 | 151.71 → 149.20 |
+| Worker, 120 round trips | 12.59 → 12.17 | 31.54 → 30.96 | 38.48 → 38.19 |
+| Hidden Electron input to layout | 76.2 → 76.8 | 99.3 → 98.6 | 101.1 → 100.3 |
+| Concurrent control ping | 0.1 → 0.1 | 0.3 → 0.4 | 1.5 → 1.7 |
+
+Worker harness peak RSS measured 216.8 → 185.1 MiB. Three of 61 worker replies arrived after the next key, previously one. Across the separate 64 typing sequences, the median time to visibility in keystrokes stayed at 10 and the top result changed on 20.6% of transitions in both builds. The UI fixture runs without a live output.
+
 ## Follow-up on the six regressions
 
 The three ranks below are the original search (`2791537`), first pass (`8feb3d0`) and follow-up. Each target reached the scorer in all three versions. Inspection of the matching spans and competing paragraphs pointed to ranking. The follow-up keeps the index, candidate limits, worker, IPC and presentation commands unchanged.
@@ -239,3 +294,27 @@ electronNode --expose-gc scripts/bench-message.mjs cold "$DB" \
 electronNode scripts/bench-message-worker.mjs "$DB" "$D/pass1" 45 > "$D/first-worker.json"
 node scripts/bench-message-ui.cjs "$DB" "$D/pass1" "$D/first/src" > "$D/first-ui.json"
 ```
+
+### Reproducing the story comparison
+
+Continue with the same shell, snapshot and helpers. The story generator checks each indexed paragraph against a saved fingerprint so a revised transcript cannot silently move a target. Each row in `scripts/message-stories.json` is a tape number, zero-based paragraph ordinal, query and fingerprint. The first two batches of 60 are development, the third is held out. For the previous section's comparisons at the historical follow-up revision, use the `priorStory` build below in place of `after`.
+
+```sh
+mkdir "$D/preStory"
+git archive df7d270 src | tar -x -C "$D/preStory"
+bundleSearch "$D/preStory/src" "$D/priorStory"
+benchMessage stories "$DB" "$D/stories.json"
+for setName in queries memory confirmation stories; do
+  benchMessage run "$DB" "$D/priorStory/messagesRepo.js" "$D/$setName.json" "$D/$setName-before-story.json"
+  benchMessage run "$DB" "$D/after/messagesRepo.js" "$D/$setName.json" "$D/$setName-after-story.json"
+  benchMessage compare "$D/$setName-before-story.json" "$D/$setName-after-story.json" "$D/$setName-story-change.json" --paged-before
+done
+```
+
+The paired timing script is in the local measurements archive. Put `paired-story.cjs` in the temporary directory with the dependency symlink, then run the following command.
+
+```sh
+electronNode "$D/paired-story.cjs" "$DB" "$D/priorStory/messagesRepo.js" "$D/after/messagesRepo.js" "$D/stories.json"
+```
+
+The blind assessment is separate from the automatic benchmark. Compare each distinct non-target first result against the query and source paragraph, hiding which build returned it. In the review files, `match` means the target, `Y` another recognizable telling, `U` uncertain, `N` unrelated, and `empty` no result. A zero numeric rank denotes absence.

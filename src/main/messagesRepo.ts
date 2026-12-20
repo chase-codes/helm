@@ -2,11 +2,12 @@ import type Database from 'better-sqlite3';
 import { randomUUID } from 'crypto';
 import { alternateWording, paragraphLabel, tapeLookup } from '../shared/search/messageQuery';
 import { norm } from '../shared/search/fuzzy';
-import { QUOTE_ROWS, rankQuotes, rankQuotesLoose, rankTapes, type QuoteCandidate, type QuoteRow, type TapeRow } from '../shared/search/messageScore';
+import { QUOTE_ROWS, rankQuotes, rankQuotePassages, rankQuotesLoose, rankTapes, type QuoteCandidate, type QuoteRow, type TapeRow } from '../shared/search/messageScore';
 import { parseTapeNo } from '../shared/message/tapeNo';
 import type { Message, MessageMeta } from '../shared/types';
 import type { MessageImportResult } from '../shared/message/parseImport';
 import { ftsTerm, andMatch, anyTwoOfMatch, phrasePrefixMatch, piecesMatch } from './ftsQuery';
+import { rankStories } from './messageStory';
 import { createCoverage } from './messageCoverage';
 import { messageRevision } from './messageRevision';
 
@@ -250,6 +251,17 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
       return first.concat(ranked.filter(r => !seen.has(`${r.msgId}:${r.ord}`))).slice(0, QUOTE_ROWS).map(plain);
     };
 
+    // Below 4.5 points per token the phrase itself is weak evidence.
+    // Never displace a title-only lookup. An unrelated title outside a
+    // selected tape must not suppress story matches inside that tape.
+    const withStories = (quotes: QuoteRow[], strength: number, all?: QuoteCandidate[]): QuoteRow[] => {
+      if (strength >= 4.5 || tokens.length < 3 || (!scopes && !quotes.length && tapes.length)) return quotes;
+      const { terms, ids } = coverage.story(tokens, !!all);
+      if (terms.size < 2 || (!all && !ids.length)) return quotes;
+      const candidates = all ?? byRowids.all(JSON.stringify(ids)) as QuoteCandidate[];
+      return rankStories(quotes, candidates, terms);
+    };
+
     // Inside a tape, or in a library small enough, score every paragraph in reach: a tape
     // is a few hundred paragraphs, the scan beats any index query, and the scorer's typo
     // tolerance comes with it. The close-match tier fills in when nothing matches outright.
@@ -258,7 +270,10 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
       if (shortOnly) return { tapes, quotes: preferComplete(all, []) };
       // Three or more words: the forgiving ranking, which puts the word-perfect phrase first
       // and still finds the quote with a word or two off (see scoreQuoteLoose).
-      if (tokens.length >= 3) return { tapes, quotes: preferComplete(all, rankQuotesLoose(q, all, undefined, QUOTE_ROWS, coverage.weights(tokens))) };
+      if (tokens.length >= 3) {
+        const { quotes, strength } = rankQuotePassages(q, all, undefined, QUOTE_ROWS, coverage.weights(tokens));
+        return { tapes, quotes: preferComplete(all, withStories(quotes, strength, all)) };
+      }
       return { tapes, quotes: preferComplete(all, rankQuotes(q, all)) };
     }
 
@@ -350,24 +365,26 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
         if (pieces) take(run(ftsPieces, pieces));
       }
     }
-    const rank = (): QuoteRow[] => {
-      const rows = [...seen.values()];
+    const rank = (rows: Hit[]): { quotes: QuoteRow[]; strength: number } => {
       const rel = new Map(rows.map((h) => [`${h.msgId}:${h.ord}`, h.rel]));
-      return tokens.length >= 3 ? rankQuotesLoose(q, rows, rel, QUOTE_ROWS, coverage.weights(tokens)) : rankQuotes(q, rows, rel);
+      return tokens.length >= 3 ? rankQuotePassages(q, rows, rel, QUOTE_ROWS, coverage.weights(tokens)) : { quotes: rankQuotes(q, rows, rel), strength: 0 };
     };
-    let quotes = rank();
-    if (!quotes.length && tokens.length >= 3) {
+    let ranked = rank([...seen.values()]);
+    if (!ranked.quotes.length && tokens.length >= 3) {
       // Only words of 4+ letters gate it, and at least two of them: a pair like
       // "the AND her" matches most of the library.
       const longest = tokens.filter((t) => t.length >= 4).sort((a, b) => b.length - a.length).slice(0, 3);
       if (longest.length >= 2) {
         // A multi-prefix OR materializes its expansions on every seek.
         // Never repeat that work for each slice of a broad result set.
-        take(gate(anyTwoOfMatch(longest.map((t) => [t])), false));
-        quotes = rank();
+        // Already-scored rows had no match, and scoring a row does
+        // not depend on the other candidates in the batch.
+        const extra = gate(anyTwoOfMatch(longest.map((t) => [t])), false)
+          .filter(r => !seen.has(`${r.msgId}:${r.ord}`));
+        if (extra.length) ranked = rank(extra);
       }
     }
-    return { tapes, quotes: preferComplete(completed, quotes) };
+    return { tapes, quotes: preferComplete(completed, withStories(ranked.quotes, ranked.strength)) };
   };
 
   const addImported = (r: MessageImportResult): MessageMeta[] => {
