@@ -164,6 +164,15 @@ Keys are spelled as stored: flats for the majors (Db, Eb, Ab, Bb), the fewer-acc
 spelling for the minors (C#m, G#m), F# and Ebm on the ties. The picker shows the other
 spelling small under an ambiguous key (Db over C#).
 
+## Song search
+
+**All** searches titles, authors, lyrics and exact CCLI numbers. **Title** and **Lyric**
+search one field. A title list with fewer than three songs can show up to three more
+under **ALSO IN LYRICS**. The first result starts highlighted. Up and Down move the
+highlight, Enter cues or queues the song and Shift+Enter takes it live.
+**More songs match. Another word will narrow it.** appears below nine results when more
+are available.
+
 ## Song schedule
 
 A mode the operator turns on in Settings → Songs (`Song schedule`, `Off` / `On`; off unless
@@ -181,7 +190,7 @@ delete's five seconds commits that delete (its Undo goes), so both lists count t
 | **SONG SCHEDULE** | This Sunday's songs, in order, one line each (place in the set, title, state, key). A song appears once. The place is a plain number on every row, not a digit key: digits stay Verse 1 to 9. A song that has been on screen since the app opened dims. | The list label on the Schedule tab, with `Clear all`, pinned above the list |
 | **NOT IN THE SCHEDULE** | The live, queued or cued song when it is not in the set (an unplanned song), so the Schedule tab never hides what is on screen or what Go live would take. | Under the set, only when there is one |
 | **Added \<title\>** | A song went into the schedule; Undo takes it straight back out. Five seconds. | The rail's toast, after `+`, the menu or Mod+Enter |
-| **+** | Add this song to the end of the schedule; the operator stays where they are. A song already in it shows a tick in the same slot ("In the schedule"). Mod+Enter in the search adds the top match and clears the field; if nothing was added (no match, or already in the set) the words stay. | Beside every Library and search row; tooltip "Add to the schedule" |
+| **+** | Add this song to the end of the schedule; the operator stays where they are. A song already in it shows a tick in the same slot ("In the schedule"). Mod+Enter in the search adds the highlighted match and clears the field. If nothing was added (no match, or already in the set) the words stay. | Beside every Library and search row; tooltip "Add to the schedule" |
 | **Add to the schedule** | The same, from the menu. | Right-click a library row |
 | **Move up / Move down** | Shift a scheduled song one place. Order only. Dragging a song moves it any distance, except while a song is live: then a row does not drag, so a click that slips still queues. | Right-click a schedule row |
 | **Delete** | Take the song out of the schedule, at once, with `Deleted <title>` and Undo. The song stays in the library. | Right-click a schedule row (`Delete 3 songs` in a range), the Delete key on a Shift-click range |

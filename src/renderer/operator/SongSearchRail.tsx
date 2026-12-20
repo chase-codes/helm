@@ -1,5 +1,5 @@
 import { RADIUS, TYPE } from './scale';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
+import { memo, useCallback, useMemo, useEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type DragEvent as ReactDragEvent, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from 'react';
 import type { Theme } from '../../shared/theme';
 import type { SearchField } from '../../shared/types';
 import { SearchIcon } from '../shared/icons';
@@ -12,7 +12,7 @@ import { railHint } from './railHints';
 import { RailHint } from './RailHint';
 import { railAddStyle } from './controls';
 import { useWindowedList } from '../shared/useWindowedList';
-import { highlightTokens } from '../../shared/search/highlight';
+import { highlightTokens, snippetAround } from '../../shared/search/highlight';
 import { norm } from '../../shared/search/fuzzy';
 import { RowHits } from './ListRow';
 import { LIST_MARK_TOP, LIST_ROW_GAP, listBodyStyle, listHeadingStyle, listMetaStyle, listRowStyle, listTitleStyle } from './listRows';
@@ -98,6 +98,11 @@ export interface SongSearchRailProps {
   setField: (f: SearchField) => void;
   rows: SongRow[];
   secondaryRows?: SongRow[];
+  /** Held over from an earlier query while the current one is pending. */
+  stale?: boolean;
+  /** Keep the excerpts steady until the next results land. */
+  resultQuery?: string;
+  hasMore?: boolean;
   noResults: boolean;
   emptyText: string;
   /** True when the library holds no songs at all — a different message from "no match for
@@ -106,7 +111,7 @@ export interface SongSearchRailProps {
   /** True while a song holds the screen. A click on a row then means arm / disarm /
    * back-to-base rather than plain select, so the rows forecast which one on hover (#89). */
   locked?: boolean;
-  onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
+  onKeyDown: (e: KeyboardEvent<HTMLInputElement>, highlightedId?: string) => void;
   onSelect: (id: string) => void;
   /** Double-click: take this song live at section 0 (#58). Distinct from `onSelect`,
    * which arms rather than takes while another song holds the screen. */
@@ -129,6 +134,9 @@ interface RowProps {
   theme: Theme;
   locked: boolean;
   hovered: boolean;
+  resultIndex?: number;
+  onPoint?: () => void;
+  stale?: boolean;
   style: CSSProperties;
   /** The words of the query, so the lyric line under a result shows them in bold. */
   tokens: string[];
@@ -150,6 +158,16 @@ interface RowProps {
   onDragEnd?: () => void;
 }
 
+// Moving the highlight or stepping through a song should not re-scan every lyric.
+const Snippet = memo(function Snippet({ theme, text, tokens }: { theme: Theme; text: string; tokens: string[] }) {
+  const excerpt = snippetAround(text, tokens, 24, { modern: false });
+  return (
+    <div style={listBodyStyle(theme, 2)} data-snippet>
+      <RowHits theme={theme} segs={highlightTokens(excerpt, tokens, { modern: false, strict: true })} />
+    </div>
+  );
+});
+
 /** One renderer for both the primary rows and the "also in lyrics" rows: a click means the
  * same thing on each, so the forecast has to appear on each (#89).
  *
@@ -163,6 +181,9 @@ function Row({
   theme: T,
   locked,
   hovered,
+  resultIndex,
+  onPoint,
+  stale,
   style,
   tokens,
   onHover,
@@ -190,6 +211,10 @@ function Row({
     <button
       style={style}
       data-song-schedule-row={scheduleRowId}
+      data-song-result={resultIndex}
+      data-highlighted={(resultIndex !== undefined && selected) || undefined}
+      disabled={stale}
+      onMouseMove={onPoint}
       data-selected={selected || undefined}
       // Drag to reorder (schedule rows only). A drag never fires a click, so it cannot cue
       // or queue a song; Move up / Move down in the right-click menu move one place.
@@ -206,7 +231,7 @@ function Row({
       onDragEnd={onDragEnd}
       onClick={(e) => onSelect(r.id, e)}
       onDoubleClick={(e) => onActivate(r.id, e)}
-      onContextMenu={(e) => onRowContextMenu?.(r.id, e)}
+      onContextMenu={stale ? undefined : (e) => onRowContextMenu?.(r.id, e)}
       onMouseEnter={() => onHover(r.id)}
       onMouseLeave={() => onHover(null)}
       title={
@@ -225,11 +250,7 @@ function Row({
           {r.title}
         </div>
         {!compact && <div style={listMetaStyle(T)}>{r.author}</div>}
-        {r.hasSnippet && (
-          <div style={listBodyStyle(T, 2)} data-snippet>
-            <RowHits theme={T} segs={highlightTokens(r.snippet, tokens, { modern: false, strict: true })} />
-          </div>
-        )}
+        {r.hasSnippet && <Snippet theme={T} text={r.snippet} tokens={tokens} />}
       </div>
       {/* The QUEUED badge dims under the cursor rather than swapping copy: the row it sits on
           is the one whose click REMOVES it, and a badge that reads the same but looks spent
@@ -277,7 +298,10 @@ export function SongSearchRail({
   field,
   setField,
   rows,
-  secondaryRows,
+  secondaryRows = [],
+  stale = false,
+  resultQuery = q,
+  hasMore,
   noResults,
   emptyText,
   libraryEmpty,
@@ -357,7 +381,7 @@ export function SongSearchRail({
     ...listRowStyle(T, T.accent, { live: r.isLive, selected, current: r.isActive, queued: r.isArmed }, { dense: compact }),
     marginBottom: `${LIST_ROW_GAP}px`
   });
-  const tokens = norm(q).split(' ').filter(Boolean);
+  const tokens = useMemo(() => norm(resultQuery).split(' ').filter(Boolean), [resultQuery]);
   const addChipStyle: CSSProperties = { ...railAddStyle(T.accent), marginTop: '8px' };
   const fillKeysRowStyle: CSSProperties = {
     width: '100%',
@@ -375,7 +399,7 @@ export function SongSearchRail({
 
   // A typed query that matches nothing keeps its no-match line (which points at the add
   // chip); clearing the field brings the invitation back.
-  const showInvite = libraryEmpty && rows.length === 0 && !noResults;
+  const showInvite = libraryEmpty && !q.trim() && rows.length === 0 && !noResults;
   const inviteImportStyle: CSSProperties = { ...addChipStyle, marginTop: '12px' };
 
   const placeholder = field === 'title' ? 'Search titles…' : field === 'lyric' ? 'Search a lyric line…' : 'Title or a lyric line…';
@@ -417,15 +441,55 @@ export function SongSearchRail({
   const win = useWindowedList(windowed ? rows.length : 0, LIBRARY_ROW_H + LIST_ROW_GAP);
   const pinned: CSSProperties = windowed ? { height: `${LIBRARY_ROW_H}px`, boxSizing: 'border-box' } : {};
 
-  const row = (r: SongRow): JSX.Element => {
+  // One keyboard order, including “Also in lyrics”. The highlight belongs to the
+  // search alone: moving it never cues a song or changes the live section.
+  const searching = !!q.trim();
+  const [cursor, setCursor] = useState<{ q: string; field: SearchField; i: number } | null>(null);
+  if (cursor && (stale || cursor.q !== q || cursor.field !== field)) setCursor(null);
+  const setHi = (i: number): void => setCursor({ q, field, i });
+  const hits = searching && !stale ? [...rows, ...secondaryRows] : [];
+  const highlighted = Math.min(cursor?.i ?? 0, hits.length - 1);
+  const highlightedRow = hits[highlighted];
+  const onSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+    if (e.nativeEvent.isComposing) return;
+    if (searching && !(e.metaKey || e.ctrlKey || e.altKey)) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!hits.length) return;
+        const next = Math.max(0, Math.min(hits.length - 1, highlighted + (e.key === 'ArrowDown' ? 1 : -1)));
+        setHi(next);
+        // Only the arrows scroll. Moving a row out from under a pointer
+        // could turn a click into a click on a different song.
+        scheduleListRef.current?.querySelector(`[data-song-result="${next}"]`)?.scrollIntoView?.({ block: 'nearest' });
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        if (highlightedRow && !e.repeat) {
+          if (e.shiftKey) onActivate(highlightedRow.id);
+          else onSelect(highlightedRow.id);
+        }
+        return;
+      }
+    }
+    onKeyDown(e, highlightedRow?.id);
+  };
+
+  const row = (r: SongRow, i: number): JSX.Element => {
+    const selected = i === highlighted;
     const el = (
       <Row
         key={r.id}
         r={r}
         theme={T}
         locked={!!locked}
-        hovered={hoveredId === r.id}
-        style={schedule ? { ...rowStyle(r), ...pinned, width: undefined, flex: 1, minWidth: 0 } : { ...rowStyle(r), ...pinned }}
+        hovered={!stale && hoveredId === r.id}
+        stale={stale}
+        resultIndex={searching ? i : undefined}
+        selected={selected}
+        onPoint={hits.length && !selected ? () => setHi(i) : undefined}
+        style={schedule ? { ...rowStyle(r, selected), ...pinned, width: undefined, flex: 1, minWidth: 0 } : { ...rowStyle(r, selected), ...pinned }}
         tokens={tokens}
         onHover={setHoveredId}
         onSelect={(id) => onSelect(id)}
@@ -443,7 +507,7 @@ export function SongSearchRail({
           data-add-to-schedule={r.id}
           aria-label={inSchedule ? `${r.title} is in the schedule` : `Add ${r.title} to the schedule`}
           title={inSchedule ? 'In the schedule' : 'Add to the schedule'}
-          disabled={inSchedule}
+          disabled={inSchedule || stale}
           onClick={() => schedule.onAdd(r.id)}
         >
           {inSchedule ? '✓' : '+'}
@@ -529,6 +593,10 @@ export function SongSearchRail({
     },
     [setWinEl]
   );
+  // A new query starts at its best hit even after scrolling a long library.
+  useEffect(() => {
+    if (q.trim() && !stale) scheduleListRef.current?.scrollTo?.({ top: 0 });
+  }, [q, field, stale]);
   const followRow = schedRows.find((r) => r.isArmed) ?? schedRows.find((r) => r.isLive) ?? schedRows.find((r) => r.isActive);
   const followRowId = followRow?.rowId ?? null;
   // `hasToast` is a dep because the toast takes its height from the list: a followed row at
@@ -627,7 +695,7 @@ export function SongSearchRail({
             style={{ flex: 1, minWidth: 0, fontSize: TYPE.body }}
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            onKeyDown={onKeyDown}
+            onKeyDown={onSearchKeyDown}
             placeholder={placeholder}
           />
           {!!q && (
@@ -675,6 +743,7 @@ export function SongSearchRail({
       <div
         style={{ flex: 1, minHeight: 0, overflowY: 'auto', padding: '0 8px 10px' }}
         data-song-list
+        aria-busy={stale}
         ref={setListEl}
         onScroll={win.onScroll}
         onDragOver={onListDragOver}
@@ -726,10 +795,15 @@ export function SongSearchRail({
             {win.bottomPad > 0 && <div aria-hidden style={{ height: `${win.bottomPad}px` }} />}
           </>
         )}
-        {!!secondaryRows?.length && (
+        {hasMore && (
+          <div style={{ padding: '8px 10px', color: T.faint, fontSize: TYPE.small, textAlign: 'center', textWrap: 'balance' }}>
+            More songs match. Another word will narrow it.
+          </div>
+        )}
+        {!!secondaryRows.length && (
           <>
             <div style={listHeadingStyle(T)}>ALSO IN LYRICS</div>
-            <div style={{ opacity: 0.72 }}>{secondaryRows.map(row)}</div>
+            <div style={{ opacity: 0.72 }}>{secondaryRows.map((r, i) => row(r, rows.length + i))}</div>
           </>
         )}
         {noResults && <div style={{ padding: '14px 8px', color: T.faint, fontSize: TYPE.small, lineHeight: 1.5 }}>{emptyText}</div>}

@@ -1,6 +1,6 @@
 // Ranking fixture for #53: a small fixed library plus queries with the expected
 // top result asserted. Drives the REAL pipeline (createSongsRepo over node:sqlite's
-// FTS5, bm25 included) so any scorer or repo change that regresses lyric ranking
+// in-memory database) so any scorer or repo change that regresses lyric ranking
 // fails here as a diff, not as a hunch.
 import { beforeAll, expect, test } from 'vitest';
 import { openTestDb } from './testDb';
@@ -129,9 +129,6 @@ test('#14: a bare inflected token reaches the song whose lyric has the other for
   // sibling: "The sound of praise is rising" is one edit away and a fair competitor.
   expect(rankOf('praising', 'all', 'blessed-assurance')).toBe(1);
   expect(rankOf('praises', 'all', 'blessed-assurance')).toBeGreaterThan(0);
-  // Known limit, unchanged by #14: a token with a prefix hit of its own ("praise" →
-  // "praise is rising") is never vocabulary-expanded, so "praise" cannot reach a song
-  // whose only form is "praising". Retrieval-gate design, not a scorer gap.
 });
 
 test('stopword-heavy phrase outranks scattered stopword matches (lyric field)', () => {
@@ -196,4 +193,133 @@ test('W8 (#122): "10000" ranks 10,000 Reasons above the nearer numeric collision
 
 test('W6 (#121): exact author match wins the partial band over common-token matchers', () => {
   expect(rankOf('asbury worship', 'all', 'reckless')).toBe(1);
+});
+
+test('an exact title survives even a thousand shorter prefix matches', () => {
+  const library = createSongsRepo(openTestDb());
+  library.addBatch(Array.from({ length: 1001 }, (_, i) => ({ title: 'Grace ' + i, text: 'grace' })));
+  const target = library.add({ title: 'Grace', text: 'A long arrangement with many verses\n'.repeat(80) });
+  for (const field of ['title', 'all'] as const) {
+    const hits = library.search('grace', field);
+    expect(hits).toHaveLength(50);
+    expect(hits[0].song.id).toBe(target.id);
+  }
+});
+
+test('spelling corrections use only the field being searched and follow edits and deletes', () => {
+  const library = createSongsRepo(openTestDb());
+  const title = library.add({ title: 'Only Believe', text: 'I trust' });
+  const lyric = library.add({ title: 'Trust', text: 'Only beleive' });
+  expect(library.search('beleive', 'title')[0].song.id).toBe(title.id);
+  expect(library.search('believe', 'lyric')[0].song.id).toBe(lyric.id);
+  const other = library.add({ title: 'Beleive', text: 'Other' });
+  expect(library.search('beleive', 'title')[0].song.id).toBe(other.id);
+  library.remove(other.id);
+  expect(library.search('beleive', 'title')[0].song.id).toBe(title.id);
+  library.update(title.id, { title: 'Another Title', sections: [{ label: 'Verse', lines: ['other'] }] });
+  expect(library.search('beleive', 'title')).toEqual([]);
+});
+
+test('a typo can be a real word in another song, including a transposed short word', () => {
+  const library = createSongsRepo(openTestDb());
+  library.add({ title: 'Graves Into Gardens', text: 'Morning' });
+  library.add({ title: 'Live Forever', text: 'Love' });
+  library.add({ title: 'Amazing Grace', text: 'Wonderful' });
+  library.add({ title: 'Reckless Love', text: 'Reckless love' });
+  for (const field of ['title', 'all'] as const) {
+    expect(library.search('amazing grave', field)[0].song.title).toBe('Amazing Grace');
+    expect(library.search('reckless live', field)[0].song.title).toBe('Reckless Love');
+    expect(library.search('lvoe', field)[0].song.title).toBe('Reckless Love');
+  }
+});
+
+test('the actual line beats scattered title and lyric words even before the final word is finished', () => {
+  const library = createSongsRepo(openTestDb());
+  library.add({ title: 'Soul', text: 'O sing my song with all your soul' });
+  const target = library.add({ title: 'Ten Thousand Reasons', text: 'My song and my soul\nBless the Lord O my soul' });
+  for (const q of ['o my s', 'o my so', 'o my soul']) {
+    const first = library.search(q, 'all')[0];
+    expect(first.song.id).toBe(target.id);
+    expect(first.snippet).toBe('Bless the Lord O my soul');
+  }
+});
+
+test('a word with an exact hit can also find a different ending', () => {
+  expect(rankOf('praise', 'lyric', 'blessed-assurance')).toBeGreaterThan(0);
+});
+
+test('a compressed title, initials and a CCLI number find the song in the right fields', () => {
+  const library = createSongsRepo(openTestDb());
+  const song = library.add({ title: 'How Great Thou Art', text: 'Then sings my soul', ccli: '123456' });
+  for (const q of ['howgreat', 'hgta']) {
+    expect(library.search(q, 'title')[0].song.id).toBe(song.id);
+    expect(library.search(q, 'lyric')).toEqual([]);
+  }
+  expect(library.search('123456', 'all')[0].song.id).toBe(song.id);
+  expect(library.search('CCLI #123456', 'all')[0].song.id).toBe(song.id);
+  expect(library.search('123456', 'title')).toEqual([]);
+  expect(library.search('123456', 'lyric')).toEqual([]);
+});
+
+test('BM25 still favors a concentrated match on a misspelt title over a long unrelated body', () => {
+  const library = createSongsRepo(openTestDb());
+  library.add({ title: 'A Faithfulness', text: 'Sing another song today\n'.repeat(60) });
+  library.add({ title: 'Great Is Thy Faithfulness', text: 'Faithfulness forever' });
+  expect(library.search('faithfullness', 'all')[0].song.title).toBe('Great Is Thy Faithfulness');
+});
+
+test('a shortened title beats an incidental lyric in All, but a direct title still wins', () => {
+  const library = createSongsRepo(openTestDb());
+  library.add({ title: 'Only Believe', text: 'From the cross to the throne' });
+  library.add({ title: 'The Old Rugged Cross', text: 'An old rugged cross' });
+  expect(library.search('the cross', 'all')[0].song.title).toBe('The Old Rugged Cross');
+  expect(library.search('the cross', 'lyric')[0].song.title).toBe('Only Believe');
+  library.add({ title: 'The Cross', text: 'A new arrangement' });
+  expect(library.search('the cross', 'all')[0].song.title).toBe('The Cross');
+});
+
+test('one real-word typo in a remembered line keeps the phrase and its two-line preview', () => {
+  const library = createSongsRepo(openTestDb());
+  library.add({ title: 'My Soul', text: 'Ten voices rise and each one sings to my soul' });
+  library.add({ title: 'How Great Thou Art', text: 'My soul sings today\nThen sings\nMy soul with joy' });
+  for (const field of ['all', 'lyric'] as const) {
+    const hit = library.search('ten sings my soul', field)[0];
+    expect(hit.song.title).toBe('How Great Thou Art');
+    expect(hit.snippet).toBe('Then sings / My soul with joy');
+  }
+  library.add({ title: 'Exact', text: 'Ten sings my soul' });
+  expect(library.search('ten sings my soul', 'all')[0].song.title).toBe('Exact');
+});
+
+test('an exact word inside a phrase beats a prefix with the exact word elsewhere', () => {
+  const library = createSongsRepo(openTestDb());
+  library.add({ title: 'A', text: 'The stars in heaven I see' });
+  library.add({ title: 'B', text: 'The stars in heaven\nThe stars I see' });
+  const hit = library.search('the stars i', 'all')[0];
+  expect(hit.song.title).toBe('B');
+  expect(hit.snippet).toBe('The stars I see');
+});
+
+test('a typo cannot join a phrase across sections', () => {
+  const library = createSongsRepo(openTestDb());
+  library.add({ title: 'My Soul', text: 'Verse 1\nThen sings\n\nChorus\nMy soul' });
+  library.add({ title: 'Together', text: 'Then sings my soul' });
+  expect(library.search('ten sings my soul', 'all')[0].song.title).toBe('Together');
+});
+
+test('an omitted lyric word keeps the line and preview together, below literal matches', () => {
+  const library = createSongsRepo(openTestDb());
+  const q = 'was blind now i see';
+  library.add({ title: 'Now I See', text: 'Was blind\n\nNow I see' });
+  library.add({ title: 'I Was Blind', text: 'Now I see how blind I was' });
+  library.add({ title: 'Amazing Grace', text: 'Now I see\nWas blind but now I\nsee' });
+  for (const field of ['all', 'lyric'] as const) {
+    const first = library.search(q, field)[0];
+    expect(first.song.title).toBe('Amazing Grace');
+    expect(first.snippet).toBe('Was blind but now I / see');
+  }
+  library.add({ title: 'Literal', text: 'Was blind now I see' });
+  expect(library.search(q, 'all')[0].song.title).toBe('Literal');
+  library.add({ title: 'Was Blind Now I See', text: 'Other' });
+  expect(library.search(q, 'all')[0].song.title).toBe('Was Blind Now I See');
 });

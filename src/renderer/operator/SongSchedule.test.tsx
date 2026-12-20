@@ -264,6 +264,21 @@ describe('song schedule: adding', () => {
     await waitFor(() => expect(scheduleRows()).toHaveLength(0));
   });
 
+  it('Mod+Enter adds the highlighted match without erasing the next title typed during the add', async () => {
+    const stub = installStub([], NOTHING_LIVE, SONGS.map((song) => ({ song, score: 400, snippet: '' })));
+    renderMode();
+    await screen.findByText(/No songs in the schedule yet/);
+    const input = screen.getByPlaceholderText('Title or a lyric line…') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'a' } });
+    await waitFor(() => expect(addSlot('s2')).toBeTruthy());
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    expect(stub.add).toHaveBeenCalledWith('s2');
+    fireEvent.change(input, { target: { value: 'dox' } });
+    await screen.findByText('Added Blessed Assurance');
+    expect(input.value).toBe('dox');
+  });
+
   it('Mod+Enter on a song already in the set adds nothing and keeps the words', async () => {
     const stub = installStub(['s3'], NOTHING_LIVE, [{ song: SONGS[2], snippet: '' } as SongSearchResult]);
     renderMode();

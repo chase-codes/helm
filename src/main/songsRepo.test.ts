@@ -21,7 +21,7 @@ test('add parses text into sections and persists', () => {
   expect(repo.get(s.id)?.title).toBe('Amazing Grace');
   expect(repo.count()).toBe(1);
 });
-test('search finds by typo’d lyric via re-rank fallback', () => {
+test('search finds a lyric with a transposition', () => {
   repo.add({ title: 'Only Believe', text: 'Chorus\nOnly believe, only believe,\nAll things are possible' });
   repo.add({ title: 'Holy Holy Holy', text: 'Verse 1\nHoly, holy, holy! Lord God Almighty!' });
   const r = repo.search('only beleive', 'all');
@@ -29,17 +29,12 @@ test('search finds by typo’d lyric via re-rank fallback', () => {
 });
 test('a typo in the distinguishing token is rescued even when a common token clears 30 hits (#13, via vocab expansion)', () => {
   // 30 decoys all match "holy"; the target matches only "reckless", and only fuzzily.
-  // The old mechanism full-scanned; the new one expands "reckelss" against song_vocab
-  // to the nearest tier ("reckless") and re-runs the FTS gate. Same observable rescue.
   for (let i = 0; i < 30; i++) repo.add({ title: `Holy Hymn ${i}`, text: `Verse 1\nHoly, holy is the Lord number ${i}` });
   repo.add({ title: 'Reckless Love', text: 'Chorus\nOh the overwhelming never-ending reckless love of God' });
   const r = repo.search('holy reckelss', 'all').map((x) => x.song.title);
   expect(r).toContain('Reckless Love');
 });
-test('an all-digit token with no FTS hit still finds its song via the full scan ("10000")', () => {
-  // "10,000" indexes as "10"/"000": nothing prefixes "10000" and vocab expansion
-  // would fuzz it away (measured regression) — digits keep the full-scan path where
-  // matchDist's digit-prefix rule rescues them.
+test('an unpunctuated number finds a title with a thousands separator', () => {
   repo.add({ title: '10,000 Reasons (Bless the Lord)', text: 'Chorus\nBless the Lord O my soul' });
   for (let i = 0; i < 30; i++) repo.add({ title: `Hymn ${i}`, text: `Verse 1\nsing praise number ${i}` });
   const r = repo.search('10000', 'all').map((x) => x.song.title);
@@ -163,7 +158,7 @@ test('remove of an unknown id is a no-op', () => {
   expect(repo.remove('nope').map((s) => s.id)).toEqual([a.id]);
 });
 
-test('FTS-path candidate order matches list() order, so full ties rank identically on both paths (W7)', () => {
+test('both exact and corrected queries preserve list() order for full ties (W7)', () => {
   const db = openTestDb();
   const r = createSongsRepo(db);
   // Two byte-identical arrangements: every relevance signal ties, so candidate
@@ -172,13 +167,10 @@ test('FTS-path candidate order matches list() order, so full ties rank identical
   const b = r.add({ title: 'Duplicate Anthem', text: 'Verse 1\nduplicate light shines' });
   db.prepare('UPDATE songs SET created_at = ? WHERE id = ?').run(1000, b.id);
   db.prepare('UPDATE songs SET created_at = ? WHERE id = ?').run(2000, a.id);
-  // 30 decoys sharing the token, so the FTS path (not the full scan) runs.
-  for (let i = 0; i < 30; i++) r.add({ title: `Filler ${i}`, text: 'Verse 1\nduplicate voices sing' });
-  const viaFts = r.search('duplicate', 'all').map((x) => x.song.id);
-  expect(viaFts.indexOf(b.id)).toBeLessThan(viaFts.indexOf(a.id)); // created_at order, like list()
-  // and the full-scan path agrees ("duplicqte" has no FTS hit → library scan)
-  const viaScan = r.search('duplicqte', 'all').map((x) => x.song.id);
-  expect(viaScan.indexOf(b.id)).toBeLessThan(viaScan.indexOf(a.id));
+  r.list().reverse(); // A caller sorting its copy cannot change search order.
+  for (const query of ['duplicate', 'duplicqte']) {
+    expect(r.search(query, 'all').map((x) => x.song.id)).toEqual([b.id, a.id]);
+  }
 });
 
 // --- P1: the repo memoizes Song objects so the scorer's doc cache can key on identity ---
@@ -619,4 +611,16 @@ describe('title sweep', () => {
     expect(keys.get(typed.id)).toMatchObject({ key: 'C', keySource: 'typed', ccli: '33' });
     expect(keys.get(legacy.id)).toMatchObject({ key: 'capo 2 G', keySource: 'legacy', ccli: '111' });
   });
+});
+
+test('a search during library warm-up yields to the operator and follows a replacement library', async () => {
+  repo.addBatch(Array.from({ length: 100 }, (_, i) => ({ title: 'Grace ' + i, text: 'grace' })));
+  repo.list();
+  const pending = repo.searchForRail('grace', 'all');
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const target = repo.add({ title: 'Grace', text: 'grace' });
+  const hits = await pending;
+  expect(hits[0].song.id).toBe(target.id);
+  expect(hits).toHaveLength(10); // Nine on screen and one to signal more.
+  expect(hits).toEqual(repo.search('grace', 'all').slice(0, 10));
 });

@@ -247,6 +247,37 @@ describe('SongSearchRail: live and queued signals (rule 1, decision 7)', () => {
   })
 })
 
+describe('SongSearchRail results', () => {
+  it('scrolls for the arrows, follows pointer movement only, and resets on a new query', () => {
+    const hits = [rows[0], { ...rows[0], id: 's2', title: 'Grace Alone' }]
+    const { rerender } = render(<SongSearchRail {...baseProps} q="grac" rows={hits} />)
+    const input = screen.getByRole('textbox')
+    const first = screen.getByText('Amazing Grace').closest('button')!
+    const second = screen.getByText('Grace Alone').closest('button')!
+    second.scrollIntoView = vi.fn()
+    expect(first.dataset.highlighted).toBe('true')
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(second.dataset.highlighted).toBe('true')
+    expect(second.scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    fireEvent.mouseEnter(second)
+    expect(first.dataset.highlighted).toBe('true')
+    fireEvent.mouseMove(second)
+    expect(second.dataset.highlighted).toBe('true')
+    expect(second.scrollIntoView).toHaveBeenCalledTimes(1)
+    rerender(<SongSearchRail {...baseProps} q="grace" rows={hits} />)
+    expect(first.dataset.highlighted).toBe('true')
+  })
+
+  it('shows a late lyric match in the two-line excerpt and signals when more songs match', () => {
+    const snippet = 'Once far away, the day was ending and the sun was setting over the mountain'
+    render(<SongSearchRail {...baseProps} q="mountain" rows={[{ ...rows[0], snippet, hasSnippet: true }]} hasMore />)
+    expect(document.querySelector('[data-snippet]')?.textContent).toMatch(/^… .*mountain$/)
+    expect(document.querySelector('[data-snippet] [data-hit]')?.textContent).toBe('mountain')
+    expect(screen.getByText(/More songs match/)).toBeTruthy()
+  })
+})
+
 describe('SongSearchRail with a large library', () => {
   const many = (n: number): SongRow[] =>
     Array.from({ length: n }, (_, i) => ({ ...rows[0], id: `s${i}`, title: `Song ${String(i).padStart(4, '0')}` }))

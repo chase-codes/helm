@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { setImmediate as yieldToMain } from 'node:timers/promises';
 import { randomUUID } from 'crypto';
 import type {
   MusicKeyChange, MusicKeyCounts, MusicKeyListQuery, MusicKeyRestore, MusicKeyRow, MusicKeyTab, NewSongInput, SearchField, Song,
@@ -7,12 +8,12 @@ import type {
 import {
   extractKeyFromTitle, isMusicKey, normalizeCcli, normalizeKey, type MusicKey, type MusicKeySource,
 } from '../shared/songs/musicKey';
-import { SONG_FTS_COLUMNS } from './schema';
-import { norm, matchDist, matchTol } from '../shared/search/fuzzy';
-import { rankSongs } from '../shared/search/songScore';
+import { norm } from '../shared/search/fuzzy';
+import { SongIndex } from '../shared/search/songIndex';
+import { searchSongs } from '../shared/search/songScore';
+import { SONG_RESULT_LIMIT } from '../shared/songs/secondaryLyric';
 import { splitToSlides } from '../shared/songs/splitToSlides';
 import { lyricsOf, lyricsOfSections } from '../shared/songs/lyrics';
-import { orPrefixMatch, ftsTerm, FTS_CANDIDATE_LIMIT } from './ftsQuery';
 import { nextUsage } from './songUsage';
 
 export interface SongsRepo {
@@ -30,6 +31,8 @@ export interface SongsRepo {
    * then mis-attributes itself to whatever song later reuses that rowid. */
   remove(id: string): Song[];
   search(q: string, field: SearchField): SongSearchResult[];
+  /** Waits for background indexing and sends only the rows needed by the operator. */
+  searchForRail(q: string, field: SearchField): Promise<SongSearchResult[]>;
   count(): number;
   /** Writes only music_key / music_key_source (setting a key also clears key_skipped_at);
    * null clears key and source. No FTS work: the key is not indexed. */
@@ -74,18 +77,6 @@ const MUSIC_KEY_SOURCES: Record<MusicKeySource, true> = {
 const MUSIC_KEY_TABS: Record<MusicKeyTab, true> = { none: true, lately: true, all: true };
 /** Sung lately = went live within the last 8 weeks (spec Phase 1c). */
 const LATELY_MS = 8 * 7 * 24 * 60 * 60 * 1000;
-// bm25() weights per search field, keyed by song_fts column name and rendered in
-// SONG_FTS_COLUMNS order so the positional bm25() args can never drift from the DDL.
-// Literal constants in the SQL, not bound parameters — FTS5 auxiliary-function args
-// must be constant in some builds, and these never vary at runtime.
-type FtsColumn = (typeof SONG_FTS_COLUMNS)[number];
-const bm25For = (w: Record<FtsColumn, number>): string =>
-  `bm25(song_fts, ${SONG_FTS_COLUMNS.map((c) => w[c].toFixed(1)).join(', ')})`;
-const BM25: Record<SearchField, string> = {
-  all: bm25For({ title: 8, author: 2, lyrics: 1 }),
-  title: bm25For({ title: 1, author: 0, lyrics: 0 }),
-  lyric: bm25For({ title: 0, author: 0, lyrics: 1 }),
-};
 /** A key arriving through songs:add / songs:update (QuickAdd's field). Canonicalised when it
  * parses as one key; a placeholder ("N/A") is no key; anything else is kept exactly as typed.
  * Kept rather than refused because QuickAdd hands a stored legacy value ("capo 2 G") straight
@@ -137,9 +128,7 @@ export function createSongsRepo(db: Database.Database): SongsRepo {
     };
     insertSong.run(song.id, song.title, song.author, JSON.stringify(song.sections), song.source, song.createdAt, key, keySource, ccli);
     insertFts.run(song.id, norm(song.title), norm(song.author), norm(lyricsOf(song)));
-    invalidateVocab();
-    // No songCache.delete here: the id is freshly minted (randomUUID above), so the
-    // cache can hold no stale entry for it.
+    invalidate();
     return song;
   };
   // Memoized Song objects by id: JSON.parse of sections_json was measured at up to
@@ -157,52 +146,35 @@ export function createSongsRepo(db: Database.Database): SongsRepo {
     songCache.set(r.id, s);
     return s;
   };
-  // Both candidate paths must agree with list()'s ORDER BY created_at, title so a
-  // full relevance tie ranks identically on either path (W7, guarded by the repo test).
-  const libraryOrder = (a: Song, b: Song): number =>
-    a.createdAt - b.createdAt || (a.title < b.title ? -1 : a.title > b.title ? 1 : 0);
-  // P8: prepare once, not per keystroke (the probe was re-prepared per TOKEN).
-  const probeStmt = db.prepare('SELECT 1 FROM song_fts WHERE song_fts MATCH ? LIMIT 1');
-  // P7: the FTS query already JOINs songs — select the full row so the second
-  // `rowid IN (...)` query (and the bound-variable dance) disappears. The LIMIT still
-  // earns its keep even with the IN() gone: it caps the candidate set (and therefore
-  // the JS scorer's per-keystroke work) a common token's match count would otherwise
-  // blow past.
-  const searchStmt = Object.fromEntries(
-    (Object.keys(BM25) as SearchField[]).map((f) => [
-      f,
-      db.prepare(`SELECT s.rowid AS rowid, s.id AS id, s.title AS title, s.author AS author, s.sections_json AS sections_json, s.source AS source, s.created_at AS created_at, s.music_key AS music_key, s.music_key_source AS music_key_source, s.ccli_no AS ccli_no, -${BM25[f]} AS rel FROM song_fts JOIN songs s ON s.rowid = song_fts.rowid WHERE song_fts MATCH ? ORDER BY rel DESC LIMIT ${FTS_CANDIDATE_LIMIT}`),
-    ])
-  ) as Record<SearchField, ReturnType<typeof db.prepare>>;
-  // Vocabulary of every indexed song term, loaded on first use and dropped whenever
-  // song_fts changes — the verse pattern (biblesRepo.expandToken / verse_vocab).
-  const selectVocab = db.prepare('SELECT term FROM song_vocab');
-  // The index stores norm()'d text (see searchIndex.ts), so every vocabulary term IS a
-  // norm token: distance comparison and the FTS re-query use the same string. (This
-  // retired the { raw, norm } pair dance the un-normalized index needed for "großer".)
-  let vocab: string[] | null = null;
-  const invalidateVocab = (): void => { vocab = null; };
-  const getVocab = (): string[] =>
-    (vocab ??= (selectVocab.all() as { term: string }[]).map((r) => r.term));
-  // Nearest-tier expansion for a token with NO FTS prefix hit of its own: only the
-  // vocabulary terms at the smallest edit distance found join the OR group (ties
-  // included) — everything within tolerance would pollute retrieval AND ranking.
-  // Returns [] when the token is too short or nothing is in reach; the scorer then
-  // simply never matches that token, same as a fruitless full scan today.
-  const expandToken = (tok: string): string[] => {
-    if (tok.length < 3) return [];
-    const tol = matchTol(tok.length);
-    let best = Infinity;
-    let near: string[] = [];
-    for (const t of getVocab()) {
-      const d = matchDist(tok, t);
-      if (d > tol) continue;
-      if (d < best) { best = d; near = [t]; }
-      else if (d === best) near.push(t);
-    }
-    return near;
+  // Warm the in-memory search index when the operator loads the library.
+  // Yield between batches so opening a large import never holds up a take.
+  const index = new SongIndex();
+  let snapshot: Song[] | undefined;
+  let warming: Promise<void> | undefined;
+  const warm = async (songs: Song[]): Promise<void> => {
+    do {
+      await yieldToMain();
+      if (songs !== snapshot) return;
+    } while (!index.prepare(32));
   };
-  const list = (): Song[] => (db.prepare('SELECT rowid, * FROM songs ORDER BY created_at, title').all() as Row[]).map(toSongCached);
+  const invalidate = (id?: string): void => {
+    if (id) songCache.delete(id);
+    snapshot = undefined;
+  };
+  const list = (): Song[] => {
+    const songs = (db.prepare('SELECT rowid, * FROM songs ORDER BY created_at, title').all() as Row[]).map(toSongCached);
+    if (!snapshot) {
+      // list() callers own their array. Their sorting it must not change the
+      // order used for two otherwise indistinguishable search results.
+      snapshot = songs.slice();
+      index.reset(snapshot);
+      warming = warm(snapshot);
+      // A failed background build must not become an unhandled rejection.
+      // Awaiting this same promise still reports the failure to the search UI.
+      void warming.catch((error: unknown) => console.error('Song index:', error));
+    }
+    return songs;
+  };
   const get = (id: string): Song | null => {
     const r = db.prepare('SELECT rowid, * FROM songs WHERE id = ?').get(id) as Row | undefined;
     return r ? toSongCached(r) : null;
@@ -267,7 +239,7 @@ export function createSongsRepo(db: Database.Database): SongsRepo {
       assertSong(id);
       assertKeyArgs(musicKey, source);
       writeKey(id, musicKey, source);
-      songCache.delete(id);
+      invalidate(id);
       return get(id)!;
     },
     setMusicKeys(batch) {
@@ -291,14 +263,13 @@ export function createSongsRepo(db: Database.Database): SongsRepo {
           }
         });
       })();
-      for (const c of batch) songCache.delete(c.id);
-      if (titles.some((t) => t !== undefined)) invalidateVocab();
+      for (const c of batch) invalidate(c.id);
       return batch.map((c) => get(c.id)!);
     },
     skipMusicKey(id) {
       assertSong(id);
       skipStmt.run(Date.now(), id);
-      songCache.delete(id);
+      invalidate(id);
     },
     restoreMusicKey(id, raw, source, skippedAt) {
       assertSong(id);
@@ -307,7 +278,7 @@ export function createSongsRepo(db: Database.Database): SongsRepo {
         restoreKeyStmt.run(raw, source, id);
         if (skippedAt !== undefined) restoreSkipStmt.run(skippedAt, id);
       })();
-      songCache.delete(id);
+      invalidate(id);
       return get(id)!;
     },
     restoreMusicKeys(batch) {
@@ -332,8 +303,7 @@ export function createSongsRepo(db: Database.Database): SongsRepo {
           }
         });
       })();
-      for (const r of batch) songCache.delete(r.id);
-      if (titles.some((t) => t !== undefined)) invalidateVocab();
+      for (const r of batch) invalidate(r.id);
       return batch.map((r) => get(r.id)!);
     },
     titleKeyCandidates() {
@@ -370,7 +340,7 @@ export function createSongsRepo(db: Database.Database): SongsRepo {
           if (number) ccli += fillCcliStmt.run(number, e.id).changes;
         }
       })();
-      for (const e of entries) songCache.delete(e.id);
+      for (const e of entries) invalidate(e.id);
       return { keys, ccli };
     },
     keyCounts() {
@@ -481,8 +451,7 @@ export function createSongsRepo(db: Database.Database): SongsRepo {
         }
         updateFts.run(norm(title), norm(author), norm(lyricsOfSections(sections)), id);
       })();
-      songCache.delete(id);
-      invalidateVocab();
+      invalidate(id);
       return song;
     },
     remove(id) {
@@ -490,39 +459,24 @@ export function createSongsRepo(db: Database.Database): SongsRepo {
         deleteFts.run(id);
         deleteSong.run(id);
       })();
-      songCache.delete(id);
-      invalidateVocab();
+      invalidate(id);
       return list();
     },
     search(q, field) {
-      const tokens = norm(q).split(' ').filter(Boolean);
-      if (!tokens.length) return rankSongs('', list(), field);
-      const tokenHasHit = (t: string): boolean => (probeStmt.get(ftsTerm(t, true)) as unknown) !== undefined;
-      const stmt = Object.hasOwn(searchStmt, field) ? searchStmt[field as SearchField] : searchStmt.all;
-      let match = orPrefixMatch(tokens);
-      let hits = stmt.all(match) as (Row & { rel: number })[];
-      const noHit = tokens.filter((t) => !tokenHasHit(t));
-      // All-digit tokens keep the full scan even when they hit: matchDist's digit rules
-      // admit numeric neighbors the FTS gate can't see — "1000" is one edit from "10000"
-      // and must still chart below 10,000 Reasons (W8), and a typo'd number has no
-      // nearest-tier expansion worth trusting. The one surviving full-scan class;
-      // digit queries are rare enough to pay it.
-      if (tokens.some((t) => /^[0-9]+$/.test(t))) {
-        return rankSongs(q, list(), field, new Map(hits.map((h) => [h.id, h.rel])), 50);
-      }
-      // Typo handling is per TOKEN (#13), now by vocabulary expansion instead of a
-      // full-library scan: each no-hit token ORs in its nearest indexed terms and the
-      // candidate gate re-runs — the fuzzy pass costs O(vocab), not O(library words).
-      if (noHit.length) {
-        const extra = [...new Set(noHit.flatMap((t) => expandToken(t)))];
-        if (extra.length) {
-          match = [match, ...extra.map((t) => ftsTerm(t, false))].join(' OR ');
-          hits = stmt.all(match) as (Row & { rel: number })[];
-        }
-      }
-      const rel = new Map(hits.map((h) => [h.id, h.rel]));
-      const candidates = hits.map(toSongCached).sort(libraryOrder);
-      return rankSongs(q, candidates, field, rel, 50);
+      if (!q.trim()) return list().map((song) => ({ song, score: 1, snippet: '' }));
+      if (!snapshot) list();
+      return searchSongs(index, q, field);
+    },
+    async searchForRail(q, field) {
+      // A write can replace the library while the index is warming. Wait for
+      // the replacement too, without blocking presentation actions between batches.
+      let ready: Promise<void> | undefined;
+      do {
+        if (!snapshot) list();
+        ready = warming;
+        await ready;
+      } while (!snapshot || ready !== warming);
+      return searchSongs(index, q, field, SONG_RESULT_LIMIT + 1);
     },
   };
 }
