@@ -7,6 +7,7 @@ import { parseTapeNo } from '../shared/message/tapeNo';
 import type { Message, MessageMeta } from '../shared/types';
 import type { MessageImportResult } from '../shared/message/parseImport';
 import { ftsTerm, andMatch, anyTwoOfMatch, phrasePrefixMatch, piecesMatch } from './ftsQuery';
+import { contextPassages } from './messageContext';
 import { rankStories } from './messageStory';
 import { createCoverage } from './messageCoverage';
 import { messageRevision } from './messageRevision';
@@ -256,10 +257,11 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     // selected tape must not suppress story matches inside that tape.
     const withStories = (quotes: QuoteRow[], strength: number, all?: QuoteCandidate[]): QuoteRow[] => {
       if (strength >= 4.5 || tokens.length < 3 || (!scopes && !quotes.length && tapes.length)) return quotes;
-      const { terms, ids } = coverage.story(tokens, !!all);
-      if (terms.size < 2 || (!all && !ids.length)) return quotes;
+      const { terms, ids, context, possible } = coverage.story(tokens, !!all);
+      if (terms.size < 2 || (!all && !ids.length && !context.length)) return quotes;
       const candidates = all ?? byRowids.all(JSON.stringify(ids)) as QuoteCandidate[];
-      return rankStories(quotes, candidates, terms);
+      const neighbors = all ?? (context.length ? byRowids.all(JSON.stringify(context)) as QuoteCandidate[] : []);
+      return rankStories(quotes, candidates, terms, contextPassages(neighbors, terms), possible);
     };
 
     // Inside a tape, or in a library small enough, score every paragraph in reach: a tape

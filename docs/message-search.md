@@ -1,5 +1,7 @@
 # Message search evaluation
 
+See the [cross-paragraph investigation](message-context-search.md) for the follow-up to #260. The comparisons below describe the earlier single-paragraph builds.
+
 ## Using the rail
 
 Search a title or type a number such as `63-0324E`, `630324e`, or `March 24, 1963 evening`. A date without a session can match multiple tapes. Append a quote or a printed label such as `63-0324E ¶76`. Within a tape, `76`, `#76`, or an imported label like `E-1` looks up the label directly. Clear the tape chip to search outside that tape.

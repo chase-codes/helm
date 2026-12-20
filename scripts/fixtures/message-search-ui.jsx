@@ -57,7 +57,7 @@ async function run() {
   const qBox = document.querySelector('[data-tour="message-rail"] input')
   const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
   for (let i = 0; i < 10; i++)
-    for (const q of [
+    for (const q of process.env.MESSAGE_TRIAL ?? [
       'god',
       'the holy ghost',
       'seven thunders uttered voices',

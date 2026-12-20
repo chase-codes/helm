@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/explicit-function-return-type -- plain JS script */
 /* eslint-disable @typescript-eslint/no-require-imports -- CommonJS Electron entry point */
-// node scripts/bench-message-ui.cjs <snapshot.db> <worker-bundle-dir> [src]
+// node scripts/bench-message-ui.cjs <snapshot.db> <worker-bundle-dir> [src] [--context]
 // The optional source tree must match the worker build. See docs/message-search.md.
 // Launch only a hidden test page with its own profile. Never start the app, create
 // an output, or load the production preload and its presentation controls.
@@ -12,7 +12,9 @@ const { Worker } = require('node:worker_threads')
 const electron = require('electron')
 
 function launch() {
-  const [snapshot, bundle, source = 'src'] = process.argv.slice(2)
+  const [snapshot, bundle, source = 'src'] = process.argv
+    .slice(2)
+    .filter((arg) => arg !== '--context')
   if (!snapshot || !bundle || process.env.ELECTRON_RUN_AS_NODE)
     throw Error(
       'Use Node (without ELECTRON_RUN_AS_NODE) with a snapshot, worker bundle directory and optional src directory'
@@ -24,7 +26,17 @@ function launch() {
       alias: { 'helm-message-mode': resolve(source, 'renderer/operator/MessageMode.tsx') },
       bundle: true,
       jsx: 'automatic',
-      define: { 'process.env.NODE_ENV': '"production"' },
+      define: {
+        'process.env.NODE_ENV': '"production"',
+        'process.env.MESSAGE_TRIAL': process.argv.includes('--context')
+          ? JSON.stringify(
+              require('./message-context.json')
+                .filter((r) => r[3] !== 'negative' && Number(r[0].slice(1)) % 24 === 0)
+                .flatMap((r) => r.slice(10))
+                .slice(0, 10)
+            )
+          : 'null'
+      },
       loader: { '.woff': 'file', '.woff2': 'file' },
       outfile: join(dir, 'test.js')
     })
