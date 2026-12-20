@@ -269,15 +269,6 @@ do pictures, videos, decks and the follow-along view.
 | **Colour** | **Text** (White, Cream, Yellow, Sky) and **Accent** (Gold, White, Sky, Mint, Rose): the accent paints the scripture reference, list titles and bullets, and the quote mark. | Colour dots, named in their tooltips |
 | **Back to Helm's look** | Put the background, fonts and colours back as Helm ships them. The imported picture is kept. Ghosts when there is nothing to put back. | Bottom of the section |
 
-## Fade between slides
-
-Settings → Displays, under the screens list (`FadeSettings.tsx`, setting key `slideFade`,
-milliseconds; `src/shared/presentation/fade.ts`). One segmented control, **Off / Quick /
-Medium / Slow** (a hard cut, 0.2s, 0.5s, 1s). Medium unless changed. Each change on the
-audience screen fades into the next, and Take down fades to black; the stage screen, the
-Leader view and the livestream (whose lower thirds sit over the video) always cut. The word is **fade**, and Off is a **cut**:
-never transition, dissolve or crossfade in operator copy.
-
 ## The rail hint sentence
 
 Every rail that explains its gestures uses one sentence, built by `railHint()` in

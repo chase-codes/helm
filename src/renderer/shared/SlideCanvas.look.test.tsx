@@ -56,7 +56,6 @@ describe('the screen look on SlideCanvas', () => {
     const dimmed = withLook({ background: LOOK_PICTURE, picture: 'look/a.png' }, <SlideCanvas slide={LYRICS} />);
     const img = screen.getByTestId('look-picture') as HTMLImageElement;
     expect(img.getAttribute('src')).toBe('helm-media://look/a.png');
-    // Opaque under the picture, so the fade between slides still dissolves cleanly.
     expect(root(dimmed.container).style.background).toMatch(/^(#000|rgb\(0, 0, 0\))$/);
     expect(img.nextElementSibling?.getAttribute('style')).toContain('rgba(0, 0, 0, 0.55)');
     cleanup();

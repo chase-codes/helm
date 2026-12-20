@@ -483,8 +483,8 @@ Every Settings section opens the same way: its title, then two quiet lines at mo
 (`SettingsHead`, with the words in `SETTINGS_HINT`). The two lines say what the section is
 for and the one thing the operator must know before touching it. Anything more belongs to
 one control, so it goes in that control's tooltip (`SETTINGS_TIP`), where it is read when
-it is needed: what `Restore` keeps, how long `Quick` is, what `Mirror` shows. A second
-part of a section (Fade between slides, Song schedule) is headed the same way and gets its
+it is needed: what `Restore` keeps or what `Mirror` shows. A second
+part of a section (such as Song schedule) is headed the same way and gets its
 own two lines.
 
 A button in Settings is solid or outlined by one rule (`settingsBtnStyle`):
@@ -506,7 +506,7 @@ This is the same split the rest of the window makes: the amber commit beside a q
 Cancel at the foot of a dialog, the tinted add chip over an outlined `+ Import` on a rail.
 
 **Enforced by**
-- `src/renderer/operator/SettingsHead.tsx` and `settingsCopy.ts` (`SETTINGS_HINT`, `SETTINGS_HINT_MAX`, `SETTINGS_TIP`); `settingsCopy.test.ts` holds every hint to the two-line budget. Taken by `SettingsModal.tsx` (Bibles, Message, Songs, Song schedule), `AppearanceSettings.tsx`, `BackupsSettings.tsx`, `DisplaysSettings.tsx`, `FadeSettings.tsx`, `ScreenLookSettings.tsx`, `ShortcutsSettings.tsx`.
+- `src/renderer/operator/SettingsHead.tsx` and `settingsCopy.ts` (`SETTINGS_HINT`, `SETTINGS_HINT_MAX`, `SETTINGS_TIP`); `settingsCopy.test.ts` holds every hint to the two-line budget. Taken by `SettingsModal.tsx` (Bibles, Message, Songs, Song schedule), `AppearanceSettings.tsx`, `BackupsSettings.tsx`, `DisplaysSettings.tsx`, `ScreenLookSettings.tsx`, `ShortcutsSettings.tsx`.
 - `src/renderer/operator/controls.ts` `settingsBtnStyle` (`solid`, `outline`, `danger`; `sm` for a dense row and the update footer), `settingsTitleStyle`, `settingsHintStyle`; `controls.test.ts` "Settings buttons".
 - `SettingsModal.test.tsx` "one solid button per section", `DisplaysSettings.test.tsx` "says so on the page when two screens share one identity" (a caveat that changes what a click does is shown while it applies, not left to a tooltip), `BackupsSettings.test.tsx` "Back up now is the solid button; Restore is outlined".
 

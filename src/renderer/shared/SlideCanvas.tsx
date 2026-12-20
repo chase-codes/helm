@@ -368,7 +368,7 @@ const backPlateBaseStyle: CSSProperties = { position: 'absolute', inset: 0 };
 // setting, so the once-a-second stage re-render still allocates nothing. Helm's own look
 // resolves to null and every site falls through to the untouched base style.
 interface LookLayer {
-  /** Root background; black under a picture so the slide stays opaque for the fade. */
+  /** Root background, black under a picture. */
   bg: string | null;
   image: string | null;
   dim: boolean;

@@ -60,7 +60,6 @@ import {
 import { installWindowGuards } from './windowGuards'
 import { OPERATOR_MIN, WINDOW_PLACE_KEY, placeToRestore, rememberPlace } from './windowPlace'
 import type { SettingsRepo } from './settingsRepo'
-import { DEFAULT_FADE_MS, FADE_SETTING } from '../shared/presentation/fade'
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -330,7 +329,6 @@ app.whenReady().then(() => {
   presentation.watch(sessionSaver.update)
   sessionSaver.update(presentation.get())
   app.on('will-quit', () => sessionSaver.flush(true))
-  presentation.setFade(settingsRepo.get<unknown>(FADE_SETTING, DEFAULT_FADE_MS))
   const installer = createBibleInstaller(biblesRepo, broadcastAll(CH.biblesProgress))
 
   const messagesRepo = createMessagesRepo(db)

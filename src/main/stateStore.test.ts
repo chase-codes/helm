@@ -186,29 +186,6 @@ describe('stateStore.watch', () => {
   });
 });
 
-describe('stateStore.setFade', () => {
-  it('rides on every output payload, and a change re-sends the slide to the screens', () => {
-    const w = new BrowserWindow();
-    presentation.registerOutput(w, 'audience');
-    const send = (w.webContents as unknown as { send: ReturnType<typeof vi.fn> }).send;
-    presentation.setFade(500);
-    presentation.goLive('song:fade:0', slideA);
-    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ slide: slideA, fadeMs: 500 }));
-
-    send.mockClear();
-    presentation.setFade(0);
-    expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ slide: slideA, fadeMs: 0 }));
-
-    send.mockClear();
-    presentation.setFade(0); // unchanged: nothing re-sent
-    expect(send).not.toHaveBeenCalled();
-
-    presentation.setFade('garbage'); // not a duration: the default, never a broken value
-    expect(send).toHaveBeenLastCalledWith(CH.outputSlide, expect.objectContaining({ fadeMs: 500 }));
-  });
-});
-
 describe('stateStore.setScreenLook', () => {
   it('rides on every output payload, and a change re-sends the slide to the screens', () => {
     const w = new BrowserWindow();
