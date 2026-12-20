@@ -4,6 +4,7 @@ import Database from 'better-sqlite3'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
+import { memoryCases } from './message-memory.mjs'
 import { heldOut } from './message-heldout.mjs'
 
 const read = (path) => JSON.parse(readFileSync(path, 'utf8'))
@@ -199,12 +200,12 @@ function summarize({ results, cold, peakMiB }, paged = true) {
     )
   }
 }
-function compare(before, after) {
+function compare(before, after, paged) {
   const worse = []
   const hidden = []
   const order = (n) => n || Infinity
   function check(a, b, query, key) {
-    if (available(a, false) && !available(b, true) && b.rank)
+    if (available(a, paged) && !available(b, true) && b.rank)
       hidden.push({ query, key, before: a.rank, after: b.rank })
     if (order(b.rank) > order(a.rank) || order(b.tapeRank) > order(a.tapeRank))
       worse.push({ query, key, before: [a.rank, a.tapeRank], after: [b.rank, b.tapeRank] })
@@ -223,7 +224,18 @@ function compare(before, after) {
 }
 
 const [action, ...args] = process.argv.slice(2)
-if (action === 'generate') {
+if (action === 'memory') {
+  const db = open(args[0])
+  // Exclude the first sample's queries and paragraphs for a second,
+  // reproducible evaluation after choosing the ranking parameters.
+  const previous = read(args[1])
+  const rows = args[3]
+    ? memoryCases(db, previous.concat(read(args[3])), 0x47e3b9)
+    : memoryCases(db, previous)
+  db.close()
+  save(args[2], rows)
+  console.log(rows.length, 'fresh quote queries')
+} else if (action === 'generate') {
   const db = open(args[0])
   const rows = [
     ...development(db).map((c) => ({ ...c, split: 'development' })),
@@ -263,7 +275,8 @@ if (action === 'generate') {
   save(output, { before: lat(samples[0].slice()), after: lat(samples[1].slice()), samples })
 } else if (action === 'compare') {
   const [a, b] = args.slice(0, 2).map(read)
-  const { worse, hidden } = compare(a.results, b.results)
-  save(args[2], { before: summarize(a, false), after: summarize(b), worse, hidden })
+  const paged = args[3] === '--paged-before'
+  const { worse, hidden } = compare(a.results, b.results, paged)
+  save(args[2], { before: summarize(a, paged), after: summarize(b), worse, hidden })
   console.log(worse.length, 'regressions including prefixes')
-} else throw Error('See docs/message-search.md for generate/run/compare usage')
+} else throw Error('See docs/message-search.md for generate/memory/run/compare usage')

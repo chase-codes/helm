@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { rankQuotesLoose } from '../../shared/search/messageScore'
 import { messageHighlights, messageHit } from './messageHit'
 
 describe('Message search previews', () => {
@@ -51,4 +52,37 @@ it('lands on the screen with most of a phrase spanning a break', () => {
   expect(hit.target.screen).toBe(1)
   expect(hit.target.sentence).toBe(1)
   expect(hit.target.text).toContain('The eagle stirreth her nest')
+})
+
+it('lands on the fuller repetition when an earlier screen has the refrain alone', () => {
+  const text =
+    'Word '.repeat(38) +
+    'Jesus Christ the same. Now Now Now Jesus Christ was the same today as yesterday.' +
+    ' Word '.repeat(38) +
+    '.'
+  const query = 'jesus christ the same yesterday'
+  const [row] = rankQuotesLoose(query, [
+    { text, msgId: 'a', ord: 0, label: '1', title: 'Test', tapeNo: '65-1204' }
+  ])
+  const { target } = messageHit(row, query.split(' '))
+  expect(target.screen).toBe(1)
+  expect(target.sentence).toBe(1)
+  expect(target.text).toContain('yesterday')
+})
+
+it('keeps an earlier pair outside the winning window from taking the cue', () => {
+  const text =
+    'filler '.repeat(35) +
+    'faith healing. Now faith for healing must be born out of prayer ' +
+    'filler '.repeat(25) +
+    '.'
+  const query = 'faith healing prayer'
+  const [row] = rankQuotesLoose(query, [
+    { text, msgId: 'a', ord: 0, label: '1', title: 'Test', tapeNo: '65-1204' }
+  ])
+  const { target } = messageHit(row, query.split(' '))
+  expect(row.matchStart).toBe(text.lastIndexOf('faith'))
+  expect(target.screen).toBe(1)
+  expect(target.sentence).toBe(1)
+  expect(target.text).toContain('prayer')
 })

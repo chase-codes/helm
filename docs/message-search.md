@@ -8,7 +8,7 @@ The initial list has up to three tapes alongside quotes, or twelve tapes without
 
 ## Corpus and method
 
-The installed Mac database contained no tapes. Helm's own installer downloaded and parsed all 1,206 available transcripts into a separate temporary database. The read-only benchmark snapshot contained 210,281 paragraphs and as many indexed rows, spanning 1947–1965. The corpus, query text and raw timings stay outside Git. No live presentation or production database was used.
+The installed Mac database contained no tapes. Helm's own installer downloaded and parsed all 1,206 available transcripts into a separate temporary database. The read-only benchmark snapshot contained 210,281 paragraphs and as many indexed rows, spanning 1947–1965. The corpus, generated query files and raw timings stay outside Git. No live presentation or production database was used.
 
 Baseline was `2791537` after #259. Both versions used the same snapshot, Electron Node runtime, native SQLite binding, query order and target IDs. A known-item search succeeds when it returns the source tape or the specific source paragraph. This can penalize equally valid repetitions. The set mixes operator-style lookups with seeded excerpts and artificial errors. It measures retrieval, not the distribution of real service requests.
 
@@ -17,7 +17,64 @@ Baseline was `2791537` after #259. Both versions used the same snapshot, Electro
 * The 64 typing sequences add 1,475 nonfinal prefixes, including spaces. Every prefix is evaluated in order, irrespective of debounce. The worker test separately times actual scheduling at 90 ms per key.
 * MRR uses reciprocal rank, with zero for missing targets. Quotes have a hard 12-row ceiling. Tape rank uses the full ordered tape list. Initial availability counts rows accessible without expanding the tape list, including scrolling. It makes no assumption about monitor height. The original rail mounted all tape matches.
 
-## Why the search changed
+## Follow-up on the six regressions
+
+The three ranks below are the original search (`2791537`), first pass (`8feb3d0`) and follow-up. Each target reached the scorer in all three versions. Inspection of the matching spans and competing paragraphs pointed to ranking. The follow-up keeps the index, candidate limits, worker, IPC and presentation commands unchanged.
+
+| Query | Target | Ranks | What changed |
+|---|---|---|---|
+| just do believe tht that feeling | 53-1108E ¶39 | 1 → 4 → 1 | A later repetition cut off “just do”. A three-word margin recovers the beginning despite the gap and misspelling. |
+| died for the truth this holy ghost | 56-0401M ¶138 | 2 → 5 → 5 | There are 16 verbatim matches across 11 tapes. The original window undercounted some exact phrases. Four shorter exact paragraphs now precede this one. Keep the consistent tie order. |
+| believe every word bible | 64-0311 ¶39 | 8 → absent → 7 | An earlier “Bible” let the window stop before the one after “in the”. The margin restores the full sequence. |
+| name of the god jesus now my | 50-0409 ¶31 | 1 → 4 → 1 | One substitution for “Lord” now beats a distant chain of the query words. |
+| a time when wont there be one stone | 57-0818 ¶72 | 1 → 2 → 1 | “There won’t” is a single adjacent reversal. The old score preferred two partial repetitions. |
+| saying thank the god and believe with | 59-1120 ¶135 | 2 → 3 → 1 | Substituting one word for “Lord” preserves the surrounding phrase. A longer interruption costs more. |
+
+Prefixing each search with its tape number returned the intended paragraph first in all six cases. For the repeated lyric, try `56-0401M died for the truth this holy ghost`.
+
+### Ranking and screen selection
+
+* A bounded weighted alignment replaces the window's longest common subsequence. Matching a word advances both sequences. A substitution earns zero and an adjacent reversal of two literal words pays one penalty. Extra transcript words cost more when the query includes short connecting words. This preserves room for omitted words in keyword searches. Extending alignment a full query length on either side improved several queries but demoted two other original targets. The smaller margin, with more weight on alignment, kept both.
+* The previous longest fuzzy run could outweigh a distinctive word. Balancing it against rarity-weighted coverage and alignment raised first-place hits on the 69 exploratory refrain-plus-clue cases from 56 in the first alignment trial to 63, compared with 59 in the first pass.
+* For two substantial words, find the closest pair using each word's best spelling and use that occurrence in the preview. Keep exact phrases first. Let BM25 order small gaps together, with a cost for reversed words. On a separate 965-query development trial, ordering by every additional word lost 57 previously better paragraph ranks. A broad close-match band lost none in that trial. A further 648-pair check with gaps and reversals found a narrower band reduced first-place hits from 103 to 97.
+* Two independent reviews identified incomplete repetitions on earlier screens and a fuzzy pair overriding a better spelling. Regression tests now cover both. The preview can look back for a missing first word, while a duplicate pair just before the winning window cannot pull the cue onto an earlier screen.
+
+### Follow-up results
+
+The first pass and follow-up searched the same read-only snapshot. The original 3,414 finished queries gained 37 target ranks and lost none. Against the original search, 775 improved and the repeated lyric fell. Four intermediate prefixes of “my wife see said you are i” (lengths 16–19) fell from fourth to sixth versus the first pass. Median keys to the top 12 stayed at 10. The first result changed on 20.6% of transitions, previously 21.0%.
+
+An independent generator supplied 774 additional searches. We used those results to refine the ranking, then checked 761 more queries on different paragraphs from the same reserved tapes. The second sample was inspected during final validation and rerun after review. The samples share generation rules. They are synthetic known-item trials, including 11 manually phrased searches in the first sample. Both sets exclude the earlier queries and targets. The last four rows below are subsets of the combined 1,535, with scoped, session and manual cases also contributing to the overall figures.
+
+| First pass → follow-up | n | Tape first | Target first | Top 3 | Top 5 | Top 12 | MRR |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original query set | 3,414 | 84.7 → 85.3 | 84.1 → 84.7 | 89.9 → 90.2 | 91.6 → 91.7 | 93.6 → 93.7 | .873 → .877 |
+| Exploratory | 774 | 65.1 → 70.8 | 64.9 → 70.7 | 71.8 → 77.8 | 75.8 → 82.2 | 82.4 → 88.6 | .697 → .757 |
+| Confirmation | 761 | 66.5 → 73.1 | 66.0 → 72.5 | 74.2 → 79.2 | 77.0 → 83.0 | 82.4 → 88.8 | .707 → .771 |
+| Combined additional | 1,535 | 65.8 → 71.9 | 65.4 → 71.6 | 73.0 → 78.5 | 76.4 → 82.6 | 82.4 → 88.7 | .702 → .764 |
+| Two words with a gap, including typos | 478 | 19.9 → 33.1 | 19.2 → 32.6 | 31.0 → 45.0 | 37.0 → 54.4 | 50.0 → 68.2 | .272 → .420 |
+| Keywords | 227 | 66.5 → 76.7 | 66.1 → 76.2 | 80.2 → 85.0 | 85.5 → 88.5 | 93.4 → 96.0 | .745 → .819 |
+| Refrain plus distinctive clue | 131 | 84.7 → 90.1 | 84.7 → 90.1 | 90.8 → 95.4 | 93.1 → 96.9 | 95.4 → 97.7 | .880 → .927 |
+| Longer quote with gaps and spelling or wording changes | 476 | 92.0 → 92.2 | 92.0 → 92.2 | 95.6 → 95.6 | 97.3 → 97.3 | 98.7 → 98.9 | .942 → .944 |
+
+Six additional paragraph targets fell. “Performed thing” left the top 12 from sixth, and five moved down one place. Five other queries lost tape rank only, including two where the intended paragraph moved up. The comparison files list both ranks. Loosely paraphrased stories remain difficult. Only 3 of the 11 manual targets ranked first and 7 appeared, unchanged. Related stories often have more literal overlap than the selected source. Words separated by much of a paragraph can also exceed the local window.
+
+### Follow-up timings
+
+Milliseconds, first pass → follow-up. Small differences vary with host load.
+
+| Path | Median | p95 | p99 |
+|---|---:|---:|---:|
+| Cold connection, 100 alternating trials | 137.4 → 137.8 | 145.9 → 144.3 | 148.2 → 149.2 |
+| Warm original set | 10.13 → 9.73 | 23.95 → 23.03 | 32.34 → 30.37 |
+| Typing prefixes | 8.16 → 7.76 | 20.94 → 19.71 | 44.46 → 43.03 |
+| Additional quote searches | 7.90 → 8.13 | 20.89 → 21.04 | 25.55 → 25.80 |
+| Worker round trip | 12.77 → 12.59 | 32.59 → 31.54 | 39.23 → 38.48 |
+| Hidden Electron input to layout | 76.9 → 76.2 | 101.6 → 99.3 | 107.0 → 101.1 |
+| Control IPC ping | 0.1 → 0.1 | 0.3 → 0.3 | 1.5 → 1.5 |
+
+The worker harness peak rose from 211.1 to 216.8 MiB. The original-set repository harness peak went from 263.6 to 252.7 MiB. One of 61 worker replies arrived after the next key, previously four. The longest control ping was 9.4 ms, previously 2.9 ms. The hidden fixture does not drive a live output.
+
+## First pass design
 
 The original FTS5 design already combined BM25 on selective short queries with rarity-weighted posting lists, phrase pairs, NEAR and best-window scoring for longer queries. Keep that structure. A broad OR across common terms is expensive, and ranking an entire paragraph rewards very long transcripts with scattered words. Narrowing the common-phrase fallback to the first unranked slice lost four known paragraphs in a full trial, so that fallback retains BM25.
 
@@ -28,7 +85,7 @@ The original FTS5 design already combined BM25 on selective short queries with r
 * Keep the worker on a single read snapshot. A concurrent replacement stress test saw inconsistent title and paragraph revisions in 500/500 baseline searches and 0/500 with the transaction. Search takes priority over notes imports. Worker loss gets one retry, then an explicit error. A failed worker cannot shift full-library scoring onto the presentation process.
 * The preview and screen share the match offset and spellings. A phrase across a screen boundary uses the screen with more matching words. Superseded replies, repeats and modal interactions are guarded. A cross-tape fetch disarms Go live and validates the chosen text before cue or take. An old queued quote cannot override a newly selected tape.
 
-## Final comparison
+## First pass comparison
 
 Each cell shows the baseline followed by the candidate. Percentages are rounded to one decimal place. For a paragraph task, the tape metric checks the source of the first quote. For a tape task, it checks the first tape row.
 
@@ -163,3 +220,22 @@ node scripts/bench-message-ui.cjs "$DB" "$D/after" > "$D/new-ui.json"
 ```
 
 Use the paired `comparison.json` for the initial-page metric. It knows which build uses pagination. A standalone run models the current rail. Each latency array lists median, p95, p99 and maximum. The `worse` list gives each target rank and tape rank in that order. The `hidden` list records still-returned items newly behind expansion. A `key` value is the prefix length, otherwise the row is a finished query. Raw per-query and per-prefix times are in the two run files.
+
+To reproduce the follow-up against the first pass, continue in the same shell. The optional final argument to `memory` excludes the first sample and changes the seed. `--paged-before` uses the initial tape limits in both versions.
+
+```sh
+mkdir "$D/first"
+git archive 8feb3d0 src | tar -x -C "$D/first"
+bundleSearch "$D/first/src" "$D/pass1"
+benchMessage memory "$DB" "$D/queries.json" "$D/memory.json"
+benchMessage memory "$DB" "$D/queries.json" "$D/confirmation.json" "$D/memory.json"
+for setName in queries memory confirmation; do
+  benchMessage run "$DB" "$D/pass1/messagesRepo.js" "$D/$setName.json" "$D/$setName-first.json"
+  benchMessage run "$DB" "$D/after/messagesRepo.js" "$D/$setName.json" "$D/$setName-final.json"
+  benchMessage compare "$D/$setName-first.json" "$D/$setName-final.json" "$D/$setName-change.json" --paged-before
+done
+electronNode --expose-gc scripts/bench-message.mjs cold "$DB" \
+  "$D/pass1/messagesRepo.js" "$D/after/messagesRepo.js" "$D/queries.json" "$D/follow-cold.json"
+electronNode scripts/bench-message-worker.mjs "$DB" "$D/pass1" 45 > "$D/first-worker.json"
+node scripts/bench-message-ui.cjs "$DB" "$D/pass1" "$D/first/src" > "$D/first-ui.json"
+```

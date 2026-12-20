@@ -109,8 +109,56 @@ function messageWord(word: string, tokens: string[]): WordFuzz | null {
   return f;
 }
 
-export interface QuoteScore { score: number; phrase: number; tf: number; dist: number }
+interface WordPair {
+  start: number
+  end: number
+  distance: number
+}
+export interface QuoteScore {
+  score: number
+  phrase: number
+  tf: number
+  dist: number
+  pair?: WordPair
+}
 const NO_SCORE: QuoteScore = { score: 0, phrase: 0, tf: 0, dist: 0 };
+
+// For two remembered words, BM25 cannot tell a missing word from a
+// paragraph break. Compare only each term's best spelling, so a nearby
+// sound-alike cannot stand in for a literal word elsewhere in the paragraph.
+function closestPair(body: string[], memo: FuzzMemo, best: number[]): WordPair | undefined {
+  let first = -Infinity
+  let second = -Infinity
+  let start = 0
+  let end = 0
+  let distance = 7
+  for (let i = 0; i < body.length; i++) {
+    const f = memo.get(body[i])
+    if (!f) continue
+    const a = f.dist[0] === best[0]
+    const b = f.dist[1] === best[1]
+    // Reversed words still count, at the cost of two intervening words.
+    if (b && i - first < distance) {
+      distance = i - first
+      start = first
+      end = i
+    }
+    if (a && i - second + 2 < distance) {
+      distance = i - second + 2
+      start = second
+      end = i
+    }
+    if (a) first = i
+    if (b) second = i
+  }
+  return end ? { start, end, distance } : undefined
+}
+
+// Let BM25 order the close matches. The exact size of a small gap
+// is weak evidence when the operator omitted the intervening words.
+function proximity(pair?: WordPair): number {
+  return !pair ? 0 : pair.distance <= 5 ? 2 : 1
+}
 
 export function scoreQuote(query: string, row: { title: string; tapeNo: string; text: string; ntext?: string }, allowMiss = 0, memo?: FuzzMemo): QuoteScore {
   const q = norm(query);
@@ -119,9 +167,15 @@ export function scoreQuote(query: string, row: { title: string; tapeNo: string; 
   const body = (row.ntext ?? norm(row.text)).split(' ');
   memo ??= new Map();
   for (const word of body) if (!memo.has(word)) memo.set(word, messageWord(word, qts));
-  const { matched, tf, phrase, dist, strongSolid } = textSignals([body], qts, memo);
+  const { matched, tf, phrase, dist, strongSolid, bestDist } = textSignals([body], qts, memo);
   if (matched < qts.length) {
     if (!allowMiss || qts.length < 3 || matched < qts.length - allowMiss || strongSolid < 2) return NO_SCORE;
+  }
+  if (qts.length === 2 && qts.every(t => t.length >= 3)) {
+    const pair = closestPair(body, memo, bestDist);
+    // The fuzzy phrase may use a worse spelling elsewhere in the
+    // paragraph. Only the best spellings can claim adjacency.
+    return { score: 300 + matched * 12, phrase: pair?.distance === 1 ? 2 : 1, tf, dist, pair };
   }
   return { score: 300 + matched * 12, phrase, tf, dist };
 }
@@ -141,7 +195,8 @@ export const QUOTE_ROWS = 12;
 //     (a dropped "the" between them still counts);
 //   - bridges: words two apart found two apart, which spans one wrong word in the middle
 //     (only as many as there are pairs missing, so a whole chain never gains from them);
-//   - phrase: the longest run of typed words found one after another, weighed most.
+//   - alignment: a close run in order, allowing an interruption or transposition;
+//   - phrase: the longest run of typed words found one after another.
 // A word-perfect phrase scores highest, so exact quotes still come first. Scoring one
 // stretch, not the whole paragraph, is what keeps a tape transcribed as a single
 // 4,000-word paragraph (it holds every word somewhere) from topping every search.
@@ -149,6 +204,7 @@ export interface LooseScore { score: number; matched: number; pairs: number; dis
 const NO_LOOSE: LooseScore = { score: 0, matched: 0, pairs: 0, dist: 0, words: 0 };
 /** Tokens beyond this take no part in the stretch (bitmask width, as in textSignals). */
 const LOOSE_MAX_TOKENS = 30;
+const ALIGNMENT_MARGIN = 3;
 /** Credit for a typed word found only as a close match, against 1 for the word itself:
  *  another ending or the start of a longer word, then a word two letters off. */
 const NEAR_CREDIT = 0.7;
@@ -207,12 +263,21 @@ function literalMatch(text: string, tokens: string[], alt = alternateWording(tok
 
 // Compute original offsets only for the dozen rows crossing IPC. For approximate
 // matches choose the tightest group of best spellings inside the winning window.
-function located(row: QuoteCandidate, tokens: string[], memo: FuzzMemo, start = 0): QuoteRow {
+function located(row: QuoteCandidate, tokens: string[], memo: FuzzMemo, start = 0, pair?: WordPair): QuoteRow {
   const text = row.ntext ?? norm(row.text);
   const literal = literalMatch(text, tokens);
   if (literal) return { ...row, matchStart: rawWordStart(row.text, literal.start), matchWords: literal.words };
   const words = text.split(' ');
-  const end = tokens.length < 3 ? words.length : Math.min(words.length, start + tokens.length * 2 + 4);
+  if (pair) return { ...row, matchStart: rawWordStart(row.text, pair.start), matchWords: [words[pair.start], words[pair.end]] };
+  // Include a trailing clue just beyond the coverage window. Only
+  // move back for a missing first word. An earlier repetition on a
+  // different screen must not steal the cue from the winning window.
+  const end = tokens.length < 3 ? words.length : Math.min(words.length, start + tokens.length * 2 + 4 + ALIGNMENT_MARGIN);
+  if (start && !words.slice(start, end).includes(tokens[0])) {
+    const from = Math.max(0, start - ALIGNMENT_MARGIN);
+    const earlier = words.slice(from, start).lastIndexOf(tokens[0]);
+    if (earlier >= 0) start = from + earlier;
+  }
   const hits: number[] = [];
   const best = tokens.map(() => 99);
   for (let i = start; i < end; i++) {
@@ -231,7 +296,9 @@ function located(row: QuoteCandidate, tokens: string[], memo: FuzzMemo, start = 
   for (const hit of hits) {
     let seen = 0;
     let score = 0;
-    for (let i = hit; i < Math.min(end, hit + tokens.length + 2); i++) {
+    // Give an interrupted repetition the same three extra words as
+    // the screen picker, so its final clue can break a tie.
+    for (let i = hit; i < Math.min(end, hit + tokens.length + ALIGNMENT_MARGIN); i++) {
       const f = memo.get(words[i]);
       if (!f) continue;
       const fresh = f.mask & ~seen;
@@ -241,6 +308,45 @@ function located(row: QuoteCandidate, tokens: string[], memo: FuzzMemo, start = 
     if (score > high) { high = score; at = hit; }
   }
   return { ...row, matchStart: rawWordStart(row.text, at), matchWords: [...new Set(hits.map(h => words[h]))] };
+}
+
+// Weighted local alignment. A typed word can be missing or substituted
+// without earning credit. Extra words in the passage cost more when the
+// operator also remembers short connecting words. Sparse keywords can
+// span gaps freely. Three rows suffice for an adjacent word swap.
+function alignment(
+  tokens: string[],
+  weight: (j: number) => number,
+  any: number[],
+  exact: number[],
+  near: number[],
+  from: number,
+  end: number
+): number {
+  const m = Math.min(tokens.length, LOOSE_MAX_TOKENS)
+  const gap = Math.min(3, tokens.filter((t) => t.length < 4).length) * 0.1
+  let older = new Float64Array(m + 1)
+  let prev = new Float64Array(m + 1)
+  let cur = new Float64Array(m + 1)
+  let high = 0
+  for (let k = from; k < end; k++) {
+    for (let j = 0; j < m; j++) {
+      const bit = 1 << j
+      const credit =
+        exact[k] & bit ? 1 : near[k] & bit ? NEAR_CREDIT : any[k] & bit ? FAR_CREDIT : 0
+      let score = Math.max(cur[j], prev[j + 1] - gap, prev[j] + weight(j) * credit)
+      if (k > from && j > 0 && exact[k - 1] & bit && exact[k] & (bit >> 1)) {
+        score = Math.max(score, older[j - 1] + weight(j - 1) + weight(j) - 0.35)
+      }
+      cur[j + 1] = score
+    }
+    high = Math.max(high, cur[m])
+    const spare = older
+    older = prev
+    prev = cur
+    cur = spare
+  }
+  return high
 }
 
 export function scoreQuoteLoose(
@@ -257,10 +363,11 @@ export function scoreQuoteLoose(
   const text = row.ntext ?? norm(row.text);
   const body = text.split(' ');
   // A verbatim match wins even if it contains only one substantial word
-  // ("he is risen"). A similar-sounding run elsewhere cannot outscore it.
+  // ("he is risen"). With weights capped at 2.5, even the lowest
+  // literal tier must exceed (3 + 2) * 2.5 + 2 + 2 + 1 per token.
   const literal = literalMatch(text, qts);
   if (literal) return {
-    score: literal.tier * 10 * n, matched: n, pairs: n - 1, dist: 0,
+    score: literal.tier * 20 * n, matched: n, pairs: n - 1, dist: 0,
     words: body.length, start: literal.start
   };
   const m = Math.min(n, LOOSE_MAX_TOKENS);
@@ -352,22 +459,16 @@ export function scoreQuoteLoose(
   // Reward consecutive literal neighbours as well as fuzzy runs: with
   // otherwise similar phrasing, one more actual pair is evidence.
   const literalPairs = pieceSignals(exact, n, bestAt, to).pairs;
-  // Weighted longest common subsequence inside this window. A word can
-  // advance only one query position, so repetitions cannot stand in for
-  // several different words or buy credit for a reversed phrase.
-  const ordered = new Array<number>(m + 1).fill(0);
-  for (let k = bestAt; k < to; k++) {
-    if (!any[k]) continue;
-    let previous = 0;
-    for (let j = 0; j < m; j++) {
-      const old = ordered[j + 1];
-      const bit = 1 << j;
-      const credit = exact[k] & bit ? 1 : near[k] & bit ? NEAR_CREDIT : FAR_CREDIT;
-      ordered[j + 1] = Math.max(old, ordered[j], any[k] & bit ? previous + w(j) * credit : 0);
-      previous = old;
-    }
-  }
-  return { start: bestAt, score: best + 2 * ordered[m] + literalPairs + 2 * pairs + Math.min(bridges, n - 1 - pairs) + 3 * phrase, matched: held, pairs, dist, words: body.length };
+  // The coverage window can end just before the last keyword if that
+  // word occurred earlier too. Include a few words either side, still
+  // local even for a transcript imported as one very long paragraph.
+  const from = Math.max(0, bestAt - ALIGNMENT_MARGIN);
+  const end = Math.min(body.length, to + ALIGNMENT_MARGIN);
+  const aligned = alignment(qts, w, any, exact, near, from, end);
+  // Balance the longest fuzzy run against coverage. A familiar refrain
+  // alone should not drown out a distinctive word just beyond it.
+  const score = 3 * aligned + 2 * (best + pairs + phrase) + literalPairs + Math.min(bridges, n - 1 - pairs);
+  return { start: bestAt, score, matched: held, pairs, dist, words: body.length };
 }
 
 /** The forgiving ranking for a query of three or more words (see scoreQuoteLoose).
@@ -416,11 +517,13 @@ export function rankQuotes(
       // Exact words before prefixes before typo matches: "trump" finds the trump before
       // the trumpets, and neither is buried under "trust".
       if (a.s.dist !== b.s.dist) return a.s.dist - b.s.dist;
+      const difference = proximity(b.s.pair) - proximity(a.s.pair);
+      if (difference) return difference;
       if (b.rel !== a.rel) return b.rel - a.rel;
       if (b.s.tf !== a.s.tf) return b.s.tf - a.s.tf;
       if (a.r.tapeNo !== b.r.tapeNo) return a.r.tapeNo < b.r.tapeNo ? -1 : 1;
       return a.r.ord - b.r.ord;
     })
     .slice(0, limit)
-    .map((x) => located(x.r, tokens, memo));
+    .map((x) => located(x.r, tokens, memo, 0, x.s.pair));
 }
