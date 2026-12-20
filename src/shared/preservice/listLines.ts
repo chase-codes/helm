@@ -83,7 +83,7 @@ export interface ListEdit {
 }
 
 function lineSpan(value: string, start: number, end: number): { from: number; to: number } {
-  const from = value.lastIndexOf('\n', start - 1) + 1;
+  const from = start === 0 ? 0 : value.lastIndexOf('\n', start - 1) + 1;
   // A selection that ends at the very start of a line does not include that line.
   const last = end > start && value[end - 1] === '\n' ? end - 1 : end;
   const nl = value.indexOf('\n', last);
@@ -113,7 +113,11 @@ const outdentLine = (line: string): string => line.replace(/^(?:\t+| {2,})/, '')
 
 /** Tab: the caret's line (or every selected line) becomes a sub-item. */
 export function indentLines(value: string, start: number, end: number): ListEdit | null {
-  return rewriteLines(value, start, end, (l) => (isSubLine(l) || l.trim() === '' ? l : `\t${l.replace(/:+\s*$/, '')}`));
+  // A blank line at the caret is where the next item goes. Inside a selection it is a gap.
+  return rewriteLines(value, start, end, (line) => {
+    if (isSubLine(line) || (start !== end && !line.trim())) return line;
+    return `\t${line.replace(/:+\s*$/, '')}`;
+  });
 }
 
 /** Shift+Tab: back to a main item. */
@@ -121,12 +125,18 @@ export function outdentLines(value: string, start: number, end: number): ListEdi
   return rewriteLines(value, start, end, outdentLine);
 }
 
+/** The button reflects the indent even before the new sub-item has any words to preview. */
+export function isSubSelection(value: string, start: number, end: number): boolean {
+  const { from, to } = lineSpan(value, start, end);
+  const span = value.slice(from, to);
+  if (start === end) return isSubLine(span);
+  const lines = span.split('\n').filter((l) => l.trim() !== '');
+  return lines.length > 0 && lines.every(isSubLine);
+}
+
 /** The Sub-item button: indents, or outdents when every line it covers already is one. */
 export function toggleSubLines(value: string, start: number, end: number): ListEdit | null {
-  const { from, to } = lineSpan(value, start, end);
-  const lines = value.slice(from, to).split('\n').filter((l) => l.trim() !== '');
-  const allSub = lines.length > 0 && lines.every(isSubLine);
-  return allSub ? outdentLines(value, start, end) : indentLines(value, start, end);
+  return isSubSelection(value, start, end) ? outdentLines(value, start, end) : indentLines(value, start, end);
 }
 
 /** The Section button: the caret's line becomes a section (a colon on the end), or goes
