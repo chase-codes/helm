@@ -25,7 +25,7 @@ export const SETTINGS_HINT = {
   shortcuts:
     'Click a key to rebind it, then press the new key. Single-letter keys never fire while you’re typing in a field.',
   walkthrough:
-    'A guided look at each page and at Settings, and tips for working faster. Nothing goes on the screen while they run.',
+    'Learn the basics or try Tips and tricks. Nothing goes live during either walkthrough.',
   songs:
     'Bring your song library over from another program, such as EasyWorship. You review the songs before anything is added.',
   songSchedule:
@@ -59,8 +59,8 @@ export const SETTINGS_TIP = {
   importSongs: 'A song already in Helm is never added twice.',
   scheduleOn:
     'The Songs page gets two tabs, Schedule and Library, and every library song gets a + to add it.',
-  walkthrough: 'About four minutes. Skip ends it at any step.',
+  walkthrough: 'Explore the three pages and Settings. Skip anytime.',
   whatsNew: 'The short tour of what changed in recent updates.',
-  tips: 'Keys and shortcuts for once you know your way around. About four minutes.',
+  tips: 'See your shortcuts and learn faster ways to run a service.',
   scheduleOff: 'The Songs page shows the library alone. The schedule is kept.'
 } as const;

@@ -72,7 +72,7 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
 - **Walkthrough** (Chase, 2026-12-18): the guided look at Helm that opens on the first
   launch and again from Settings → Walkthrough (`Start the walkthrough`) or Help → Show
   the Walkthrough. It dims the window, rings one thing and says one thing about it
-  (`src/renderer/operator/tour/`). Its card counts its steps (`WALKTHROUGH · 3 OF 21`) and
+  (`src/renderer/operator/tour/`). Its card counts its steps (`WALKTHROUGH · 3 OF 16`) and
   steps with the same `‹ Previous` and `Next ›` as every page; the last step's button is
   `Done`, and `Skip` ends it at any step. **What's new** is the same thing after an
   update: a few steps on what changed, shown once (`WHATS_NEW` in `tour/tours.ts`), and
@@ -83,7 +83,7 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   other open dialog is out of sight until it ends (`ModalShell`, `TourOpenCtx`).
 - **Tips and tricks** (Chase, 2026-12-18): the same card and ring, for an operator who
   already knows their way around: one tip a step, in the order of the service, with its
-  keys drawn as key chips. Its card counts `TIPS AND TRICKS · 3 OF 18`. It never
+  keys drawn as key chips. Its card counts `TIPS AND TRICKS · 3 OF 16`. It never
   opens by itself. `See tips and tricks`, the outlined button beside `Start the
   walkthrough`, and Help → Show Tips and Tricks start it. A tip is a **tip**; the set is
   always **Tips and tricks**, never hints, shortcuts guide or cheat sheet. Its last step
