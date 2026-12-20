@@ -63,6 +63,18 @@ describe('the walkthrough', () => {
   const words = (id: string): string => WELCOME.steps.find((s) => s.id === id)!.body.join(' ');
   const last = WELCOME.steps.at(-1)!.body.join(' ');
 
+  it.each([WELCOME, TIPS])('$id keeps each explanation short, including shortcut labels', (tour) => {
+    for (const step of tour.steps) {
+      expect(step.body, step.id).toHaveLength(1);
+      const copy = [
+        ...step.body,
+        ...(step.list ?? []).flatMap((item) => [item.name, item.where]),
+        ...(step.keys ?? []).map((key) => key.does)
+      ];
+      expect(copy.join(' ').split(/\s+/).length, step.id).toBeLessThanOrEqual(20);
+    }
+  });
+
   // Chase, 2026-12-19: walk the tabs. Pre-service, then Songs, then Sermon.
   it.each([WELCOME, TIPS].map((t) => [t.id, t] as const))('%s takes the pages in the order of the tabs', (_id, t) => {
     const first = (page: string): number => t.steps.findIndex((s) => s.page === page && !s.settings);
