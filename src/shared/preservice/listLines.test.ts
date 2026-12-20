@@ -83,6 +83,26 @@ describe('editing the typed lines', () => {
     expect(edit?.selStart).toBe(13);
   });
 
+  it.each([
+    ['Dinner\n', 7, 'Dinner\n\t'],
+    ['Dinner\n\nPicnic', 7, 'Dinner\n\t\nPicnic'],
+    ['\nPicnic', 0, '\t\nPicnic'],
+    ['', 0, '\t']
+  ] as const)('Tab starts a sub-item before typing at the blank line in %j', (value, at, expected) => {
+    const edit = indentLines(value, at, at);
+    expect(run(value, edit)).toBe(expected);
+    expect(edit).toMatchObject({ selStart: at + 1, selEnd: at + 1 });
+    expect(indentLines(expected, at + 1, at + 1)).toBeNull();
+    expect(run(expected, outdentLines(expected, at + 1, at + 1))).toBe(value);
+  });
+
+  it('leaves gaps alone when indenting a selection', () => {
+    const value = 'Dinner\n\nPicnic';
+    const tucked = run(value, toggleSubLines(value, 0, value.length));
+    expect(tucked).toBe('\tDinner\n\n\tPicnic');
+    expect(run(tucked, toggleSubLines(tucked, 0, tucked.length))).toBe(value);
+  });
+
   it('Tab over a selection tucks every line; Shift+Tab brings them back', () => {
     const v = 'a\nb\nc';
     const tucked = run(v, indentLines(v, 2, 5));

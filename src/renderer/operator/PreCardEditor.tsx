@@ -7,6 +7,7 @@ import {
   applyListEdit,
   enterInLines,
   indentLines,
+  isSubSelection,
   outdentLines,
   parseListLines,
   serializeListLines,
@@ -147,6 +148,10 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
   const headingRef = useRef<HTMLInputElement | null>(null);
   const itemsRef = useRef<HTMLTextAreaElement | null>(null);
   const headlineRef = useRef<HTMLInputElement | null>(null);
+  const [subSelected, setSubSelected] = useState(false);
+  const syncSubSelection = (el: HTMLTextAreaElement): void => {
+    setSubSelected(isSubSelection(el.value, el.selectionStart, el.selectionEnd));
+  };
 
   // The editor opens with the caret in the field the operator came for, and moves it
   // when they switch card type: no click needed before typing.
@@ -160,8 +165,8 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
     else {
       const el = itemsRef.current;
       if (!el) return;
-      el.focus();
       el.setSelectionRange(el.value.length, el.value.length);
+      el.focus();
       el.scrollTop = el.scrollHeight;
     }
     // Runs on open, on a type switch and when an undone draft comes back: re-running as
@@ -174,6 +179,7 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
   // What the long-list warning and the count go by: lines of words, not gaps.
   const lineCount = list.filter((l) => l.kind !== 'gap').length;
   const shaped = list.some((l) => l.kind !== 'item');
+  const countLabel = `${lineCount} ${shaped ? 'line' : 'item'}${lineCount === 1 ? '' : 's'}`;
 
   // Shaping the list (Tab, the Section and Sub-item buttons) rewrites whole lines of the
   // items field. Done as an insertText so the field's own undo (Mod+Z) steps back through
@@ -193,10 +199,14 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
     const native =
       typeof document.execCommand === 'function' &&
       (edit.insert === '' ? document.execCommand('delete') : document.execCommand('insertText', false, edit.insert));
-    if (native) el.setSelectionRange(edit.selStart, edit.selEnd);
-    else {
+    if (native) {
+      el.setSelectionRange(edit.selStart, edit.selEnd);
+      syncSubSelection(el);
+    } else {
+      const next = applyListEdit(el.value, edit);
       pendingSel.current = [edit.selStart, edit.selEnd];
-      setPeLines(applyListEdit(el.value, edit));
+      setPeLines(next);
+      setSubSelected(isSubSelection(next, edit.selStart, edit.selEnd));
     }
     setEdited(true);
     return true;
@@ -556,8 +566,8 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
                     ))}
                   </div>
                 )}
-                <div style={{ display: 'flex', alignItems: 'flex-end', gap: '6px', marginTop: '14px', marginBottom: '6px', flexShrink: 0 }}>
-                  <div style={{ ...fieldLabelStyle, marginBottom: 0, flex: 1 }}>ITEMS</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '14px', marginBottom: '6px', flexShrink: 0 }}>
+                  <label htmlFor="pre-items" style={{ ...fieldLabelStyle, marginBottom: 0, flex: 1 }}>ITEMS</label>
                   {/* mousedown is swallowed so the caret stays on the line being shaped. */}
                   <button
                     style={suggestStyle}
@@ -569,9 +579,10 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
                     Section
                   </button>
                   <button
-                    style={suggestStyle}
+                    style={subSelected ? { ...suggestStyle, color: T.accentInk, background: T.accent } : suggestStyle}
                     data-list-sub-btn
-                    title="Tuck this line under the one above (Tab). Click again, or Shift+Tab, to bring it back."
+                    aria-pressed={subSelected}
+                    title={subSelected ? 'Return to the main list (Shift+Tab)' : 'Indent under the item above (Tab)'}
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={() => applyEdit(toggleSubLines(peLines, ...caret()))}
                   >
@@ -579,25 +590,43 @@ export function PreCardEditor({ card, onClose, onRemove, onCancel, hidden = fals
                   </button>
                 </div>
                 <textarea
+                  id="pre-items"
+                  aria-describedby="pre-items-help"
                   ref={itemsRef}
                   style={{ ...areaStyle, tabSize: 4 }}
                   onKeyDown={onItemsKey}
+                  onFocus={(e) => syncSubSelection(e.currentTarget)}
+                  onSelect={(e) => syncSubSelection(e.currentTarget)}
                   value={peLines}
                   onChange={(e) => {
                     setPeLines(e.target.value);
+                    syncSubSelection(e.currentTarget);
                     setEdited(true);
                   }}
                   placeholder={'The Hollis family\nSis. Ruth, recovering from surgery'}
                 />
-                <div style={noteStyle} data-list-note>
-                  {lineCount > LIST_COMFORTABLE
-                    ? `${lineCount} ${shaped ? 'lines' : 'items'}: the words shrink to fit. Split the list across two cards to keep it readable from the back.`
-                    : shaped
-                      ? `${lineCount} ${lineCount === 1 ? 'line' : 'lines'} so far. End a line with a colon to name a section. Tab makes a sub-item, Shift+Tab brings it back. A blank line leaves a gap.`
-                      : `One item per line. ${lineCount} ${lineCount === 1 ? 'item' : 'items'} so far. End a line with a colon to name a section. Tab makes a sub-item. A blank line leaves a gap.`}
+                <div id="pre-items-help" style={{ ...noteStyle, color: T.dim }}>
+                  {subSelected ? (
+                    <>
+                      Press <b>Enter</b> after a sub-item to add another.
+                      <div><b>Shift+Tab</b> or <b>Enter</b> on a blank line returns to the main list.</div>
+                    </>
+                  ) : (
+                    <>
+                      Press <b>Enter</b>, then <b>Tab</b> for a sub-item. <b>Shift+Tab</b> removes the indent.
+                      <div>End a line with a colon for a section. Leave a blank line for a gap.</div>
+                    </>
+                  )}
                 </div>
               </div>
-              <div style={columnStyle}>{preview}</div>
+              <div style={columnStyle}>
+                {preview}
+                <div style={noteStyle} data-list-note>
+                  {lineCount > LIST_COMFORTABLE
+                    ? `${countLabel}. The words shrink to fit. Split the list across two cards to keep it readable from the back.`
+                    : countLabel}
+                </div>
+              </div>
             </>
           )}
           {peType === 'image' && (
