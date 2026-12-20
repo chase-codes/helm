@@ -4,6 +4,11 @@ import { paragraphScreens, quoteScreens, screenHolding, screenIndexOf } from './
 const words = (n: number, w = 'word'): string => `${Array.from({ length: n }, () => w).join(' ')}.`;
 
 describe('quote screens', () => {
+  it('keeps 77 words together and splits 78 at a sentence boundary by default', () => {
+    expect(quoteScreens([words(39), words(38)])).toEqual([{ from: 0, to: 1 }]);
+    expect(quoteScreens([words(39), words(39)])).toEqual([{ from: 0, to: 0 }, { from: 1, to: 1 }]);
+  });
+
   it('keeps a paragraph that fits as one screen', () => {
     expect(quoteScreens([words(20), words(30)])).toEqual([{ from: 0, to: 1 }]);
     expect(quoteScreens([words(80)])).toEqual([{ from: 0, to: 0 }]);
@@ -17,13 +22,9 @@ describe('quote screens', () => {
   });
 
   it('evens the screens out instead of leaving a lonely last line', () => {
-    // Greedy filling gives 50 / 50 / 5; balanced gives three closer screens.
-    const s = [words(25), words(25), words(25), words(25), words(5)];
-    const screens = quoteScreens(s, 55);
-    expect(screens).toHaveLength(2);
-    const sizes = screens.map((sc) => s.slice(sc.from, sc.to + 1).join(' ').split(' ').length);
-    expect(Math.max(...sizes)).toBeLessThanOrEqual(55);
-    expect(Math.min(...sizes)).toBeGreaterThanOrEqual(45);
+    // The Rapture, ¶20. Greedy filling gives 70 / 32, balanced gives 45 / 57.
+    const s = [23, 22, 16, 9, 32].map((n) => words(n));
+    expect(quoteScreens(s)).toEqual([{ from: 0, to: 1 }, { from: 2, to: 4 }]);
   });
 
   it('never cuts a sentence longer than the limit', () => {
@@ -53,7 +54,7 @@ describe('quote screens', () => {
   });
 
   it('lands a search on the screen holding the typed words', () => {
-    const filler = 'And we go on here with the service tonight friends. '.repeat(6);
+    const filler = 'And we go on here with the service tonight friends. '.repeat(8);
     const text = `${filler}The seed shall not be heir with the shuck.`;
     expect(paragraphScreens(text).length).toBeGreaterThan(1);
     expect(screenHolding(text, ['seed', 'heir', 'shuck'])).toBe(paragraphScreens(text).length - 1);

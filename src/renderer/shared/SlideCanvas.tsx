@@ -151,14 +151,24 @@ const verseTextStyle: CSSProperties = {
 };
 const quoteTextStyle: CSSProperties = {
   fontFamily: "'Newsreader', Georgia, serif",
-  fontStyle: 'italic',
+  fontStyle: 'normal',
   fontWeight: 400,
   // 6px floor: low enough that the operator's small previews still shrink with the fit
   // instead of pinning every candidate to the same size and clipping.
   fontSize: `max(6px, ${fitSizeValue('5.4cqmin')})`,
   lineHeight: 1.34,
   color: '#f2eee5',
-  maxWidth: '88%'
+  maxWidth: '88%',
+  textWrap: 'balance'
+};
+// Keep the reference quiet even when a whole paragraph makes the fitter shrink the text.
+const quoteSourceStyle: CSSProperties = {
+  fontFamily: SANS,
+  fontSize: `min(2.1cqmin, calc(${fitSizeValue('5.4cqmin')} * 0.5))`,
+  lineHeight: 1.3,
+  opacity: 0.8,
+  marginTop: '2cqmin',
+  overflowWrap: 'anywhere'
 };
 const pointsWrap: CSSProperties = {
   display: 'flex',
@@ -484,19 +494,10 @@ export function SlideCanvas({
 
   const quoteMarkStyle: CSSProperties = {
     fontFamily: "'Newsreader', Georgia, serif",
-    fontSize: 'clamp(28px,16cqmin,150px)',
+    fontSize: `calc(${fitSizeValue('5.4cqmin')} * 1.2)`,
     lineHeight: 0.6,
     color: accent,
-    opacity: 0.55,
-    marginBottom: '1cqmin'
-  };
-  const quoteSourceStyle: CSSProperties = {
-    fontFamily: "'JetBrains Mono', monospace",
-    fontSize: 'clamp(7px,2.4cqmin,17px)',
-    letterSpacing: '0.16em',
-    textTransform: 'uppercase',
-    color: accent,
-    marginTop: '3cqmin'
+    opacity: 0.55
   };
 
   // A title slide WITH points is a list slide, and the list is the message: the title
@@ -689,9 +690,9 @@ export function SlideCanvas({
 
       {isQuote && (
         <div ref={fitRef} style={contentStyle}>
-          <div style={quoteMarkStyle}>&ldquo;</div>
+          <div style={quoteMarkStyle} aria-hidden="true">&ldquo;</div>
           <div style={L ? L.quoteText : quoteTextStyle}>{s.text || ''}</div>
-          <div style={quoteSourceStyle}>{s.source || ''}</div>
+          {s.source && <div style={quoteSourceStyle}>{s.source}</div>}
         </div>
       )}
 

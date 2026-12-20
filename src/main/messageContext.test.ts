@@ -83,7 +83,7 @@ describe('cross-paragraph search', () => {
       )
     }
     install('M', Array(UNSCOPED_SCAN_MAX + 1).fill('Filler'))
-    const target = 'We were waiting at the station. '.repeat(9) + 'The violet arrived at last.'
+    const target = 'We were waiting at the station for the train. '.repeat(9) + 'The violet arrived at last.'
     const q = 'cedar forgotten amber travelling violet'
     install('E', ['The cedar.', 'On his way.', 'He carried amber.', target])
     const hits = repo.search(q, null).quotes
@@ -125,7 +125,7 @@ describe('cross-paragraph search', () => {
       'Amber violet scarlet ivory ' +
       'filler '.repeat(30) +
       'jade. Amber violet ' +
-      'other '.repeat(30) +
+      'other '.repeat(45) +
       'end.'
     install('E', ['The cedar.', long])
     const query = 'cedar travelling amber scarlet lodging violet ivory bathroom jade'

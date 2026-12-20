@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { render, cleanup, fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { SermonCenter, SLIDE_HERO_WIDTH, SLIDE_ON_GO_LIVE, SLIDE_ON_SCREEN, type SermonCenterProps } from './SermonCenter'
+import { SermonCenter, SLIDE_HERO_WIDTH, type SermonCenterProps } from './SermonCenter'
 import { INSTALL_HINT } from '../../shared/scripture/labels'
 import { themeFor } from '../../shared/theme'
 
@@ -79,22 +79,24 @@ describe('SermonCenter — slide hero fills the card (#56)', () => {
     expect(screen.getByText(INSTALL_HINT)).toBeTruthy()
   })
 
-  it('the quote hero keeps its picker and scroll, with the slide small under it', () => {
-    const slide = { kind: 'quote' as const, text: 'One. Two.', source: 'Tape' }
-    const { rerender } = render(<SermonCenter {...baseProps('quote')} quoteText="One. Two." slide={slide} />)
-    expect((document.querySelector('[data-quote-scroll]') as HTMLElement).style.overflowY).toBe('auto')
-    const strip = (): HTMLElement => document.querySelector('[data-slide-strip]') as HTMLElement
-    // Outside the scroll, so a long quote never pushes it out of view.
-    expect(strip().closest('[data-quote-scroll]')).toBeNull()
-    expect(strip().querySelector('[data-slide-thumb]')).toBeTruthy()
-    expect(within(strip()).getByText(SLIDE_ON_GO_LIVE)).toBeTruthy()
-    rerender(<SermonCenter {...baseProps('quote')} quoteText="One. Two." slide={slide} output="live" cuedIsLive />)
-    expect(within(strip()).getByText(SLIDE_ON_SCREEN)).toBeTruthy()
-    // A pick marked while live is what Go live will show, not what is on screen.
-    rerender(
-      <SermonCenter {...baseProps('quote')} quoteText="One. Two." slide={slide} output="live" cuedIsLive quotePending="whole" />
+  it('the quote hero gives the entire card to the scrolling sentence picker', () => {
+    render(
+      <SermonCenter
+        {...baseProps('quote')}
+        slide={{ kind: 'quote', text: 'Two.', source: 'Tape' }}
+        quoteSentences={['One.', 'Two.']}
+        onPickSentence={vi.fn()}
+        output="live"
+        cuedIsLive
+        quotePending={{ from: 1, to: 1 }}
+      />
     )
-    expect(within(strip()).getByText(SLIDE_ON_GO_LIVE)).toBeTruthy()
+    const card = document.querySelector('[data-hero-card]') as HTMLElement
+    const picker = card.querySelector('[data-quote-scroll]') as HTMLElement
+    expect(picker.style.overflowY).toBe('auto')
+    expect(card.children).toHaveLength(1)
+    expect(within(picker).getByText('LIVE')).toBeTruthy()
+    expect(within(picker).getByRole('button', { name: 'Two.' }).dataset.pending).toBe('true')
   })
 })
 

@@ -46,16 +46,3 @@ export function SlideHero({ slide, media, testId }: SlideHeroProps): JSX.Element
     </div>
   );
 }
-
-/** A small copy of the slide for a hero that is a working surface (Message's sentence
- * picker): fixed width, so it never moves the words beside it. */
-export function SlideThumb({ slide, width = 144 }: { slide: Slide; width?: number }): JSX.Element {
-  return (
-    <div
-      data-slide-thumb
-      style={{ width: `${width}px`, flexShrink: 0, aspectRatio: '16/9', borderRadius: RADIUS.sm, overflow: 'hidden', position: 'relative', boxShadow: '0 4px 14px rgba(0,0,0,.28)' }}
-    >
-      <SlideCanvas slide={slide} variant="audience" fill />
-    </div>
-  );
-}

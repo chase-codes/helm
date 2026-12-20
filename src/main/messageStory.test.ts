@@ -45,7 +45,7 @@ describe('story clues', () => {
 
   it('keeps a near-tied wording result and cues the screen with the two strongest clues', () => {
     const text =
-      'word '.repeat(36) + 'amber. Now he came there with violet cedar ' + 'word '.repeat(30) + '.'
+      'word '.repeat(36) + 'amber. Now he came there with violet cedar ' + 'word '.repeat(36) + '.'
     const current = { ...row(0, text), matchStart: 0, matchWords: ['word'] }
     const [hit] = rankStories([current], [row(1, 'Amber violet cedar'), row(0, text)], terms)
     expect(hit.ord).toBe(0)

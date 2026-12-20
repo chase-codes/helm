@@ -1,11 +1,8 @@
 import { splitSentences, type QuotePart } from './sentences';
 import { norm } from '../search/fuzzy';
 
-/** The most words one screen of a quote holds before the paragraph is split (Chase,
- * 2026-12-17). Measured on the full library: at 55 words a quote stays at the slide's full
- * size, about five lines on a 1080p screen, where a 150-word paragraph shrank to a 13-line
- * wall. The middle paragraph (65 words) is two screens or one; 99 in 100 are five or fewer. */
-export const QUOTE_SCREEN_WORDS = 55;
+/** Word limit for automatic quote screens. A longer sentence stays intact on its own. */
+export const QUOTE_SCREEN_WORDS = 77;
 
 const wordCount = (s: string): number => s.split(/\s+/).filter(Boolean).length;
 
@@ -14,8 +11,7 @@ const wordCount = (s: string): number => s.split(/\s+/).filter(Boolean).length;
  * covering every sentence. A single sentence longer than `maxWords` is a screen of its own:
  * a sentence is never cut.
  *
- * Splits into as few screens as the limit allows, then evens them out, so a 162-word
- * paragraph reads 52 / 54 / 56 rather than 55 / 55 / 52, and never ends on a lonely line. */
+ * Splits into as few screens as the limit allows, then balances their word counts. */
 export function quoteScreens(sentences: string[], maxWords = QUOTE_SCREEN_WORDS): QuotePart[] {
   const n = sentences.length;
   if (n <= 1) return [{ from: 0, to: Math.max(0, n - 1) }];

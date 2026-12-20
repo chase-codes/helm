@@ -3711,8 +3711,8 @@ describe('SermonMode: quote search from the keyboard', () => {
 })
 
 describe('SermonMode: a long paragraph goes up a screen at a time', () => {
-  // Twelve ten-word sentences: 120 words, so three screens of 40 at 55 words a screen.
-  const sentenceN = (n: number): string => `Sentence ${n} has exactly ten words in it for this test.`
+  // Twelve 15-word sentences balance into three screens of 60 words each.
+  const sentenceN = (n: number): string => `Sentence ${n} has enough words to test how a long paragraph splits across multiple screens.`
   const para = Array.from({ length: 12 }, (_, i) => sentenceN(i + 1)).join(' ')
   const screenText = (k: number): string => Array.from({ length: 4 }, (_, i) => sentenceN(k * 4 + i + 1)).join(' ')
   const SCREEN_TAPE: Message = {

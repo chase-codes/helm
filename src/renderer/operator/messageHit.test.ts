@@ -11,7 +11,7 @@ describe('Message search previews', () => {
   })
 
   it('uses the exact occurrence even when another sentence has the same words', () => {
-    const first = 'Faith is the substance. ' + 'Other words follow. '.repeat(20)
+    const first = 'Faith is the substance. ' + 'Some other words follow. '.repeat(20)
     const text = first + '  \n  Faith is the substance of things hoped for.'
     const row = {
       text,
@@ -72,7 +72,7 @@ it('lands on the fuller repetition when an earlier screen has the refrain alone'
 
 it('keeps an earlier pair outside the winning window from taking the cue', () => {
   const text =
-    'filler '.repeat(35) +
+    'filler '.repeat(45) +
     'faith healing. Now faith for healing must be born out of prayer ' +
     'filler '.repeat(25) +
     '.'

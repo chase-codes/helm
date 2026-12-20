@@ -464,18 +464,16 @@ frame holds it on every page: the hero card (`heroCardStyle`), and inside it the
 16:9 box that fits (`SlideHero`). The slide keeps its own colours in a light theme, as the
 output does (rule 8's carve-out).
 
-Message is the one working surface: its hero stays the sentence picker (rule 3), and the
-slide sits small in a strip under it, outside the picker's scroll, with one line saying
-whether it is on the screen now or what Go live will put there. A pick marked while the
-quote is live shows in the strip before it is committed.
+On Message the sentence picker fills the card (rule 3). While the quote is live, the
+LIVE badge stays in view and the picker outlines any pending selection in the track colour.
 
 When there is no slide to show, the hero says why in words rather than drawing a stand-in:
 no Bible installed reads `INSTALL_HINT`; no song leaves the stage empty.
 
 **Enforced by**
-- `src/renderer/operator/heroCard.ts` `heroCardStyle`; `SlideHero.tsx` — `SlideHero` (`data-slide-box`, `SLIDE_HERO_WIDTH`), `SlideThumb`.
-- `SongsMode.tsx` `heroSlide`, `SermonMode.tsx` `heroSlide`, `MessageMode.tsx` `heroSlide`, `SlidesTrack.tsx` `curSlide`, `PreServiceMode.tsx` `preSlideFor(cardForSlide)`.
-- `SongsMode.test.tsx` "SongsMode hero: the real slide"; `SermonCenter.test.tsx` "the verse hero is the real slide in the same box", "a verse hero with no slide says how to install a Bible, in words", "the quote hero keeps its picker and scroll, with the slide small under it".
+- `src/renderer/operator/heroCard.ts` `heroCardStyle`; `SlideHero.tsx` — `SlideHero` (`data-slide-box`, `SLIDE_HERO_WIDTH`).
+- `SongsMode.tsx` `heroSlide`, `SermonMode.tsx` `heroSlide`, `MessageMode.tsx` `quoteSentences`, `SlidesTrack.tsx` `curSlide`, `PreServiceMode.tsx` `preSlideFor(cardForSlide)`.
+- `SongsMode.test.tsx` "SongsMode hero: the real slide"; `SermonCenter.test.tsx` "the verse hero is the real slide in the same box", "a verse hero with no slide says how to install a Bible, in words", "the quote hero gives the entire card to the scrolling sentence picker".
 
 **Why:** the operator should never have to guess what the congregation is about to see.
 

@@ -3,7 +3,7 @@ import { useEffect, useRef, type CSSProperties, type JSX, type KeyboardEvent } f
 import { messageHighlights } from './messageHit';
 import type { Theme } from '../../shared/theme';
 import type { OutputMode, Slide } from '../../shared/types';
-import { SlideHero, SlideThumb } from './SlideHero';
+import { SlideHero } from './SlideHero';
 import { heroCardStyle as heroCard } from './heroCard';
 import { INSTALL_HINT } from '../../shared/scripture/labels';
 import { logoSlide } from '../../shared/presentation/core';
@@ -89,9 +89,8 @@ export interface SermonCenterProps {
   onTakeSentence?: (index: number) => void;
   /** Back to the whole paragraph. */
   onWholeParagraph?: () => void;
-  /** What Go live would put up, drawn as the audience will see it (rule 10). The verse and
-   * slide heroes are this slide; the quote hero keeps its sentence picker and shows the
-   * slide small under it. A verse hero without one shows the install hint. */
+  /** Scripture and Slides show the audience slide (rule 10). A verse without one
+   * shows the install hint. Message uses the sentence picker instead. */
   slide?: Slide;
   /** slide-only: when provided, replaces the hero's SlideCanvas — used to mount a
    * synced <video> (VideoCanvas) for video items instead of a static poster. */
@@ -104,10 +103,6 @@ const TRACK_OF_VARIANT: Record<SermonCenterProps['variant'], SermonTrack> = {
   quote: 'message',
   slide: 'slides'
 };
-
-/** The line beside the Message hero's small slide (docs/ux-vocabulary.md, Supporting words). */
-export const SLIDE_ON_SCREEN = 'On the screen now.';
-export const SLIDE_ON_GO_LIVE = 'What Go live puts on the screen.';
 
 /** The sentence picker's gestures, in the one rail hint sentence (docs/ux-vocabulary.md). */
 export const SENTENCE_HINT = railHint('sentence', { follows: false, range: 'build a range' });
@@ -166,8 +161,6 @@ export function SermonCenter({
     color: cuedIsLive ? accent : T.dim,
     fontWeight: 500
   };
-  // Under the picker, outside its scroll, so the slide is in view however long the quote.
-  const thumbStripStyle: CSSProperties = { flexShrink: 0, display: 'flex', alignItems: 'center', gap: '14px', margin: '0 2px 2px', padding: '10px 12px', borderTop: `1px solid ${T.hairline}` };
   const quoteTextStyle: CSSProperties = {
     fontFamily: "'Newsreader', Georgia, serif",
     fontSize: 'clamp(22.0px, 2.10vw, 30.0px)',
@@ -314,75 +307,60 @@ export function SermonCenter({
               <div style={{ margin: 'auto', padding: '22px 30px', textAlign: 'center', fontSize: TYPE.body, color: T.dim }}>{INSTALL_HINT}</div>
             )
           ) : variant === 'quote' ? (
-            <>
-            {/* Inset by the ring's width and rounded to match, so the sticky label's panel
-                background never paints over the card's ring. */}
-            <div style={{ flex: 1, minHeight: 0, margin: '2px 2px 0', borderRadius: `${RADIUS.lg} ${RADIUS.lg} 0 0`, overflowY: 'auto', display: 'flex', flexDirection: 'column' }} data-quote-scroll>
-            <div style={{ margin: 'auto', width: '100%', maxWidth: '720px', padding: '0 36px 26px' }}>
-              {/* Sticky: in a long paragraph the label, the LIVE badge and Whole paragraph
-                  stay in reach however far the quote is scrolled. */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'sticky', top: 0, zIndex: 1, background: T.panel, padding: '22px 0 10px' }}>
-                <div style={{ ...heroLabelStyle, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} data-hero-label>
-                  {heroLabel}
-                </div>
-                {cuedIsLive && <LiveBadge theme={T} chip style={{ flexShrink: 0 }} />}
-                {sentences && onWholeParagraph && (
-                  <button
-                    style={wholeBtnStyle}
-                    onClick={onWholeParagraph}
-                    disabled={wholeIdle}
-                    title={wholeIdle ? 'The whole paragraph is cued' : 'Show the whole paragraph again'}
-                  >
-                    Whole paragraph
-                  </button>
-                )}
-              </div>
-              {sentences && <div style={{ fontSize: TYPE.small, color: T.faint, lineHeight: 1.45 }}>{SENTENCE_HINT}</div>}
-              <div ref={quoteRef} style={quoteTextStyle} data-quote-text>
-                {sentences
-                  ? sentences.map((sentence, i) => (
-                      <span key={i}>
-                        {quoteScreenStarts?.includes(i) && (
-                          <span data-screen-break style={screenBreakStyle}>
-                            {quoteScreenStarts.indexOf(i) + 2} of {quoteScreenStarts.length + 1}
-                            <span style={{ flex: 1, height: '1px', background: T.hairline }} />
-                          </span>
-                        )}
-                        <span
-                          role="button"
-                          tabIndex={i === tabStop ? 0 : -1}
-                          aria-pressed={inPart(i)}
-                          data-sentence={i}
-                          data-in-part={inPart(i) || undefined}
-                          data-pending={inPending(i) || undefined}
-                          onKeyDown={(e) => onSentenceKey(e, i)}
-                          style={sentenceStyle(i)}
-                          onClick={(e) => onPickSentence?.(i, e.shiftKey)}
-                          // Shift-double-click is two range clicks landing fast, not a take.
-                          onDoubleClick={(e) => {
-                            if (!e.shiftKey) onTakeSentence?.(i);
-                          }}
-                        >
-                          {sentenceBody(sentence)}
-                        </span>{' '}
-                      </span>
-                    ))
-                  : sentenceBody(quoteText ?? '')}
-              </div>
-            </div>
-            </div>
-            {slide && (
-              <div style={thumbStripStyle} data-slide-strip>
-                <SlideThumb slide={slide} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ fontFamily: MONO, fontSize: TYPE.caps, letterSpacing: '0.12em', color: T.faint }}>THE SLIDE</div>
-                  <div style={{ marginTop: '4px', fontSize: TYPE.small, color: T.dim, lineHeight: 1.4 }}>
-                    {cuedIsLive && quotePending === undefined ? SLIDE_ON_SCREEN : SLIDE_ON_GO_LIVE}
+            <div style={{ flex: 1, minHeight: 0, margin: '2px', borderRadius: RADIUS.lg, overflowY: 'auto', display: 'flex', flexDirection: 'column' }} data-quote-scroll>
+              <div style={{ margin: 'auto', width: '100%', maxWidth: '720px', padding: '0 36px 26px' }}>
+                {/* Sticky: in a long paragraph the label, the LIVE badge and Whole paragraph
+                    stay in reach however far the quote is scrolled. */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', position: 'sticky', top: 0, zIndex: 1, background: T.panel, padding: '22px 0 10px' }}>
+                  <div style={{ ...heroLabelStyle, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} data-hero-label>
+                    {heroLabel}
                   </div>
+                  {cuedIsLive && <LiveBadge theme={T} chip style={{ flexShrink: 0 }} />}
+                  {sentences && onWholeParagraph && (
+                    <button
+                      style={wholeBtnStyle}
+                      onClick={onWholeParagraph}
+                      disabled={wholeIdle}
+                      title={wholeIdle ? 'The whole paragraph is cued' : 'Show the whole paragraph again'}
+                    >
+                      Whole paragraph
+                    </button>
+                  )}
+                </div>
+                {sentences && <div style={{ fontSize: TYPE.small, color: T.faint, lineHeight: 1.45 }}>{SENTENCE_HINT}</div>}
+                <div ref={quoteRef} style={quoteTextStyle} data-quote-text>
+                  {sentences
+                    ? sentences.map((sentence, i) => (
+                        <span key={i}>
+                          {quoteScreenStarts?.includes(i) && (
+                            <span data-screen-break style={screenBreakStyle}>
+                              {quoteScreenStarts.indexOf(i) + 2} of {quoteScreenStarts.length + 1}
+                              <span style={{ flex: 1, height: '1px', background: T.hairline }} />
+                            </span>
+                          )}
+                          <span
+                            role="button"
+                            tabIndex={i === tabStop ? 0 : -1}
+                            aria-pressed={inPart(i)}
+                            data-sentence={i}
+                            data-in-part={inPart(i) || undefined}
+                            data-pending={inPending(i) || undefined}
+                            onKeyDown={(e) => onSentenceKey(e, i)}
+                            style={sentenceStyle(i)}
+                            onClick={(e) => onPickSentence?.(i, e.shiftKey)}
+                            // Shift-double-click is two range clicks landing fast, not a take.
+                            onDoubleClick={(e) => {
+                              if (!e.shiftKey) onTakeSentence?.(i);
+                            }}
+                          >
+                            {sentenceBody(sentence)}
+                          </span>{' '}
+                        </span>
+                      ))
+                    : sentenceBody(quoteText ?? '')}
                 </div>
               </div>
-            )}
-            </>
+            </div>
           ) : (
             <SlideHero slide={heroMedia ? null : (slide ?? logoSlide())} media={heroMedia} />
           )}

@@ -59,11 +59,6 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   Pre-service: the card's title and `CUED`, over its kind in the editor's words and
   `In loop` or `Skipped` (`Big message · In loop`; `PRE_KIND`). Retired:
   `PREVIEW — CURRENT CARD`, and the reference inside the Scripture hero.
-- **THE SLIDE** (Message): the label beside the small slide under the sentence picker
-  (docs/ux-grammar.md, rule 10). The line under it reads `On the screen now.` while that
-  quote is live with nothing marked, and `What Go live puts on the screen.` otherwise
-  (`SLIDE_ON_SCREEN`, `SLIDE_ON_GO_LIVE`, `SermonCenter.tsx`). No other page labels its
-  preview: there the slide is the hero.
 - **Done**, and **Cancel** beside the commit: the two ways a dialog closes. A dialog that
   writes when you commit (Add a song, the card editor, the slide maker, an import, Send
   feedback) has `Cancel` and its commit button. A dialog with nothing left to commit has
@@ -111,9 +106,9 @@ the live cursor, and Pre-service still steps with bare `‹` / `›`.
   `Whole paragraph` is the button beside the hero label that drops the part; it is always
   drawn and ghosts while the whole paragraph is cued. **Sentence** is the page noun the
   hero's hint uses.
-- **Screens** (Message, Chase 2026-12-17): a paragraph longer than 55 words goes up a
-  screen at a time, whole sentences each, and Next › walks through them before the next
-  paragraph, as Scripture walks verses. Always written with its count: `2 of 3` after the
+- **Screens** (Message) hold up to 77 words each. A longer sentence gets its own screen.
+  Next › walks through the screens before moving to the next paragraph, as Scripture
+  walks verses. Always written with its count: `2 of 3` after the
   hero label, on the break line in the hero where screen 2 starts, and at the end of the
   source line on the audience screen; `3 screens` on the paragraph card. A part picked by
   hand is still a part, and `Whole paragraph` shows all of it at once. Not to be confused

@@ -171,13 +171,22 @@ test('the title fit band reaches low enough for a long list', () => {
   expect(TITLE_BAND[TITLE_BAND.length - 1]).toBe(2.2);
 });
 
-test('quote text reads the fitted size, floored, with no px ceiling', () => {
+test('quote text is upright and reads the fitted size, floored, with no px ceiling', () => {
   // A long sermon paragraph used to clip at the static clamp; it now shrinks to fit, and a
   // short one is no longer held to 52px on a large projector.
   render(<SlideCanvas slide={{ kind: 'quote', text: 'A quote', source: 'Someone' }} />);
   const quote = screen.getByText('A quote') as HTMLElement;
+  expect(quote.style.fontStyle).toBe('normal');
   expect(quote.style.fontSize).toBe('max(6px, var(--helm-fit-size, 5.4cqmin))');
   expect(quote.style.fontSize).not.toContain('clamp');
+});
+
+test('the audience reference stays in mixed case and shrinks with a long quote', () => {
+  const source = 'The Rapture · Tape 65-1204 · ¶76 · 2 of 3';
+  render(<SlideCanvas variant="audience" slide={{ kind: 'quote', text: 'A quote', source }} />);
+  const reference = screen.getByText(source);
+  expect(reference.style.textTransform).not.toBe('uppercase');
+  expect(reference.style.fontSize).toBe('min(2.1cqmin, calc(var(--helm-fit-size, 5.4cqmin) * 0.5))');
 });
 
 test('the quote fit band starts at the design size and reaches low enough for a long paragraph', () => {

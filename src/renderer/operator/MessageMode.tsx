@@ -19,7 +19,7 @@ import { buildQuoteSlide, keyForMessageQuote } from '../../shared/message/slides
 import { isQueuedBehind, sameFlow } from '../../shared/presentation/core';
 import { norm } from '../../shared/search/fuzzy';
 import { messageHit, type QuoteTarget } from './messageHit';
-import { clampPart, partBetween, samePart, splitSentences, type QuotePart } from '../../shared/message/sentences';
+import { clampPart, partBetween, partText, samePart, splitSentences, type QuotePart } from '../../shared/message/sentences';
 import { paragraphScreens, quoteScreens, screenIndexOf } from '../../shared/message/screens';
 import type { Message, MessageMeta, QuoteRow, QuoteScheduleItem, Slide, TapeRow } from '../../shared/types';
 import { MessageSearchRail, type MsgQuoteRow, type MsgScheduleRow, type MsgTapeRow } from './MessageSearchRail';
@@ -472,14 +472,6 @@ export function MessageMode({ themeMode, messageKeyRef, modalOpen = false, activ
     resolveQuote(id, commit);
   };
 
-  // The small slide under the picker (rule 10): what Go live would put up. A pick marked
-  // while the quote is on screen is what the button commits, so it shows that.
-  const heroSlide = !liveMsg
-    ? undefined
-    : pending
-      ? quoteSlideFor(liveMsg, msgIdx, pending.part, !pending.part)
-      : buildQuoteSlide(liveMsg, msgIdx, shownPart, screenOf);
-
   const goLive = (): void => {
     if (blocked || loadingQuote) return;
     beginTake();
@@ -783,7 +775,8 @@ export function MessageMode({ themeMode, messageKeyRef, modalOpen = false, activ
   const quoteRows: MsgQuoteRow[] = hasSearch && searchRes.request.scope === scope
     ? prepared.map(({ r, target, preview }) => {
         const current = r.msgId === msgId && r.ord === msgIdx && curPart === null &&
-          target.screen === screenIdx && heroSlide?.text === target.text && !inTapeQueued && !pending;
+          target.screen === screenIdx && !inTapeQueued && !pending &&
+          !!curPara && partText(curPara.text, shownPart) === target.text;
         return {
           id: `${r.msgId}:${r.ord}`,
           title: scope ? `¶${r.label}` : `${r.title} — ¶${r.label}`,
@@ -885,7 +878,6 @@ export function MessageMode({ themeMode, messageKeyRef, modalOpen = false, activ
         heroLabel={heroLabel}
         headerTitle={liveMsg?.title ?? ''}
         headerMeta={liveMsg ? [`Tape ${liveMsg.tapeNo}`, liveMsg.date].filter(Boolean).join(' · ') : ''}
-        slide={heroSlide}
         quoteText={quoteText}
         quoteSentences={curSentences}
         quotePart={shownPart}
