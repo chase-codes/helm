@@ -1,5 +1,5 @@
 import { RADIUS, TYPE } from './scale';
-import { useState, type CSSProperties, type JSX, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref } from 'react';
+import { useLayoutEffect, useRef, useState, type CSSProperties, type JSX, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type Ref } from 'react';
 import type { Theme } from '../../shared/theme';
 import { norm } from '../../shared/search/fuzzy';
 import { ListEmpty } from './ListEmpty';
@@ -53,6 +53,7 @@ export interface MsgQuoteRow {
   isQueued?: boolean;
   /** Already the cued quote: Enter on it takes it live instead of cueing it again. */
   isCued?: boolean;
+  isLive?: boolean;
   onClick: () => void;
   /** Double-click: take this row's quote live (#58). */
   onDoubleClick: () => void;
@@ -89,6 +90,10 @@ export interface MessageSearchRailProps {
   /** The rows on screen answer an earlier query (the new one is still on its way): Enter
    * and the arrows wait, so a fast Enter can never act on the last query's top row. */
   stale?: boolean;
+  /** A scope change only affects quotes. Keep the tape button under a double click. */
+  scopePending?: boolean;
+  blocked?: boolean;
+  failed?: boolean;
   /** Identifies the query the rows were fetched for; the highlight resets when it changes. */
   resultsFor?: string;
 }
@@ -111,7 +116,7 @@ export function MessageSearchRail({
   onQChange,
   scopeLabel,
   onClearScope,
-  tapeRows,
+  tapeRows: allTapes,
   quoteRows,
   scheduleRows,
   undo,
@@ -121,6 +126,9 @@ export function MessageSearchRail({
   onClearAll,
   inputRef,
   stale = false,
+  scopePending = false,
+  blocked = false,
+  failed = false,
   resultsFor
 }: MessageSearchRailProps): JSX.Element {
   const schedInputStyle: CSSProperties = {
@@ -164,11 +172,20 @@ export function MessageSearchRail({
   });
   // A result row is the one list row (listRows.ts). The keyboard highlight is its
   // `selected` tier: a cursor over the results, the same ring the Scripture results wear.
-  const resultStyle = (on: boolean, current = false, queued = false): CSSProperties =>
-    listRowStyle(T, T.message, { live: false, selected: on, current, queued });
+  const resultStyle = (on: boolean, current = false, queued = false, live = false): CSSProperties => {
+    const style = listRowStyle(T, T.message, { live, selected: on, current, queued });
+    if (live && on) style.boxShadow += `, inset 5px 0 0 ${T.message}`;
+    return style;
+  };
   const emptyStyle: CSSProperties = { padding: '12px 8px', color: T.faint, fontSize: TYPE.small, lineHeight: 1.5 };
 
   const hasSearch = !!norm(q);
+  // Common words can match hundreds of tapes. Leave the first quote within
+  // reach and grow the tape list in pages only when asked.
+  const [page, setPage] = useState<{ query: string; count: number } | null>(null);
+  if (page && page.query !== q) setPage(null);
+  const tapeRows = allTapes.slice(0, page?.count ?? (quoteRows.length ? 3 : 12));
+  const remaining = allTapes.length - tapeRows.length;
   const hasTapeMatches = hasSearch && tapeRows.length > 0;
   const hasQuoteMatches = hasSearch && quoteRows.length > 0;
   const searchEmpty = hasSearch && !hasTapeMatches && !hasQuoteMatches;
@@ -181,7 +198,7 @@ export function MessageSearchRail({
   // the first QUOTE: the operator is after a quote, and the tape rows above it are one
   // ArrowUp away.
   const [hiRaw, setHiRaw] = useState<number | null>(null);
-  const hiFor = resultsFor ?? `${scopeLabel ?? ''}\n${q}`;
+  const hiFor = `${resultsFor ?? scopeLabel ?? ''}\n${q}`;
   const [hiSeenFor, setHiSeenFor] = useState(hiFor);
   if (hiFor !== hiSeenFor) {
     setHiSeenFor(hiFor);
@@ -193,34 +210,63 @@ export function MessageSearchRail({
   const rowAt = (i: number): MsgTapeRow | MsgQuoteRow | undefined =>
     i < tapeRows.length ? tapeRows[i] : quoteRows[i - tapeRows.length];
 
+  const listRef = useRef<HTMLDivElement>(null);
+  const focusAfterPage = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (focusAfterPage.current === null) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-msg-result="${focusAfterPage.current}"]`)?.focus();
+    focusAfterPage.current = null;
+  }, [page]);
+  const showMore = (): void => {
+    focusAfterPage.current = tapeRows.length;
+    setHiRaw(tapeRows.length);
+    setPage({ query: q, count: tapeRows.length + 12 });
+  };
+  // Reset a scrolled list for the next query. A scope click must never move a tape
+  // button between the two clicks of a double click.
+  useLayoutEffect(() => {
+    if (listRef.current) listRef.current.scrollTop = 0;
+  }, [q]);
+  const resultBlocked = blocked || stale || scopePending;
+  // A result button can also have focus after a click or Tab. Don't let Enter on
+  // that button bubble up to the page's Go live handler for a different cue.
+  const onResultKey = (e: KeyboardEvent, index: number): void => {
+    if (e.key !== 'Enter' && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (resultBlocked || !resultCount || e.nativeEvent.isComposing) return;
+    if (e.key !== 'Enter') {
+      const next = Math.max(0, Math.min(resultCount - 1, index + (e.key === 'ArrowDown' ? 1 : -1)));
+      setHiRaw(next);
+      const target = listRef.current?.querySelector<HTMLElement>(`[data-msg-result="${next}"]`);
+      if (e.currentTarget.tagName === 'BUTTON') target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: 'nearest' });
+      return;
+    }
+    if (e.repeat) return;
+    const row = rowAt(index);
+    if (!row) return;
+    const armed = 'preview' in row && (row.isCued || row.isQueued);
+    if (e.shiftKey || armed) row.onDoubleClick();
+    else row.onClick();
+  };
+  // Native buttons own Enter. Let the browser click them, but keep
+  // the page shortcut from taking an unrelated cue in the same gesture.
+  const onControlKey = (e: KeyboardEvent): void => {
+    if (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.stopPropagation();
+      if (e.repeat || blocked || e.nativeEvent.isComposing) e.preventDefault();
+    }
+  };
   const onQKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
     // Mod and Alt chords belong to the browser and the hotkey registry.
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (blocked || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
     // While results are up, the arrows move the HIGHLIGHT and Enter acts on it, exactly as
     // in the Scripture entry: Enter is a click on the row (a tape scopes, a quote is cued or
     // queued), Shift+Enter is its double-click (take it live). Neither can black the
     // screen. The hands stay on the keyboard from typing to the quote being up.
-    if (hasSearch && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
-      e.preventDefault();
-      if (!resultCount || stale) return;
-      const next = Math.max(0, Math.min(resultCount - 1, hi + (e.key === 'ArrowDown' ? 1 : -1)));
-      setHiRaw(next);
-      // Only the arrows scroll: a hover moves the highlight too, and scrolling a row out
-      // from under the pointer would move it away from a click.
-      document.querySelector(`[data-msg-result="${next}"]`)?.scrollIntoView?.({ block: 'nearest' });
-      return;
-    }
-    if (hasSearch && e.key === 'Enter') {
-      e.preventDefault();
-      const row = stale ? undefined : rowAt(hi);
-      if (!row) return;
-      // Enter on the quote that is already cued or queued is the second half of the
-      // gesture: it takes it. A plain click there would only re-cue, or un-queue it.
-      const armed = 'preview' in row && (row.isCued || row.isQueued);
-      if (e.shiftKey || armed) row.onDoubleClick();
-      else row.onClick();
-      return;
-    }
+    if (hasSearch) onResultKey(e, hi);
     if (e.key === 'Backspace' && !q && scopeLabel) onClearScope();
     else if (e.key === 'Escape' && q) {
       // One key, one action, as in the Songs and Scripture boxes: a non-empty query consumes
@@ -235,7 +281,7 @@ export function MessageSearchRail({
       <div style={{ padding: '0 12px 10px', flexShrink: 0 }}>
         <div data-field style={{ ...schedInputStyle, ...focusRing(T.message) }}>
           {scopeLabel ? (
-            <button style={msgChipStyle} onClick={onClearScope} title="Searching within this tape — click to search everything">
+            <button onKeyDown={onControlKey} style={msgChipStyle} onClick={onClearScope} title={`${scopeLabel} — click to search everything`}>
               <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{scopeLabel}</span>
               <span>&#10005;</span>
             </button>
@@ -253,6 +299,7 @@ export function MessageSearchRail({
         </div>
         {add && (
           <button
+            onKeyDown={onControlKey}
             style={addChipStyle(add.planned)}
             onClick={add.onAdd}
             disabled={add.planned}
@@ -261,16 +308,16 @@ export function MessageSearchRail({
             {add.label}
           </button>
         )}
-        <button style={importRowStyle} onClick={onImportMessages}>
+        <button onKeyDown={onControlKey} style={importRowStyle} onClick={onImportMessages}>
           + Import
         </button>
       </div>
 
       {hasSearch ? (
-        <div style={listScrollStyle()}>
+        <div ref={listRef} style={listScrollStyle()} aria-busy={stale || scopePending}>
           {resultCount > 0 && (
             <div style={{ fontSize: TYPE.meta, color: T.faint, padding: '0 4px 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 0 }}>
-              {RESULT_KEYS_HINT}
+              {stale || scopePending ? 'Searching…' : RESULT_KEYS_HINT}
             </div>
           )}
           {hasTapeMatches && (
@@ -284,9 +331,16 @@ export function MessageSearchRail({
                   data-highlighted={hi === i || undefined}
                   // Move, not enter: results that render or scroll under a resting pointer
                   // must not take the highlight away from the keyboard.
-                  onMouseMove={() => hi !== i && setHiRaw(i)}
-                  onClick={t.onClick}
-                  onDoubleClick={t.onDoubleClick}
+                  disabled={blocked || stale}
+                  onMouseMove={() => !resultBlocked && hi !== i && setHiRaw(i)}
+                  onKeyDown={(e) => onResultKey(e, i)}
+                  onClick={blocked || stale ? undefined : () => {
+                    // A scoped answer can change whether there are any quotes.
+                    // Preserve this row through the second click, even on page one.
+                    setPage({ query: q, count: tapeRows.length });
+                    t.onClick();
+                  }}
+                  onDoubleClick={blocked || stale ? undefined : t.onDoubleClick}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={listTitleStyle(T)}>{t.title}</div>
@@ -294,6 +348,16 @@ export function MessageSearchRail({
                   </div>
                 </button>
               ))}
+              {remaining > 0 && (
+                <button
+                  style={railSecondaryStyle(T)}
+                  disabled={resultBlocked}
+                  onClick={showMore}
+                  onKeyDown={onControlKey}
+                >
+                  Show more tapes ({remaining})
+                </button>
+              )}
             </>
           )}
           {hasQuoteMatches && (
@@ -304,12 +368,14 @@ export function MessageSearchRail({
                 return (
                   <button
                     key={r.id}
-                    style={resultStyle(hi === i, !!r.isCued, !!r.isQueued)}
+                    style={resultStyle(hi === i, r.isCued, r.isQueued, r.isLive)}
                     data-msg-result={i}
                     data-highlighted={hi === i || undefined}
-                    onMouseMove={() => hi !== i && setHiRaw(i)}
-                    onClick={r.onClick}
-                    onDoubleClick={r.onDoubleClick}
+                    disabled={resultBlocked}
+                    onMouseMove={() => !resultBlocked && hi !== i && setHiRaw(i)}
+                    onKeyDown={(e) => onResultKey(e, i)}
+                    onClick={resultBlocked ? undefined : r.onClick}
+                    onDoubleClick={resultBlocked ? undefined : r.onDoubleClick}
                   >
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -317,7 +383,7 @@ export function MessageSearchRail({
                         {r.tapeNo && <span style={{ fontFamily: MONO, fontSize: TYPE.meta, color: T.faint, flexShrink: 0, whiteSpace: 'nowrap' }}>{r.tapeNo}</span>}
                         {/* The state word a song row wears, on the title line so the three
                             lines under it keep the row's whole width. */}
-                        <RowStateMark theme={T} accent={T.message} live={false} queued={!!r.isQueued} current={!!r.isCued} />
+                        <RowStateMark theme={T} accent={T.message} live={!!r.isLive} queued={!!r.isQueued} current={!!r.isCued} />
                       </div>
                       {/* Three lines: enough of the paragraph around the matched words to tell
                           it is the right one before it is cued. */}
@@ -330,7 +396,9 @@ export function MessageSearchRail({
               })}
             </>
           )}
-          {searchEmpty && <div style={emptyStyle}>No matches — try fewer words, or clear the tape scope.</div>}
+          {searchEmpty && <div style={emptyStyle} role="status">
+            {stale || scopePending ? 'Searching…' : failed ? 'Search unavailable. Edit the search to try again.' : 'No matches — try fewer words, or clear the tape scope.'}
+          </div>}
         </div>
       ) : (
         <>

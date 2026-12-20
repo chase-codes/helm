@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type Database from 'better-sqlite3';
 import { openTestDb } from './testDb';
 import { createMessagesRepo } from './messagesRepo';
@@ -13,7 +13,6 @@ const install = (planted: Record<number, string>, n = 400): void => {
   const repo = createMessagesRepo(db);
   repo.installIndex([{ id: 't', tapeNo: '63-0318', title: 'The First Seal', date: '', durationS: 1 }]);
   repo.installSermon('t', Array.from({ length: n }, (_, i) => ({ label: String(i + 1), text: planted[i] ?? `the lord spoke of the house and filler number ${i}` })));
-  cover.reset();
 };
 
 beforeEach(() => {
@@ -22,6 +21,31 @@ beforeEach(() => {
 });
 
 describe('the forgiving quote gate', () => {
+  it('keeps the word list across session saves but sees replacements and imports from another repo', () => {
+    const writer = createMessagesRepo(db);
+    writer.installTape({ id: 't', tapeNo: '63-0318', title: 'Seal', date: '', durationS: 1 }, [{ label: '1', text: 'eagle' }]);
+    const prepare = vi.spyOn(db, 'prepare');
+    const reader = createCoverage(db);
+    const index = prepare.mock.calls.findIndex(([sql]) => sql.includes('FROM paragraph_vocab'));
+    const reads = vi.spyOn(prepare.mock.results[index].value as Database.Statement, 'all');
+    expect(reader.openEnded('eagle')).toBe(false);
+    db.exec("INSERT INTO settings VALUES ('session:live', '{}')");
+    const other = createMessagesRepo(db);
+    expect(other.search('63-0318', null).tapes[0].title).toBe('Seal');
+    writer.installIndex([{ id: 't', tapeNo: '63-0318', title: 'First Seal', date: '', durationS: 1 }]);
+    expect(other.search('63-0318', null).tapes[0].title).toBe('First Seal');
+    expect(reader.openEnded('eagle')).toBe(false);
+    expect(reads).toHaveBeenCalledTimes(1);
+
+    // Row count and rowids are unchanged, but the word list must refresh.
+    writer.installSermon('t', [{ label: '1', text: 'lion' }]);
+    expect(reader.openEnded('eagle')).toBe(true);
+    expect(reader.openEnded('lion')).toBe(false);
+    writer.addImported({ tapeNo: '', title: 'Import', date: '', paragraphs: [{ label: '1', text: 'dove' }] });
+    expect(reader.openEnded('dove')).toBe(false);
+    expect(reads).toHaveBeenCalledTimes(3);
+  });
+
   it('finds the paragraph that holds most of the rarer words, small words or not', () => {
     install({ 50: 'god is bringing his sons into manifestation in these last days', 60: 'manifestation came', 70: 'his sons were there' });
     const hits = cover.find('bringing sons manifestation'.split(' '), 10);

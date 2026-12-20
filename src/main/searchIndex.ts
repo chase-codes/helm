@@ -6,6 +6,7 @@
 import type Database from 'better-sqlite3';
 import { norm, NORM_VERSION } from '../shared/search/fuzzy';
 import { lyricsOfSections } from '../shared/songs/lyrics';
+import { messageRevision } from './messageRevision';
 
 const STAMP_KEY = 'ftsNormVersion';
 
@@ -24,6 +25,7 @@ export function ensureFtsNormVersion(db: Database.Database): void {
     const insertParaFts = db.prepare('INSERT INTO paragraph_fts (rowid, text) VALUES (?,?)');
     const paras = db.prepare('SELECT rowid, text FROM paragraphs').all() as { rowid: number; text: string }[];
     for (const p of paras) insertParaFts.run(p.rowid, norm(p.text));
+    messageRevision(db, 'paragraphs').bump();
     db.prepare('INSERT INTO settings (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json')
       .run(STAMP_KEY, JSON.stringify(NORM_VERSION));
   })();

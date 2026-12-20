@@ -64,6 +64,7 @@ import { clearSelectionRung, runEscapeLadder, takeDownWhenLive } from './escapeL
 
 export interface SermonModeProps {
   themeMode: ThemeMode;
+  appModalOpen?: boolean;
   keyHandlerRef: ModeKeyHandlerRef;
   active: boolean;
   // Opens Settings on the section the caller is sending the operator to.
@@ -91,6 +92,7 @@ const NEVER_LIVE = (): boolean => false;
 
 export function SermonMode({
   themeMode,
+  appModalOpen = false,
   keyHandlerRef,
   active,
   onOpenSettings,
@@ -1234,6 +1236,7 @@ export function SermonMode({
         <MessageMode
           themeMode={themeMode}
           messageKeyRef={messageKeyRef}
+          modalOpen={appModalOpen || notesOpen}
           active={active}
           track={track}
           setTrack={setTrack}

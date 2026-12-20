@@ -247,6 +247,7 @@ function App(): JSX.Element {
                 themeMode={themeMode}
                 keyHandlerRef={keyHandlerRef}
                 active={mode === 'sermon'}
+                appModalOpen={appModalOpen}
                 onOpenSettings={openSettings}
                 biblesRevision={biblesRevision}
                 lookupNonce={lookupNonce}

@@ -3,84 +3,111 @@ import type { QuoteRow, TapeRow } from '../shared/search/messageScore'
 import type { SearchJob, SearchJobResult } from './messageSearchWorker'
 
 type Result = { tapes: TapeRow[]; quotes: QuoteRow[] }
-type Search = (q: string, scope: string | null) => Result
+type Search = (q: string, scope: string | null) => Promise<Result>
+type Job = SearchJob & {
+  background: boolean
+  retried: boolean
+  resolve: (r: Result) => void
+  reject: (e: Error) => void
+}
 
 const EMPTY: Result = { tapes: [], quotes: [] }
 
-/** Runs quote searches on one worker thread, started on the first search, so a slow search
- *  never holds up Go live on the main process.
+/** One worker owns the read-only connection and its warm index. Between searches, run
+ *  the latest keystroke first. A notes import needs every answer, so keep those requests
+ *  separate: neither an import nor the startup warm-up may evict the operator's query.
  *
- *  Latest wins: the box searches as the operator types, so while one search runs only the
- *  newest waiting one is kept; any it replaces answers empty at once (the search box has
- *  already moved on and ignores it). A worker that dies hands what it held to `fallback`
- *  (searching in-process) and the next search starts a fresh one; one that dies before
- *  answering anything could not start at all, and from then on every search is in-process,
- *  slower to share the main process but never broken. */
-export function createSearchRunner(spawn: () => Worker, fallback: Search): (q: string, scope: string | null) => Promise<Result> {
+ *  On worker loss, retry once on a new worker. Even a broken install must never put a
+ *  full-library search on the main process in front of Go live. */
+export function createSearchRunner(spawn: () => Worker): {
+  search: Search
+  background: Search
+  warmUp: () => void
+} {
   let worker: Worker | null = null
-  let broken = false
   let nextId = 1
-  type Job = SearchJob & { resolve: (r: Result) => void; reject: (e: Error) => void }
   let running: Job | null = null
   let waiting: Job | null = null
+  const background: Job[] = []
 
-  const runFallback = (j: Job): void => {
-    try {
-      j.resolve(fallback(j.q, j.scope))
-    } catch (err) {
-      j.reject(err instanceof Error ? err : new Error(String(err)))
+  function lost(err: unknown): void {
+    worker = null
+    const job = running
+    running = null
+    if (!job) return
+    if (!job.background && waiting) job.resolve(EMPTY)
+    else if (job.retried) job.reject(err instanceof Error ? err : new Error(String(err)))
+    else {
+      job.retried = true
+      if (job.background) background.unshift(job)
+      else waiting = job
     }
+    send()
   }
-  const send = (): void => {
-    if (running || !waiting || !worker) return
-    running = waiting
-    waiting = null
-    worker.postMessage({ id: running.id, q: running.q, scope: running.scope } satisfies SearchJob)
-  }
-  const start = (): Worker => {
+
+  function start(): Worker {
     const w = spawn()
-    let answered = false
     w.on('message', (r: SearchJobResult) => {
-      answered = true
-      const j = running
-      if (!j || j.id !== r.id) return
+      const job = running
+      if (worker !== w || job?.id !== r.id) return
       running = null
-      if (r.ok) j.resolve(r.result)
-      else j.reject(new Error(r.error))
+      if (r.ok) job.resolve(r.result)
+      else job.reject(new Error(r.error))
       send()
     })
-    const lost = (err: unknown): void => {
-      if (worker !== w) return
-      worker = null
-      if (!answered) broken = true
-      console.error('[helm] search worker stopped; searching in-process:', err)
-      const held = [running, waiting].filter((j): j is Job => j !== null)
-      running = null
-      waiting = null
-      held.forEach(runFallback)
-    }
-    w.on('error', lost)
-    w.on('exit', (code) => lost(`exit code ${code}`))
+    // A worker can report both an error and an exit. Neither a late event nor a
+    // late reply from the old worker belongs to the retry, which has the same id.
+    w.on('error', (err) => {
+      if (worker === w) lost(err)
+    })
+    w.on('exit', (code) => {
+      if (worker === w) lost(new Error(`Search worker exited (${code})`))
+    })
     return w
   }
 
-  return (q, scope) =>
-    new Promise<Result>((resolve, reject) => {
-      const job: Job = { id: nextId++, q, scope, resolve, reject }
-      if (broken) {
-        runFallback(job)
-        return
-      }
-      try {
-        worker ??= start()
-      } catch (err) {
-        broken = true
-        console.error('[helm] search worker would not start; searching in-process:', err)
-        runFallback(job)
-        return
-      }
-      waiting?.resolve(EMPTY)
-      waiting = job
-      send()
-    })
+  function send(): void {
+    if (running) return
+    const job = waiting ?? background.shift()
+    if (!job) return
+    waiting = null
+    running = job
+    try {
+      worker ??= start()
+      worker.postMessage({ id: job.id, q: job.q, scope: job.scope } satisfies SearchJob)
+    } catch (err) {
+      void worker?.terminate()
+      lost(err)
+    }
+  }
+
+  const enqueue =
+    (isBackground: boolean): Search =>
+    (q, scope) =>
+      new Promise<Result>((resolve, reject) => {
+        const job: Job = {
+          id: nextId++,
+          q,
+          scope,
+          resolve,
+          reject,
+          background: isBackground,
+          retried: false
+        }
+        if (isBackground) background.push(job)
+        else {
+          waiting?.resolve(EMPTY)
+          waiting = job
+        }
+        send()
+      })
+
+  const search = enqueue(false)
+  return {
+    search,
+    background: enqueue(true),
+    warmUp() {
+      if (!worker) void search('warm up the words', null).catch(() => {})
+    }
+  }
 }

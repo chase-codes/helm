@@ -129,3 +129,38 @@ describe('forgiving quote ranking (three or more words)', () => {
     expect(scoreQuoteLoose('seed heir', { title: '', tapeNo: '', text: 'seed heir' }).score).toBe(0)
   })
 })
+
+describe('Message search details', () => {
+  it('keeps dates and session suffixes exact and accepts compact or separated tape numbers', () => {
+    const tapes = ['M', 'E'].map(id => ({id, tapeNo: '65-1204' + id, title: 'Things That Are To Be', date: 'December 4, 1965'}));
+    for (const q of ['651204m', '65 1204 M', '65-1204 morning', 'Dec 4, 1965 AM', '1965-12-04 morning', '12/4/1965 AM', '12/04/65 morning']) {
+      expect(rankTapes(q, tapes).map(t => t.id)).toEqual(['M']);
+    }
+    expect(rankTapes('December 4, 1965 evening', tapes).map(t => t.id)).toEqual(['E']);
+    expect(rankTapes('65-1204A', tapes)).toEqual([]);
+    expect(rankTapes('65-12', tapes)).toHaveLength(2);
+    expect(rankTapes('things that ar', tapes)).toHaveLength(2);
+  });
+
+  it('puts an actual phrase first even when the shorter near miss contains every word', () => {
+    const long = quote('long', 1, "Café, 10,000. The son of God. " + 'Wait. '.repeat(120) + 'The sun of God shines.');
+    const short = quote('short', 0, 'The son of God sun');
+    const hits = rankQuotesLoose('the sun of god', [short, long]);
+    expect(hits[0]).toMatchObject({ msgId: 'long', matchStart: long.text.indexOf('The sun'), matchWords: ['the', 'sun', 'of', 'god'] });
+  });
+
+  it('uses the strongest cluster, including the actual word behind a typo, for the preview', () => {
+    const q = quote('long', 1, 'A voice. ' + 'Wait. '.repeat(110) + 'The eagle stirred her nest.');
+    const hit = rankQuotesLoose('eagle stirerd her nest', [q])[0];
+    expect(hit.matchStart).toBe(q.text.indexOf('eagle'));
+    expect(hit.matchWords).toContain('stirred');
+  });
+});
+
+it('uses the order of distinctive words across gaps and a dropped ending', () => {
+  const wanted = quote('wanted', 0, "We’re the biggest nation. It’s all the same.")
+  const other = quote('other', 1, 'The nation recognized it. And all the other nations were there.')
+  for (const rows of [[wanted,other],[other,wanted]]) {
+    expect(rankQuotesLoose('were the nation it all the', rows)[0].msgId).toBe('wanted')
+  }
+})

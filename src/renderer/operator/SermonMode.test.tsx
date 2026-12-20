@@ -269,11 +269,13 @@ function installHelmStub(
 
 function Harness({
   active = true,
+  appModalOpen = false,
   lookupNonce = 0,
   keyHandlerRef,
   onOpenSettings = () => {}
 }: {
   active?: boolean
+  appModalOpen?: boolean
   lookupNonce?: number
   keyHandlerRef?: ModeKeyHandlerRef
   onOpenSettings?: (section?: string) => void
@@ -289,6 +291,7 @@ function Harness({
         themeMode="dark"
         keyHandlerRef={ref}
         active={active}
+        appModalOpen={appModalOpen}
         onOpenSettings={onOpenSettings}
         biblesRevision={0}
         lookupNonce={lookupNonce}
@@ -3553,6 +3556,125 @@ describe('SermonMode: quote search from the keyboard', () => {
     ]
   }
 
+  it('blocks the prior reply when editing back to the same query, and recovers after a failed search', async () => {
+    const { resolveChapter, cue, take } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE, search: RESULTS })
+    render(<Harness />)
+    resolveChapter()
+    await screen.findByText('Verse 1')
+    clickTab('Message')
+    await settleAndClear(cue, 'msg:m1:0', expect.anything())
+    await runSearch()
+    const first = (await screen.findByText('Faith Is The Substance — ¶2', { selector: '[data-msg-result] div' })).closest('button') as HTMLButtonElement
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const search = vi.spyOn(window.helm.message, 'search').mockRejectedValueOnce(new Error('search unavailable'))
+    try {
+      fireEvent.change(searchBox(), { target: { value: 'faiths' } })
+      fireEvent.change(searchBox(), { target: { value: 'faith' } })
+      fireEvent.doubleClick(first)
+      fireEvent.keyDown(searchBox(), { key: 'Enter', shiftKey: true })
+      await screen.findByText(/Search unavailable/)
+      expect(cue).not.toHaveBeenCalled()
+      expect(take).not.toHaveBeenCalled()
+      expect(document.querySelector('[data-msg-result]')).toBeNull()
+      fireEvent.change(searchBox(), { target: { value: 'faiths' } })
+      await screen.findByText('Faith Is The Substance — ¶2', { selector: '[data-msg-result] div' })
+    } finally {
+      error.mockRestore()
+      search.mockRestore()
+    }
+  })
+
+  it.each(['dialog', 'track', 'typing', 'next', 'changed text'])('cancels a late cross-tape take on %s', async (reason) => {
+    const search = { tapes: [], quotes: [{ ...RESULTS.quotes[0], msgId: 'm2' }] }
+    const { resolveChapter, cue, take } = installHelmStub({ ...NOTHING_LIVE, output: 'live', liveKey: 'msg:m2:0', liveSnap: { kind:'quote', text:'First paragraph' } }, [], { tape: TAPE, search })
+    const view = render(<Harness />)
+    resolveChapter()
+    await screen.findByText('Verse 1')
+    clickTab('Message')
+    await settleAndClear(cue, 'msg:m1:0', expect.anything())
+    await runSearch()
+    await screen.findByText('Faith Is The Substance — ¶2', { selector: '[data-msg-result] div' })
+    let resolve!: (m: Message) => void
+    const loaded = new Promise<Message>((r) => { resolve = r })
+    const get = vi.spyOn(window.helm.message, 'get').mockReturnValue(loaded)
+    try {
+      fireEvent.keyDown(searchBox(), { key: 'Enter', shiftKey: true })
+      expect(get).toHaveBeenCalledWith('m2')
+      if (reason === 'dialog') {
+        view.rerender(<Harness appModalOpen />)
+        fireEvent.keyDown(searchBox(), { key: 'Enter', shiftKey: true })
+      } else if (reason === 'track') clickTab('Scripture')
+      else if (reason === 'next') fireEvent.click(within(trackPanel('message')).getByTitle('Next paragraph'))
+      else if (reason === 'typing') fireEvent.change(searchBox(), { target: { value: 'grace' } })
+      await act(async () => resolve({ ...TAPE, id: 'm2', paragraphs: reason === 'changed text' ? TAPE.paragraphs.slice().reverse().map(p => ({...p,text:'Replaced'})) : TAPE.paragraphs }))
+      expect(cue).not.toHaveBeenCalledWith('msg:m2:1', expect.anything())
+      expect(take).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it.each([false, true])('does not take the old cue while another result loads (take=%s)', async (immediate) => {
+    const search = { tapes: [], quotes: [{ ...RESULTS.quotes[0], msgId: 'm2' }] }
+    const keyHandlerRef: ModeKeyHandlerRef = { current: null }
+    const { resolveChapter, cue, take, goLive } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE, search })
+    render(<Harness keyHandlerRef={keyHandlerRef} />)
+    resolveChapter()
+    await screen.findByText('Verse 1')
+    clickTab('Message')
+    await settleAndClear(cue, 'msg:m1:0', expect.anything())
+    await runSearch()
+    const row = (await screen.findByText('Faith Is The Substance — ¶2', { selector: '[data-msg-result] div' })).closest('button')!
+    let resolve!: (m: Message) => void
+    const get = vi.spyOn(window.helm.message, 'get').mockReturnValue(new Promise<Message>(r => { resolve = r }))
+    try {
+      if (immediate) fireEvent.keyDown(searchBox(), { key: 'Enter', shiftKey: true })
+      else fireEvent.click(row)
+      act(() => keyHandlerRef.current?.onGoLive())
+      expect(goLive).not.toHaveBeenCalled()
+      expect(take).not.toHaveBeenCalled()
+      await act(async () => resolve({ ...TAPE, id: 'm2' }))
+      expect(cue).toHaveBeenCalledWith('msg:m2:1', expect.anything())
+      if (immediate) expect(take).toHaveBeenCalledWith('msg:m2:1', expect.anything())
+      else {
+        act(() => keyHandlerRef.current?.onGoLive())
+        expect(goLive).toHaveBeenCalledWith('msg:m2:1', expect.anything())
+      }
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it('replaces an in-tape queue when scoping to a newly installed tape', async () => {
+    const tape = { ...TAPE, id: 'm2', tapeNo: '65-1204', title: 'The Rapture' }
+    const search = { ...RESULTS, tapes: [tape] }
+    const keyHandlerRef: ModeKeyHandlerRef = { current: null }
+    const { resolveChapter, cue, take, goLive } = installHelmStub(
+      { ...NOTHING_LIVE, output: 'live', liveKey: 'msg:m1:0', liveSnap: { kind:'quote', text:'First paragraph' } },
+      [], { tape: TAPE, search }
+    )
+    render(<Harness keyHandlerRef={keyHandlerRef} />)
+    resolveChapter()
+    await screen.findByText('Verse 1')
+    clickTab('Message')
+    await settleAndClear(cue, 'msg:m1:0', expect.anything())
+    await runSearch()
+    const row = (await screen.findByText('Faith Is The Substance — ¶2', { selector: '[data-msg-result] div' })).closest('button')!
+    fireEvent.click(row)
+    expect(within(row).getByText('QUEUED')).toBeTruthy()
+    const get = vi.spyOn(window.helm.message, 'get').mockResolvedValue(tape)
+    try {
+      fireEvent.click(screen.getByText('The Rapture', { selector: '[data-msg-result] div' }))
+      await waitFor(() => expect(cue).toHaveBeenCalledWith('msg:m2:0', expect.anything()))
+      expect(screen.getByTitle(/65-1204 · The Rapture — click to search everything/)).toBeTruthy()
+      act(() => keyHandlerRef.current?.onGoLive())
+      expect(goLive).toHaveBeenCalledWith('msg:m2:0', expect.anything())
+      expect(take).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
   it('arrows move the highlight, Enter cues the quote and Shift+Enter takes it', async () => {
     const { resolveChapter, cue, take } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE, quoteSchedule: [], search: RESULTS })
     render(<Harness />)
@@ -3600,6 +3722,41 @@ describe('SermonMode: a long paragraph goes up a screen at a time', () => {
       { ord: 1, label: '2', text: 'Second paragraph' }
     ]
   }
+  it.each([false, true])('cues or queues the matched screen of the current paragraph (live=%s)', async (live) => {
+    const result = {
+      msgId: 'm1', tapeNo: TAPE.tapeNo, title: TAPE.title, ...SCREEN_TAPE.paragraphs[0],
+      matchStart: para.indexOf('Sentence 11'), matchWords: ['sentence', '11']
+    }
+    const state: PresentationState = live ? {
+      ...NOTHING_LIVE, output: 'live', liveKey: 'msg:m1:0', liveSnap: { kind: 'quote', text: screenText(0) }
+    } : NOTHING_LIVE
+    const { resolveChapter, cue, take } = installHelmStub(state, [], {
+      tape: SCREEN_TAPE, search: { tapes: [], quotes: [result] }
+    })
+    render(<Harness />)
+    resolveChapter()
+    await screen.findByText('Verse 1')
+    clickTab('Message')
+    await settleAndClear(cue, 'msg:m1:0', expect.objectContaining({ text: screenText(0) }))
+    fireEvent.change(searchBox(), { target: { value: 'sentnce 11' } })
+    const row = (await screen.findByText('Faith Is The Substance — ¶1')).closest('button') as HTMLButtonElement
+    expect(row.textContent).toContain('Sentence 11')
+    expect(row.textContent).not.toContain('Sentence 1 has')
+    fireEvent.keyDown(searchBox(), { key: 'Enter' })
+    expect(take).not.toHaveBeenCalled()
+    if (live) {
+      expect(within(row).getByText('QUEUED')).toBeTruthy()
+      expect(cue).not.toHaveBeenCalled()
+    } else {
+      await waitFor(() => expect(lastCue(cue)?.text).toBe(screenText(2)))
+      expect(document.querySelector('[data-sentence="10"]')?.getAttribute('tabindex')).toBe('0')
+    }
+    fireEvent.keyDown(searchBox(), { key: 'Enter' })
+    expect(take).toHaveBeenCalledWith('msg:m1:0', expect.objectContaining({ text: screenText(2) }))
+    // Same-key takes are idempotent in main. It is the cue effect that moves
+    // the live screen within its current paragraph.
+    await waitFor(() => expect(lastCue(cue)?.text).toBe(screenText(2)))
+  })
   const lastCue = (cue: ReturnType<typeof vi.fn>): Slide | undefined => cue.mock.calls.at(-1)?.[1] as Slide | undefined
   const setup = async (): Promise<ReturnType<typeof installHelmStub>> => {
     const stub = installHelmStub(NOTHING_LIVE, [], { tape: SCREEN_TAPE })
