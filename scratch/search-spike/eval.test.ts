@@ -1,19 +1,15 @@
 /* eslint-disable no-console */
-// Spike measurement harness. Drives the REAL pipeline: createSongsRepo over the
-// same FTS5 tokenizer the app uses (node:sqlite bundles it). Prints a report; the
-// single assertion just keeps vitest green. Run:
+// Measure the operator search through the real repository over node:sqlite. Run:
 //   npx vitest run -c scratch/search-spike/vitest.config.ts
 import { test, expect } from 'vitest';
-import type Database from 'better-sqlite3';
 import { openTestDb } from '../../src/main/testDb';
 import { createSongsRepo, type SongsRepo } from '../../src/main/songsRepo';
-import { norm } from '../../src/shared/search/fuzzy';
 import { scoreSong } from '../../src/shared/search/songScore';
 import { buildCorpus, type CorpusSong } from './corpus';
 import { QUERIES, INTENT_WEIGHT, type Intent, type LabeledQuery } from './queries';
 import { RATCHET } from './ratchet';
 
-interface Built { repo: SongsRepo; db: Database.Database; keyToRowid: Map<string, number>; keyToId: Map<string, string>; }
+interface Built { repo: SongsRepo; keyToId: Map<string, string>; }
 
 function build(corpus: CorpusSong[]): Built {
   const db = openTestDb();
@@ -23,41 +19,19 @@ function build(corpus: CorpusSong[]): Built {
     const song = repo.add({ title: s.title, author: s.author, text: s.text, source: 'seed' });
     keyToId.set(s.key, song.id);
   }
-  const keyToRowid = new Map<string, number>();
-  for (const [key, id] of keyToId) {
-    const r = db.prepare('SELECT rowid FROM songs WHERE id = ?').get(id) as { rowid: number };
-    keyToRowid.set(key, r.rowid);
-  }
-  return { repo, db, keyToRowid, keyToId };
+  return { repo, keyToId };
 }
 
-// Replicate the repo's REAL candidate-path decision (songsRepo.search) to localize
-// failures: the FTS set is used only when hits >= 30 AND every token has at least
-// one prefix hit of its own (#13). Anything else full-scans, so the fuzzy scorer
-// DOES see the whole library in those cases.
-function ftsProbe(db: Database.Database, q: string): { hitRowids: Set<number>; count: number; fallback: boolean } {
-  const tokens = norm(q).split(' ').filter(Boolean);
-  if (!tokens.length) return { hitRowids: new Set(), count: 0, fallback: true };
-  const match = tokens.map((t) => `"${t}"*`).join(' OR ');
-  const rowids = (db.prepare('SELECT rowid FROM song_fts WHERE song_fts MATCH ?').all(match) as { rowid: number }[]).map((r) => r.rowid);
-  const tokenHasHit = (t: string): boolean =>
-    db.prepare('SELECT 1 FROM song_fts WHERE song_fts MATCH ? LIMIT 1').get(`"${t}"*`) !== undefined;
-  const fallback = !(rowids.length >= 30 && tokens.every(tokenHasHit));
-  return { hitRowids: new Set(rowids), count: rowids.length, fallback };
-}
-
-interface Eval { query: LabeledQuery; rank: number; top1: string; targetScore: number; ftsHit: boolean; ftsCount: number; fallback: boolean; }
+interface Eval { query: LabeledQuery; rank: number; top1: string; targetScore: number }
 
 function evalQuery(b: Built, query: LabeledQuery): Eval {
   const targetId = b.keyToId.get(query.target)!;
-  const targetRowid = b.keyToRowid.get(query.target)!;
   const results = b.repo.search(query.q, query.field);
   const idx = results.findIndex((r) => r.song.id === targetId);
   const rank = idx < 0 ? -1 : idx + 1;
   const top1 = results[0]?.song.title ?? '(none)';
   const targetScore = idx < 0 ? 0 : results[idx].score;
-  const fp = ftsProbe(b.db, query.q);
-  return { query, rank, top1, targetScore, ftsHit: fp.hitRowids.has(targetRowid), ftsCount: fp.count, fallback: fp.fallback };
+  return { query, rank, top1, targetScore };
 }
 
 function pct(n: number, d: number): string { return d ? `${((100 * n) / d).toFixed(0)}%` : 'n/a'; }
@@ -99,14 +73,10 @@ test('song search spike — measured evaluation', () => {
   console.log('\n=== NOTABLE OUTCOMES: p@1 misses (rank>1 or absent) ===');
   console.log('these are the queries where Enter would NOT cue the expected song\n');
   for (const e of evals.filter((x) => x.rank !== 1)) {
-    const loc = e.rank < 0
-      ? (!e.ftsHit && !e.fallback ? 'ABSENT — FTS returned >=30 prefix hits, target not among them, fallback NOT triggered (scorer never saw it)'
-        : !e.ftsHit ? 'ABSENT — FTS missed target but full-scan fallback ran; in-memory scorer scored it 0'
-        : 'ABSENT — target was a candidate but scorer scored it 0')
-      : `rank ${e.rank} (top1="${e.top1}")`;
+    const loc = e.rank < 0 ? 'not in the first 50' : `rank ${e.rank} (top1="${e.top1}")`;
     console.log(`[${e.query.intent}] "${e.query.q}" (${e.query.field}) → ${loc}`);
     if (e.query.note) console.log(`      note: ${e.query.note}`);
-    console.log(`      target score=${e.targetScore}  ftsHit=${e.ftsHit}  ftsCount=${e.ftsCount}  fallback=${e.fallback}`);
+    console.log(`      target score=${e.targetScore}`);
   }
 
   // ---- Full ranked output for a few emblematic cases ----
@@ -119,40 +89,20 @@ test('song search spike — measured evaluation', () => {
     if (!rs.length) console.log('  (no results)');
   }
 
-  // ---- Targeted mechanic probes ----
-  console.log('\n=== PROBE: diacritic folding — is the failure FTS-side or scorer-side? ===');
-  for (const e of evals.filter((x) => x.query.intent === 'accented-text')) {
-    console.log(`"${e.query.q}" → rank=${e.rank}  ftsHit(target)=${e.ftsHit}  scorerScore=${e.targetScore}`);
+  // Regressions that are easy to hide in the aggregate. Keep these separate
+  // from QUERIES so the original 54 queries remain comparable across releases.
+  for (const [q, key] of [
+    ['amazing grave', 'amazing-grace'], ['reckless live', 'reckless-love'],
+    ['how great thou are', 'how-great-thou-art'], ['take my had', 'take-my-hand'],
+    ['hoy spirit', 'holy-spirit'], ['here i a to worship', 'here-i-am-to-worship'],
+    ['open the yes of my heart', 'open-the-eyes'], ['god good father', 'good-good-father'],
+    ['o my soul', '10000-reasons'], ['sweet the so', 'amazing-grace'], ['give me yo', 'take-my-hand'],
+    ['waymaker', 'way-maker'], ['hgta', 'how-great-thou-art'],
+  ]) {
+    expect(b.keyToId.has(key), key).toBe(true);
+    expect.soft(b.repo.search(q, 'all')[0]?.song.id, q).toBe(b.keyToId.get(key));
   }
-  console.log('interpretation: ftsHit=true + score=0 ⇒ FTS folds diacritics but norm()/scorer does not.');
-
-  console.log('\n=== PROBE: >=30 FTS-hit fallback gap (typo hidden behind many prefix hits) ===');
-  console.log('single-token typos (the common audible case) → 0 FTS hits → fallback full-scan → fuzzy reachable:');
-  for (const q of ['cornerstoen', 'reckles', 'blesed']) {
-    const fp = ftsProbe(b.db, q);
-    console.log(`  "${q}": ftsCount=${fp.count} fallback=${fp.fallback}`);
-  }
-  console.log('multi-token typo where a COMMON correctly-spelled token alone yields >=30 hits:');
-  // A typo token with no FTS hit forces full-scan fallback (#13), so the scorer
-  // DOES see the target; the miss is comparator-level (see W1 / accuracy report).
-  for (const q of ['praise recukless', 'holy reckelss', 'god goodnes']) {
-    const fp = ftsProbe(b.db, q);
-    const recklessRowid = b.keyToRowid.get('reckless-love')!;
-    const res = b.repo.search(q, 'all');
-    const rank = res.findIndex((r) => r.song.id === b.keyToId.get('reckless-love')) + 1;
-    console.log(`  "${q}": ftsCount=${fp.count} fallback=${fp.fallback} targetInFtsHits=${fp.hitRowids.has(recklessRowid)} → Reckless Love rank=${rank || 'ABSENT'}`);
-  }
-  // GUARD: the probe must mirror the REAL gate (#13, songsRepo.search): a token with
-  // no FTS hit of its own forces the full scan even when another token clears 30 hits.
-  // The pre-#13 probe reported fallback=false here and blamed the wrong layer.
-  expect(ftsProbe(b.db, 'praise recukless').fallback).toBe(true);
-  expect(ftsProbe(b.db, 'holy reckelss').fallback).toBe(true);
-
-  // W3 guard (all-field): a word-interior substring must not fabricate a result.
   expect(b.repo.search('and', 'all').map((r) => r.song.title)).not.toContain('Standing Firm');
-
-  console.log('interpretation: a token with no FTS hit of its own forces the full scan (#13),');
-  console.log('so these queries DO reach the fuzzy scorer; their rank-1 misses are comparator-level (see W1).');
 
   // ---- Tie-break fragility: is Enter's rank-1 a real winner or an insertion-order coin flip? ----
   // The A1 fix keeps the flat primary `score` buckets and breaks ties by relevance

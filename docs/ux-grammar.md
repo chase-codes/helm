@@ -141,6 +141,15 @@ paragraph's key, so `sameFlow` reads it as that paragraph; LIVE and QUEUED compa
 words with the live slide (`MessageMode.tsx` `onScreen`), so a **schedule row** filed as a
 part only queues while its tape is live, even when its own paragraph is the one on screen.
 
+In the **Songs search field**, Up and Down move the highlight through the results,
+including Also in lyrics. Enter cues or queues the highlighted song. Shift+Enter takes it
+live at its first section, just like a double-click. While a new search is pending, the
+previous results cannot be cued or taken. With the schedule on, Mod+Enter adds the
+highlighted song or, when typing ahead, the top match for the new query. If Title
+finds no titles, Mod+Enter waits for the first lyric suggestion. A dialog blocks
+these shortcuts. On a live row the keyboard highlight adds a track-colour bar
+inside the red ring.
+
 Message **search results** answer the keyboard the way the Scripture results do: while a
 query is up, the arrows move a highlight (never the cursor), Enter is a click on the
 highlighted row and Shift+Enter its double-click (`MessageSearchRail.tsx` `onQKeyDown`).

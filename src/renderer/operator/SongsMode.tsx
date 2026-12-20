@@ -20,7 +20,7 @@ import { heroCardStyle } from './heroCard';
 import { keyForSong, parseSongKey, sameFlow } from '../../shared/presentation/core';
 import { stanzaLabel } from '../../shared/songs/stanza';
 import { CANVAS_AMBER } from '../../shared/slideAccents';
-import { secondaryLyricRows } from '../../shared/songs/secondaryLyric';
+import { secondaryLyricRows, SONG_RESULT_LIMIT } from '../../shared/songs/secondaryLyric';
 import { chorusJump, labelJump, verseJump } from '../../shared/songs/sectionJump';
 import type { ResolvedHotkey } from '../../shared/hotkeys/match';
 import type { SearchField, Slide, Song, SongScheduleItem, SongSearchResult, UpdateSongInput } from '../../shared/types';
@@ -56,6 +56,7 @@ import type { MusicKey } from '../../shared/songs/musicKey';
 export interface SongsModeProps {
   keyHandlerRef: ModeKeyHandlerRef;
   active: boolean;
+  appModalOpen?: boolean;
   /** Bumped by App's song-search hotkey (Mod+L, #52); each bump focuses the search box
    * once. Same App-mediated shape as SermonMode's `lookupNonce`. */
   searchNonce?: number;
@@ -84,11 +85,39 @@ const SECTION_W_MIN = 260;
 const SECTION_W_MAX = 620;
 const SECONDARY_TITLE_MAX = 3;
 const SECONDARY_LIMIT = 3;
-// The keystroke search is debounced through useDebouncedSearch (SEARCH_DEBOUNCE_MS): at
-// normal typing speed only the last 2-4 keystrokes of a query reach the main process,
-// which otherwise blocks presTake/presGoLive behind every intermediate search. The
-// import-completed re-search stays un-debounced — it is one deliberate call, not a
-// keystroke.
+const SONG_DEBOUNCE_MS = 45;
+
+interface SongReply {
+  scope: string;
+  query: string;
+  results: SongSearchResult[];
+  /** null until the follow-up search for a thin title list settles. */
+  hints: SongSearchResult[] | null;
+  failed?: boolean;
+}
+
+// The results list and a fast Mod+Enter share the same in-flight searches.
+// A new query, field or library revision gets its own pair of promises.
+function songLookup(query: string, field: SearchField, scope: string): {
+  base: Pick<SongReply, 'scope' | 'query'>;
+  results: () => Promise<SongSearchResult[]>;
+  lyrics: () => Promise<SongSearchResult[]>;
+  firstId: () => Promise<string | undefined>;
+} {
+  let primary: Promise<SongSearchResult[]> | undefined;
+  let hints: Promise<SongSearchResult[]> | undefined;
+  const results = (): Promise<SongSearchResult[]> => primary ??= window.helm.songs.search(query, field);
+  const lyrics = (): Promise<SongSearchResult[]> => hints ??= window.helm.songs.search(query, 'lyric');
+  return {
+    base: { scope, query }, results, lyrics,
+    async firstId(): Promise<string | undefined> {
+      const rows = await results();
+      if (rows.length || field !== 'title') return rows[0]?.song.id;
+      return (await lyrics())[0]?.song.id;
+    }
+  };
+}
+
 // Shared by the cue effect, goLive, and jumpSection — all three build the identical
 // lyrics-slide literal for a song section, so a change to the shape only has one place to go.
 function slideFor(song: Song, section: { label: string; lines: string[] }): Slide {
@@ -125,6 +154,7 @@ function toRow(
 export function SongsMode({
   keyHandlerRef,
   active,
+  appModalOpen = false,
   searchNonce = 0,
   libraryRevision = 0,
   scheduleEnabled = false
@@ -137,8 +167,8 @@ export function SongsMode({
 
   const [q, setQ] = useState('');
   const [field, setField] = useState<SearchField>('all');
-  const [results, setResults] = useState<SongSearchResult[]>([]);
-  const [lyricHint, setLyricHint] = useState<SongSearchResult[]>([]);
+  const [reply, setReply] = useState<SongReply | null>(null);
+  const [searchRevision, setSearchRevision] = useState(0);
   const [library, setLibrary] = useState<Song[]>([]);
   const [activeSongId, setActiveSongId] = useState<string | null>(null);
   const [section, setSection] = useState(0);
@@ -213,66 +243,46 @@ export function SongsMode({
     void refreshLibrary(true);
   }, [refreshLibrary]);
 
-  // The one two-step search refresh (results, then the thin-title "Also in lyrics" hint)
-  // every refresh path shares — the drift this replaces was three hand-copies, one of
-  // which (import) forgot the hint half. `stillWanted` defaults to a mounted check; the
-  // debounced effect passes its own flag so superseded keystrokes stay cancelled.
-  // Which query (and field) `results` answers. The list lags the field by the debounce and
-  // the round trip, so anything that FILES the top match (Mod+Enter) checks this first.
-  const resultsForRef = useRef('');
-  const refreshSearch = useCallback(
-    (query: string, stillWanted: () => boolean = () => mountedRef.current): void => {
-      void window.helm.songs
-        .search(query, field)
-        .then((r) => {
-          if (!stillWanted()) return;
-          setResults(r);
-          resultsForRef.current = `${field}\n${query.trim()}`;
-          if (field === 'title' && r.length < SECONDARY_TITLE_MAX) {
-            void window.helm.songs
-              .search(query, 'lyric')
-              .then((h) => {
-                if (stillWanted()) setLyricHint(h);
-              })
-              .catch(console.error);
-          }
-        })
-        .catch(console.error);
-    },
-    [field]
-  );
+  // Every change to searchable words is a scope change, just like a field switch:
+  // refresh immediately, cancelling both halves of any previous search. Key edits
+  // only update the rows in place. Settings imports arrive through libraryRevision.
+  const refreshSearch = (): void => setSearchRevision((n) => n + 1);
+  const scope = `${field}:${libraryRevision}:${searchRevision}`;
+  const query = q.trim();
+  const lookup = useMemo(() => songLookup(query, field, scope), [query, field, scope]);
+  useDebouncedSearch(query || null, scope, (text, stillWanted) => {
+    const { base } = lookup;
+    void lookup.results().then((results) => {
+      if (!stillWanted()) return;
+      // Show titles straight away. Only pay for scoring the lyrics when the
+      // title list is short, and never mix in hints from another query.
+      const thin = field === 'title' && results.length < SECONDARY_TITLE_MAX;
+      setReply({ ...base, results, hints: thin ? null : [] });
+      if (!thin) return;
+      const finish = (hints: SongSearchResult[], failed = false): void => {
+        if (!stillWanted()) return;
+        setReply((prev) => prev?.scope === scope && prev.query === text ? { ...prev, hints, failed } : prev);
+      };
+      void lookup.lyrics().then((hints) => finish(hints), (err: unknown) => {
+        console.error(err);
+        finish([], true);
+      });
+    }, (err: unknown) => {
+      console.error(err);
+      if (stillWanted()) setReply({ ...base, results: [], hints: [], failed: true });
+    });
+  }, SONG_DEBOUNCE_MS);
 
-  // Runs after an import commits: refreshLibrary alone only updates `library`, but
-  // displayedRows reads `results` instead whenever a query is typed, and `results` is
-  // otherwise only repopulated by the [q, field] effect below on the next keystroke. Without
-  // re-running the active search here too, a query typed before the import finishes keeps
-  // showing the pre-import result set — none of the just-imported songs are findable until
-  // the operator types again.
-  const onImportCompleted = useCallback((): void => {
+  const onImportCompleted = (): void => {
     void refreshLibrary(false);
-    const query = q.trim();
-    if (!query) return;
-    refreshSearch(query);
-  }, [refreshLibrary, q, refreshSearch]);
-
-  // An import from Settings → Songs. Not gated on `active`: the page is kept alive, and the
-  // library should be current before the operator comes back to it. The ref (not the deps)
-  // decides, so a new `onImportCompleted` on every keystroke never re-runs the refresh.
+    refreshSearch();
+  };
   const seenRevisionRef = useRef(libraryRevision);
   useEffect(() => {
     if (libraryRevision === seenRevisionRef.current) return;
     seenRevisionRef.current = libraryRevision;
-    onImportCompleted();
-  }, [libraryRevision, onImportCompleted]);
-
-  // Re-query on every keystroke (debounced, #15) and field switch (immediate). Empty query
-  // shows the library instead (displayedRows only reads `results` when the query is
-  // non-empty, so no reset needed). In Title mode the subordinate "Also in lyrics" hint is
-  // fetched only AFTER the title results land and only when they are thin
-  // (< SECONDARY_TITLE_MAX) — the common fat case previously paid a full lyric-scored
-  // search per keystroke (~12x the title cost) and threw the result away
-  // (secondaryLyricRows returns [] when titles are not thin).
-  useDebouncedSearch(q.trim() ? q : null, field, refreshSearch);
+    void refreshLibrary(false);
+  }, [libraryRevision, refreshLibrary]);
 
   // ---- The song schedule (opt-in). Rows only point at library songs, so this is an
   // in-service schedule in the grammar's sense: delete at once with Undo, Clear all, the
@@ -570,8 +580,7 @@ export function SongsMode({
   // the already-live key means take-down.
   const onSongSaved = (song: Song): void => {
     setLibrary((prev) => prev.map((s) => (s.id === song.id ? song : s)));
-    const query = q.trim();
-    if (query) refreshSearch(query);
+    refreshSearch();
     if (song.id === activeSongId && song.sections.length) {
       // Read the live ref, not the closed-over clampedSection: the save this callback
       // resolves for may have been in flight while the operator moved the cue.
@@ -588,8 +597,7 @@ export function SongsMode({
     if (!mountedRef.current) return;
     setLibrary((prev) => prev.map((s) => (s.id === song.id ? song : s)));
     const swap = (rs: SongSearchResult[]): SongSearchResult[] => rs.map((r) => (r.song.id === song.id ? { ...r, song } : r));
-    setResults(swap);
-    setLyricHint(swap);
+    setReply((prev) => prev && { ...prev, results: swap(prev.results), hints: prev.hints && swap(prev.hints) });
   };
   const saveMusicKey = (songId: string, musicKey: MusicKey | null): void => {
     window.helm.songs.setMusicKey(songId, musicKey, 'typed').then(applySavedKey, console.error);
@@ -653,6 +661,7 @@ export function SongsMode({
   };
 
   const [editModalSongId, setEditModalSongId] = useState<string | null>(null);
+  const modalOpen = quickAddOpen || importOpen || editModalSongId !== null || keyPicker !== null || keysOpen;
   const editTarget = editModalSongId ? (library.find((s) => s.id === editModalSongId) ?? null) : null;
 
   const onEditSong = (id: string): void => setEditModalSongId(id);
@@ -663,10 +672,9 @@ export function SongsMode({
       .then((songs) => {
         if (!mountedRef.current) return;
         setLibrary(songs);
-        // An active query holds its own copy of the row; drop it there too, or the song
-        // stays clickable until the next keystroke re-runs the search.
-        setResults((r) => r.filter((x) => x.song.id !== id));
-        setLyricHint((r) => r.filter((x) => x.song.id !== id));
+        // Retire the old result set immediately, then fill the gap from main.
+        setReply(null);
+        refreshSearch();
         if (armedNextId === id) setArmedNextId(null);
         if (activeSongId === id) {
           // `library` here is the pre-removal list, which is what pickNeighborId needs to
@@ -704,18 +712,24 @@ export function SongsMode({
 
   const onQuickAddSaved = (song: Song): void => {
     setLibrary((prev) => [...prev, song]);
+    refreshSearch();
     selectSong(song.id);
   };
 
-  const hasQuery = !!q.trim();
+  // Hold the previous rows while typing in the same field. They can't be
+  // clicked, queued or taken until a reply for the current search has landed.
+  const shown = query && reply?.scope === scope ? reply : null;
+  const stale = !!query && shown?.query !== query;
+  const results = shown?.results ?? [];
   const liveSongId = locked && liveParsed ? liveParsed.songId : null;
-  const displayedRows: SongRow[] = hasQuery
-    ? results.slice(0, 9).map((r) => toRow(r.song, r.snippet, activeSongId, armed?.id ?? null, liveSongId))
+  const resultRow = (r: SongSearchResult): SongRow => toRow(r.song, r.snippet, activeSongId, armed?.id ?? null, liveSongId);
+  const displayedRows: SongRow[] = query
+    ? results.slice(0, SONG_RESULT_LIMIT).map(resultRow)
     : library.map((s) => toRow(s, '', activeSongId, armed?.id ?? null, liveSongId));
-  const noResults = hasQuery && results.length === 0;
-  const secondaryResults =
-    field === 'title' && hasQuery ? secondaryLyricRows(results, lyricHint, SECONDARY_TITLE_MAX, SECONDARY_LIMIT) : [];
-  const secondaryRows: SongRow[] = secondaryResults.map((r) => toRow(r.song, r.snippet, activeSongId, null, liveSongId));
+  const secondaryRows = !stale && field === 'title' && shown?.hints
+    ? secondaryLyricRows(results, shown.hints, SECONDARY_TITLE_MAX, SECONDARY_LIMIT).map(resultRow)
+    : [];
+  const noResults = !stale && !!shown?.hints && !results.length && !secondaryRows.length;
 
   // Songs that have been on screen since the app opened: their schedule rows dim, which
   // is the set's "how far along are we". Session-only; a song sung twice is still one mark.
@@ -835,33 +849,31 @@ export function SongsMode({
     selectSong(target.songId);
   };
 
-  const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+  const onInputKeyDown = (e: KeyboardEvent<HTMLInputElement>, highlightedId?: string): void => {
     if (e.key === 'Enter' && scheduleEnabled && (e.metaKey || e.ctrlKey)) {
-      // Building the schedule from the keyboard: Mod+Enter files the top match and clears
-      // the field for the next title. Stopped here so no page-level binding sees it.
+      // Mod+Enter files the highlighted song. When typing ahead of the list,
+      // ask for this exact query so we never file a previous search's top hit.
       e.preventDefault();
       e.stopPropagation();
-      const query = q.trim();
       if (!query) return;
-      // The field clears only when a song really went in: a miss (no match, or a song
-      // already in the set) leaves the words there to fix.
-      const addTop = (top: Song | undefined): void => {
-        if (top) void addToSchedule(top.id).then((added) => added && mountedRef.current && setQ(''));
+      const file = (id?: string): void => {
+        if (!id || !mountedRef.current) return;
+        void addToSchedule(id).then((added) => {
+          // A late add must not clear the next title already being typed.
+          if (added && mountedRef.current) setQ((current) => current === q ? '' : current);
+        });
       };
-      if (resultsForRef.current === `${field}\n${query}`) addTop(results[0]?.song);
-      // Typed faster than the search answers: ask for this exact query rather than file
-      // the top match of the one before it.
-      else window.helm.songs.search(query, field).then((r) => addTop(r[0]?.song), console.error);
-    } else if (e.key === 'Enter') {
+      if (highlightedId) file(highlightedId);
+      else if (stale || shown?.hints === null) void lookup.firstId().then(file, console.error);
+    } else if (e.key === 'Enter' && !query && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.repeat) {
+      // With a blank box Enter still cues the first song in the library, but
+      // never a hidden song while the rail is showing the schedule.
       e.preventDefault();
-      if (displayedRows.length) selectSong(displayedRows[0].id);
-    } else if (e.key === 'Escape') {
-      // One key, one action: a non-empty query consumes the press (clear only); the next
-      // press falls through to the global escape chain (disarm → blur → take down).
-      if (q) {
-        e.stopPropagation();
-        setQ('');
-      }
+      if (!scheduleShowing && displayedRows.length) selectSong(displayedRows[0].id);
+    } else if (e.key === 'Escape' && q) {
+      // One key, one action: the next press falls through to the global escape chain.
+      e.stopPropagation();
+      setQ('');
     }
   };
 
@@ -1084,7 +1096,7 @@ export function SongsMode({
       onGoLive: armed ? commitSwitch : goLive,
       // The key picker and the Song keys window count: Enter must save a key there, never
       // reach Go live.
-      isModalOpen: () => quickAddOpen || importOpen || editModalSongId !== null || keyPicker !== null || keysOpen,
+      isModalOpen: () => modalOpen,
       // Delete / Backspace reaches the schedule only, and only a picked range: a plain
       // click also cues the song, so a bare key after one click deletes nothing. The
       // library never answers the key (rule 4 carve-out).
@@ -1100,7 +1112,9 @@ export function SongsMode({
 
   const status = screenStatus({ output, liveKey }, 'songs');
 
-  const emptyText = `No match for “${q}”. Try another word, or add it as a new song above.`;
+  const emptyText = reply?.failed
+    ? 'Could not search songs. Try again.'
+    : `No match for “${q}”. Try another word, or add it as a new song above.`;
 
   // ---------------- styles ----------------
   const rootStyle: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', gap: '1px', background: T.hairline };
@@ -1197,6 +1211,10 @@ export function SongsMode({
         setField={setField}
         rows={displayedRows}
         secondaryRows={secondaryRows}
+        blocked={!active || appModalOpen || modalOpen}
+        stale={stale}
+        resultQuery={shown?.query}
+        hasMore={!stale && results.length > displayedRows.length}
         noResults={noResults}
         emptyText={emptyText}
         onKeyDown={onInputKeyDown}

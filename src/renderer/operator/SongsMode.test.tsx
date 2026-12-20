@@ -524,6 +524,132 @@ const LIVE_ON_S2: PresentationState = {
   cuedKey: 'song:s2:0', cuedSnap: null
 };
 
+describe('SongsMode search from the keyboard', () => {
+  const hit = (song: Song): SongSearchResult => ({ song, score: 400, snippet: '' });
+  const highlighted = (): HTMLElement | null => document.querySelector('[data-song-result][data-highlighted]');
+
+  it('arrows move without cueing, Enter cues and Shift+Enter takes the highlighted song', async () => {
+    const { cue, take, goLive, search } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
+    search.mockResolvedValue([hit(CHORUS_SONG), hit(NEXT_SONG)]);
+    renderMode({ current: null });
+    await settleAndClear(cue, 'song:s2:0', expect.anything());
+    const input = screen.getByPlaceholderText(/Title or a lyric line/);
+    fireEvent.change(input, { target: { value: 'song' } });
+    await waitFor(() => expect(highlighted()?.textContent).toContain('With Chorus'));
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    expect(highlighted()?.textContent).toContain('Blessed Assurance');
+    expect(cue).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(cue).toHaveBeenCalledWith('song:s3:0', expect.anything());
+    expect(take).not.toHaveBeenCalled();
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(take).toHaveBeenCalledWith('song:s3:0', expect.anything());
+    expect(goLive).not.toHaveBeenCalled();
+  });
+
+  it('Enter queues a lyric suggestion behind a live song and shows QUEUED there', async () => {
+    const { cue, take, goLive, search } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);
+    search.mockResolvedValueOnce([hit(CHORUS_SONG)]).mockResolvedValueOnce([hit(NEXT_SONG)]);
+    renderMode({ current: null });
+    await settleAndClear(cue, 'song:s2:0', expect.anything());
+    fireEvent.click(screen.getByText('Title'));
+    const input = screen.getByPlaceholderText('Search titles…');
+    fireEvent.change(input, { target: { value: 'chorus' } });
+    await screen.findByText('ALSO IN LYRICS');
+    fireEvent.keyDown(input, { key: 'ArrowDown' });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(highlighted()?.textContent).toContain('QUEUED');
+    expect(screen.getByTitle('Go live with Blessed Assurance')).toBeTruthy();
+    expect(cue).not.toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
+    expect(goLive).not.toHaveBeenCalled();
+  });
+
+  it('keeps the rail inert and ignores search shortcuts while Quick Add owns the keyboard', async () => {
+    const { cue, take, search } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
+    search.mockResolvedValue([hit(NEXT_SONG)]);
+    const ref: ModeKeyHandlerRef = { current: null };
+    renderMode(ref);
+    await settleAndClear(cue, 'song:s2:0', expect.anything());
+    const input = screen.getByPlaceholderText(/Title or a lyric line/);
+    fireEvent.change(input, { target: { value: 'bless' } });
+    await waitFor(() => expect(highlighted()?.textContent).toContain('Blessed Assurance'));
+    fireEvent.click(screen.getByText(/Add “bless” as a new song/));
+    expect(ref.current!.isModalOpen()).toBe(true);
+    expect(input.closest('[inert]')).toBeTruthy();
+    // Also guard events already targeted at the input when the dialog opens.
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(cue).not.toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
+    act(() => { ref.current!.onEscape(); });
+    expect(input.closest('[inert]')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(take).toHaveBeenCalledWith('song:s3:0', expect.anything());
+  });
+
+  it('blocks an existing highlight when an app dialog opens', async () => {
+    const { search, take } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
+    search.mockResolvedValue([hit(NEXT_SONG)]);
+    const ref: ModeKeyHandlerRef = { current: null };
+    const { rerender } = renderMode(ref);
+    const input = screen.getByPlaceholderText(/Title or a lyric line/);
+    fireEvent.change(input, { target: { value: 'bless' } });
+    await waitFor(() => expect(highlighted()?.textContent).toContain('Blessed Assurance'));
+    rerender(
+      <ThemeCtx.Provider value={themeFor('classic', 'dark')}>
+        <SongsMode keyHandlerRef={ref} active appModalOpen />
+      </ThemeCtx.Provider>
+    );
+    expect(input.closest('[inert]')).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(take).not.toHaveBeenCalled();
+  });
+
+  it('neither a fast Enter nor a double click can act on the last query while a new one is pending', async () => {
+    const { cue, take, search } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
+    let finish!: (r: SongSearchResult[]) => void;
+    search.mockResolvedValueOnce([hit(NEXT_SONG)]).mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+    renderMode({ current: null });
+    await settleAndClear(cue, 'song:s2:0', expect.anything());
+    const input = screen.getByPlaceholderText(/Title or a lyric line/);
+    fireEvent.change(input, { target: { value: 'bless' } });
+    await waitFor(() => expect(highlighted()?.textContent).toContain('Blessed Assurance'));
+    fireEvent.change(input, { target: { value: 'missing' } });
+    expect(highlighted()).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    fireEvent.doubleClick(screen.getByText('Blessed Assurance').closest('button')!);
+    await waitFor(() => expect(search).toHaveBeenCalledWith('missing', 'all'));
+    expect(cue).not.toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
+    expect(screen.queryByText(/No match for/)).toBeNull();
+    await act(async () => finish([]));
+    expect(screen.getByText(/No match for “missing”/)).toBeTruthy();
+  });
+
+  it('drops the previous lyric hint and waits for the new hint before declaring a miss', async () => {
+    let finish!: (r: SongSearchResult[]) => void;
+    const pending = new Promise<SongSearchResult[]>((resolve) => { finish = resolve; });
+    const { search } = installHelmStub((text, field) =>
+      field === 'title' ? Promise.resolve([]) : text === 'one' ? Promise.resolve([hit(NEXT_SONG)]) : pending
+    );
+    renderMode({ current: null });
+    fireEvent.click(screen.getByText('Title'));
+    const input = screen.getByPlaceholderText('Search titles…');
+    fireEvent.change(input, { target: { value: 'one' } });
+    await screen.findByText('ALSO IN LYRICS');
+    expect(screen.queryByText(/No match for/)).toBeNull();
+    fireEvent.change(input, { target: { value: 'two' } });
+    await waitFor(() => expect(search).toHaveBeenCalledWith('two', 'lyric'));
+    expect(screen.queryByText('Blessed Assurance')).toBeNull();
+    expect(screen.queryByText(/No match for/)).toBeNull();
+    await act(async () => finish([hit(CHORUS_SONG)]));
+    expect(highlighted()?.textContent).toContain('With Chorus');
+    expect(screen.queryByText(/No match for/)).toBeNull();
+  });
+});
+
 describe('SongsMode armed switching', () => {
   it('clicking another song while live queues it: center stays, no cue, Go live names it', async () => {
     const { cue, goLive } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], LIVE_ON_S2);

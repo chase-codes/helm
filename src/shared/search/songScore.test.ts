@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { rankSongs, scoreSong, buildSongDoc } from './songScore';
+import { SongIndex } from './songIndex';
+import { rankSongs, scoreSong } from './songScore';
 import type { Song } from '../types';
 
 const song = (id: string, title: string, author: string, secs: [string, string[]][]): Song => ({
@@ -156,8 +157,10 @@ test('a rare matched word outweighs two matched stopwords (length-weighted cover
   }
 });
 
-test('empty-normalizing query respects the limit parameter', () => {
-  expect(rankSongs('...', LIB, 'all', undefined, 1)).toHaveLength(1);
+test('only a blank query browses the library and respects the limit', () => {
+  expect(rankSongs('  ', LIB, 'all', undefined, 1)).toHaveLength(1);
+  expect(rankSongs('...', LIB, 'all', undefined, 1)).toEqual([]);
+  expect(scoreSong('...', AMAZING, 'all').score).toBe(0);
 });
 
 test('matching more of the query beats a stopword bigram (coverage before phrase)', () => {
@@ -294,14 +297,19 @@ test('title field: a word-start substring keeps its exact band value (W3)', () =
   expect(scoreSong('well', itIsWell, 'title').score).toBe(994); // ' well' at index 5 → word start 6 → 1000-6
 });
 
-// --- P1: precomputed per-song normalized docs ---
-test('buildSongDoc precomputes normalized words for title, author, sections and lines', () => {
-  const d = buildSongDoc(AMAZING);
-  expect(d.title).toBe('amazing grace');
-  expect(d.titleWords).toEqual(['amazing', 'grace']);
-  expect(d.authorWords).toEqual(['john', 'newton']);
-  expect(d.sectionWords[0]).toEqual(['amazing', 'grace', 'how', 'sweet', 'the', 'sound', 'that', 'saved', 'a', 'wretch', 'like', 'me']);
-  expect(d.lineWords[0][1]).toEqual(['that', 'saved', 'a', 'wretch', 'like', 'me']);
+test('the index reuses unchanged songs and keeps sections and fields separate', () => {
+  const index = new SongIndex();
+  index.reset([AMAZING, BELIEVE]);
+  expect(index.prepare(1)).toBe(false);
+  const { rows } = index.query('amazing', 'all');
+  const [doc] = rows;
+  expect(doc.title).toBe('amazing grace');
+  expect(doc.words[doc.titleEnd]).toBe(0);
+  expect(doc.words[doc.lyricStart - 1]).toBe(0);
+  expect(doc.lineEnds).toHaveLength(2);
+  index.reset([AMAZING]);
+  expect(index.query('amazing', 'all').rows).toEqual([doc]);
+  expect(index.query('amazing', 'all').rows[0]).toBe(doc);
 });
 
 // W6 (#121): inside the partial band (360), candidates matched DIFFERENT token
@@ -337,4 +345,21 @@ test('idfWeight never reorders bands other than the partial band', () => {
   const r = rankSongs('amazing grace', [b, a], 'all');
   expect(r[0].song.id).toBe('a'); // exact-title band, untouched by idf
   expect(scoreSong('amazing grace', a, 'all').idfWeight).toBe(0); // scoreSong: no candidate set
+});
+
+test('a pasted lyric longer than the phrase mask still uses the distinguishing last words', () => {
+  const lead = 'sing along with me now '.repeat(6);
+  const other = song('other', 'A', '', [['Verse', [lead + 'tonight']]]);
+  const target = song('target', 'Z', '', [['Verse', [lead + 'forever']]]);
+  expect(rankSongs(lead + 'forever', [other, target], 'lyric')[0].song).toBe(target);
+  expect(scoreSong(lead + 'forever', target, 'lyric').coverage).toBe(31);
+});
+
+test('a skipped lyric word requires four ordered words in one section and no other errors', () => {
+  const split = song('split', 'Other', '', [['Verse', ['how sweet']], ['Chorus', ['sound that']]]);
+  expect(scoreSong('how sweet sound that', split, 'lyric').corrected).toBeNull();
+  expect(scoreSong('how sweet sound that', AMAZING, 'lyric').corrected).not.toBeNull();
+  for (const q of ['how sweet sound', 'how sweet that sound', 'how sweet soudn that', 'grace how sound that']) {
+    expect(scoreSong(q, AMAZING, 'lyric').corrected, q).toBeNull();
+  }
 });

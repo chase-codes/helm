@@ -1,8 +1,8 @@
 // SQLite schema, kept in its own dependency-free module (no better-sqlite3 import)
 // so tests can apply it via node:sqlite without transitively loading the native
 // better-sqlite3 binary. See testDb.ts for why that matters (ABI dance avoidance).
-// Single source of truth for song_fts column order — songsRepo's bm25() weights are
-// positional, so the DDL and the weight table must agree; both derive from this list.
+// Keep the on-disk song index compatible with earlier releases. The operator
+// now searches an in-memory index built directly from the songs table.
 export const SONG_FTS_COLUMNS = ['title', 'author', 'lyrics'] as const;
 // Columns added to `songs` after it first shipped. Single source of truth for both the
 // fresh-DB CREATE TABLE below and the ALTER TABLE upgrade in songMigrations.ts, so a

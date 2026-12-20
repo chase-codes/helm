@@ -1,189 +1,200 @@
 import type { Song, SongSearchResult, SearchField } from '../types';
-import { norm, bestMatch, bestSolidMatch, textSignals } from './fuzzy';
+import { closeTitle, correctedLine, PHRASE_WORDS, SongIndex, type IndexedSong, type LyricSpan, type SongQuery } from './songIndex';
 
-// Primary `score` (unchanged flat buckets) plus deterministic relevance sub-signals
-// used only to break score ties (BUG-002, extended for #53). The sub-signals never
-// affect ranking when scores differ; within a bucket they order by phrase adjacency,
-// coverage, bm25 and term frequency before falling back to title length/lexicographic.
 export interface ScoredSong {
   score: number;
   snippet: string;
-  titleCoverage: number;   // # query tokens (≥3 chars) with solid title match (higher wins)
-  titleCloseness: number;  // total edit distance of those title matches (lower wins)
-  phrase: number;          // longest run of consecutive query tokens found consecutively
-                           // in the text (fuzzy per-word; line breaks transparent,
-                           // section boundaries block) — a verbatim phrase wins (#53)
-  coverage: number;        // # query tokens matched anywhere in the blob
-  covWeight: number;       // Σ length of matched tokens — rare words outweigh stopwords (higher wins)
-  dist: number;            // Σ best match distance of matched tokens (exact 0, prefix 1,
-                           // fuzzy = edit distance) — lower wins; the only match-quality
-                           // signal that survives into lyric mode (W5)
-  idfWeight: number;       // max ln((n+1)/(df+1)) over EXACTLY matched tokens only
-                           // (bestDist===0), df = candidate-set document frequency over
-                           // all matchers — a candidate is promoted within the partial
-                           // band only when a token the operator typed EXACTLY is at
-                           // least a whole ln-unit rarer than anything the rival matched
-                           // exactly; rarity of fuzzy/prefix guesses about half-typed
-                           // words must not move the cursor under the operator's fingers.
-                           // Filled only by rankSongs; consulted only inside the partial
-                           // band (W6)
-  rel: number;             // -bm25 relevance from FTS (0 when FTS didn't match) (#53)
-  tf: number;              // total exact occurrences of query tokens (higher wins)
-  titleStartsWith: boolean;// title begins with the whole query (wins)
-  titleLen: number;        // shorter title wins
-  title: string;           // lexicographic final tiebreak → fully insertion-order-independent
+  titleCoverage: number;
+  titleCloseness: number;
+  phrase: number;          // Longest consecutive run, including guessed words.
+  corrected: LyricSpan | null;
+  phraseMatch: number;     // In order: 2 exact, 1 unfinished last word, 0 neither.
+  coverage: number;
+  covWeight: number;
+  dist: number;
+  idfWeight: number;
+  rel: number;
+  tf: number;
+  titleStartsWith: boolean;
+  titleLen: number;
+  title: string;
 }
 
-// Precomputed normalized token views of a song. Built once per Song OBJECT and
-// cached by identity (WeakMap) — the repo hands out memoized Song objects and
-// replaces them on write, so invalidation is object replacement, never bookkeeping
-// here. Reproduces scoreSignals' segmentation exactly: title and author are
-// separate segments (W9); one segment per section; per-line words feed the snippet.
-export interface SongDoc {
-  title: string;            // norm(song.title)
-  titleWords: string[];     // title.split(' ') minus empties
-  authorWords: string[];    // norm(song.author).split(' ') minus empties
-  sectionWords: string[][]; // per section, all words
-  lineWords: string[][][];  // per section, per line
+interface ScoredInternal extends ScoredSong { exact: number; frequency: number[] }
+
+// Direct title hits come first, then a literal phrase, then a corrected title.
+// The full-match band below these starts at 380, the partial band at 360.
+const TITLE_SHORTCUT = 850;
+const CORRECTED_TITLE = 780;
+
+function count(mask: number): number {
+  let n = 0;
+  while (mask) { mask &= mask - 1; n++; }
+  return n;
 }
 
-export function buildSongDoc(song: Song): SongDoc {
-  const title = norm(song.title);
-  const lineWords = song.sections.map((sc) => sc.lines.map((ln) => norm(ln).split(' ').filter(Boolean)));
-  return {
-    title,
-    titleWords: title.split(' ').filter(Boolean),
-    authorWords: norm(song.author).split(' ').filter(Boolean),
-    sectionWords: lineWords.map((ls) => ls.flat()),
-    lineWords,
-  };
-}
-
-const DOCS = new WeakMap<Song, SongDoc>();
-function docFor(song: Song): SongDoc {
-  let d = DOCS.get(song);
-  if (!d) {
-    d = buildSongDoc(song);
-    DOCS.set(song, d);
-  }
-  return d;
-}
-
-// Snippet: the line (or two-line window) with the most distinct query-token matches,
-// whole-word with fuzzy tolerance — never an unanchored substring, and independent of
-// the score (#53). A two-line window wins only when it genuinely beats every single line,
-// so cross-line phrases surface as "line one / line two".
-function bestSnippet(qts: string[], song: Song, doc: SongDoc): string {
-  const density = (words: string[]): number => {
-    let n = 0;
-    for (const t of qts) if (bestMatch(t, words) < 99) n++;
-    return n;
-  };
-  let single = { d: 0, text: '' };
-  let pair = { d: 0, text: '' };
-  for (let si = 0; si < song.sections.length; si++) {
-    const sc = song.sections[si];
-    const words = doc.lineWords[si];
-    for (let i = 0; i < sc.lines.length; i++) {
-      const d1 = density(words[i]);
-      if (d1 > single.d) single = { d: d1, text: sc.lines[i] };
-      if (i + 1 < sc.lines.length) {
-        const d2 = density(words[i].concat(words[i + 1]));
-        if (d2 > pair.d) pair = { d: d2, text: `${sc.lines[i]} / ${sc.lines[i + 1]}` };
+// Read the same matches as the ranker. Prefer the actual phrase, then the most
+// written words, then guesses. A second line must add something to earn its space.
+function bestSnippet(query: SongQuery, doc: IndexedSong, corrected: LyricSpan | null): string {
+  const { tokens, matches } = query;
+  const last = tokens.length <= PHRASE_WORDS ? 1 << (tokens.length - 1) : 0;
+  // Pack the four comparisons in order. Each count occupies five bits.
+  const quality = (phraseMatch: number, exact: number, prefix: number, mask: number): number =>
+    phraseMatch * 32768 + count(exact) * 1024 + count(prefix | exact) * 32 + count(mask);
+  let best = 0, text = '', k = doc.lyricStart, line = 0, paired = false;
+  for (const { lines } of doc.song.sections) {
+    let prevStart = k;
+    let before = 0, prevExact = 0, prevPrefix = 0, prevRun = 0;
+    for (let i = 0; i < lines.length; i++) {
+      let mask = 0, exact = 0, prefix = 0, run = 0, pairRun = prevRun;
+      let singleMatch = 0, pairMatch = 0;
+      const start = k, end = doc.lineEnds[line++];
+      if (corrected && corrected.start >= prevStart && corrected.end <= end) {
+        return corrected.start < start ? lines[i - 1] + ' / ' + lines[i] : lines[i];
       }
+      prevStart = start;
+      for (; k < end; k++) {
+        const m = matches[doc.words[k]];
+        if (!m) { run = pairRun = 0; continue; }
+        if (!text && m.tail) text = lines[i];
+        mask |= m.mask;
+        exact |= m.exact;
+        prefix |= m.prefix;
+        const written = m.exact | (m.prefix & last);
+        run = ((run << 1) | 1) & written;
+        pairRun = ((pairRun << 1) | 1) & written;
+        const strength = m.exact & last ? 2 : 1;
+        if (run & last) singleMatch = Math.max(singleMatch, strength);
+        if (pairRun & last) pairMatch = Math.max(pairMatch, strength);
+      }
+      const single = quality(singleMatch, exact, prefix, mask);
+      if (single > best || (paired && single === best)) { best = single; text = lines[i]; paired = false; }
+      const pair = quality(pairMatch, exact | prevExact, prefix | prevPrefix, mask | before);
+      if (i > 0 && pair > best) { best = pair; paired = true; text = lines[i - 1] + ' / ' + lines[i]; }
+      before = mask;
+      prevExact = exact;
+      prevPrefix = prefix;
+      prevRun = run;
     }
+    k++; // Section break.
   }
-  return pair.d > single.d ? pair.text : single.text;
+  return text;
 }
 
-export function scoreSong(query: string, song: Song, field: SearchField, rel = 0): ScoredSong {
-  const q = norm(query);
-  const { bestDist: _internal, ...s } = scoreSignals(q, q ? q.split(' ') : [], song, field, rel, true);
-  return s;
-}
-
-// rankSongs needs per-token match info to compute candidate-set df; the public
-// ScoredSong stays free of it.
-interface ScoredInternal extends ScoredSong { bestDist: number[] }
-
-// `withSnippet=false` skips the snippet scan: it never affects ranking, so rankSongs
-// only pays for it on the rows it actually returns.
-function scoreSignals(q: string, qts: string[], song: Song, field: SearchField, rel: number, withSnippet: boolean): ScoredInternal {
-  const doc = docFor(song);
-  const title = doc.title;
-  const empty: ScoredInternal = { score: 1, snippet: '', titleCoverage: 0, titleCloseness: 0, phrase: 0, coverage: 0, covWeight: 0, dist: 0, idfWeight: 0, rel: 0, tf: 0, titleStartsWith: false, titleLen: title.length, title, bestDist: [] };
-  if (!q) return empty;
-
-  // Token segments: phrase adjacency is transparent across line breaks (people
-  // remember lyrics as continuous text) but blocked at section boundaries; the
-  // title/author segment likewise never bridges into the lyrics.
-  const segs: string[][] = [];
-  if (field === 'title') segs.push(title.split(' '));
-  else {
-    if (field !== 'lyric') {
-      // Title and author are separate segments (W9): "grace john" must not earn a
-      // phrase run bridging "Amazing Grace" into "John Newton".
-      if (doc.titleWords.length) segs.push(doc.titleWords);
-      if (doc.authorWords.length) segs.push(doc.authorWords);
-    }
-    for (const ws of doc.sectionWords) if (ws.length) segs.push(ws);
-  }
-
-  const sig = textSignals(segs, qts);
-  const { matched, strongSolid, covWeight, tf, phrase, dist } = sig;
-
-  let score = 0;
-  // Title-substring band anchors at a WORD START (W3): "art" may hit "How Great
-  // Thou Art" but never the inside of "Heart". A word-start hit at index i keeps
-  // the exact legacy weight 1000 - i, so earlier-in-title still ranks higher and
-  // word-start type-ahead ("wor" → Worship) is unchanged.
-  if (field !== 'lyric') {
-    if (title === q) score = 1200;
-    else if (title.startsWith(q)) score = 1000;
-    else {
-      const i = title.indexOf(` ${q}`);
-      if (i >= 0) score = 1000 - (i + 1);
-    }
-  }
-  // Mid-word type-ahead: the operator's unfinished LAST token (<3 chars — too short
-  // for prefix credit, fuzz-blind) must not collapse the full-match band the query
-  // held one keystroke ago ("give me your ha" after "give me your h") (W2).
-  const last = qts.length - 1;
-  const trailingExempt = qts.length > 1 && qts[last].length < 3
-    && sig.bestDist[last] === 99 && matched === qts.length - 1;
-  // A token matched only through the stem tier (#14) opens the band but earns no
-  // per-token credit: "praising my saviour" must still put the song that SAYS
-  // "praising" (416) above the filler that says "praise ... saviour" (404), and the
-  // comparator behind the score would hand that to whichever has "saviour" in its title.
-  if ((matched === qts.length || trailingExempt) && matched > 0) score = Math.max(score, 380 + (matched - sig.stemRescued) * 12);
-  // The partial band needs at least one significant matched token — 1-2 char stopwords
-  // fuzz into nearly anything and must not qualify a song on their own.
-  else if (strongSolid > 0 && field !== 'title') score = Math.max(score, 360);
-  const snippet = withSnippet && score > 0 && field !== 'title' ? bestSnippet(qts, song, doc) : '';
-
-  // Tie-break signals. Title-based signals only apply when the title is in scope; a
-  // lyric-only search has no title relevance, so they stay neutral and the lyric
-  // signals (phrase/coverage/rel/tf) decide.
-  let titleCoverage = 0; let titleCloseness = 0;
-  if (field !== 'lyric') {
-    const titleWords = doc.titleWords;
-    for (const t of qts) {
-      if (t.length < 3) continue; // mirror `strong`: a 1-2 char stopword fuzzes into any title (W2)
-      // Title credit requires a SOLID match (mirrors strongSolid, Task 14): fuzzing
-      // a token into a shorter, stopword-length title word — e.g. "your"→"you" in
-      // "Great Are You Lord" — is noise, not signal, and must not win a tie-break
-      // over a song whose real match is a longer, cleaner run in the lyrics.
-      const d = bestSolidMatch(t, titleWords);
-      if (d < 99) { titleCoverage++; titleCloseness += d; }
-    }
-  }
+function scoreSignals(query: SongQuery, doc: IndexedSong, rel: number): ScoredInternal {
+  const { q, tokens, field, matches } = query;
+  const { title, words } = doc;
+  const n = tokens.length;
+  const last = n <= PHRASE_WORDS ? 1 << (n - 1) : 0;
   const titleStartsWith = field !== 'lyric' && title.startsWith(q);
-  return { score, snippet, titleCoverage, titleCloseness, phrase, coverage: matched, covWeight, dist, idfWeight: 0, rel, tf, titleStartsWith, titleLen: title.length, title, bestDist: sig.bestDist };
+  let score = 0;
+  if (query.kind === 'ccli') score = doc.song.ccli === q ? 1100 : 0;
+  else if (!q) score = query.kind === 'browse' ? 1 : 0;
+  else if (field !== 'lyric') {
+    // Word starts only: "art" must never promote "Heart". A joined title and
+    // initials are shortcuts below direct title hits, never lyric matches.
+    if (title === q) score = 1200;
+    else if (titleStartsWith) score = 1000;
+    else {
+      const i = title.indexOf(' ' + q);
+      if (i >= 0) score = 1000 - (i + 1);
+      else if (n === 1 && q.length >= 4 && doc.compact.startsWith(q)) score = 900;
+      else if (n === 1 && q.length >= 4 && doc.initials === q) score = TITLE_SHORTCUT;
+      // In All, an article and the last title word ("the cross") are
+      // stronger than the same two common words in another song's lyrics.
+      else if (n === 2 && /^(a|an|the)$/.test(tokens[0]) && tokens[1].length >= 3
+        && doc.titleWords[0] === tokens[0] && doc.titleWords.at(-1) === tokens[1]) score = TITLE_SHORTCUT;
+      else if (closeTitle(tokens, doc.titleWords)) score = CORRECTED_TITLE;
+    }
+    if (field === 'all' && doc.song.ccli === q) score = Math.max(score, 1100);
+  }
+
+  let have = 0, prefix = 0, plain = 0, solid = 0, near = 0, exact = 0, tf = 0;
+  let inTitle = 0, titleExact = 0, titleNear = 0;
+  let run = 0, phraseMatch = 0, phrase = 0;
+  const runs = new Uint8Array(Math.min(n, PHRASE_WORDS));
+  const frequency = tokens.map(() => 0);
+  const end = field === 'title' ? doc.titleEnd : words.length;
+  // Walk once. Each bit in a word mask is a query position. A break between
+  // sections (or fields) has no mask, so only line breaks are transparent.
+  for (let i = field === 'lyric' ? doc.lyricStart : 0; i < end; i++) {
+    const m = matches[words[i]];
+    if (!m) {
+      run = 0;
+      continue;
+    }
+    have |= m.mask;
+    prefix |= m.prefix;
+    plain |= m.plain;
+    solid |= m.solid;
+    near |= m.near;
+    exact |= m.exact;
+    tf += count(m.exact);
+    if (i < doc.titleEnd) {
+      inTitle |= m.solid;
+      titleExact |= m.exact;
+      titleNear |= m.near & m.solid;
+    }
+    run = ((run << 1) | 1) & (m.exact | (m.prefix & last));
+    // An exact final word elsewhere in this song cannot complete the
+    // phrase here ("the stars I" vs "the stars in" followed later by "I").
+    if (n >= 2 && run & last) phraseMatch = Math.max(phraseMatch, m.exact & last ? 2 : 1);
+    // Same field weights as the SQLite ranker. Each resolved word
+    // contributes to the term the operator typed, including a corrected typo.
+    const weight = field !== 'all' || i >= doc.lyricStart ? 1 : i < doc.titleEnd ? 8 : 2;
+    if (m.tail) for (const j of m.tail) frequency[j] += weight;
+    // Update only matched positions, right-to-left for repeated words.
+    const prev = matches[words[i - 1]]?.mask ?? 0;
+    for (let mask = m.mask; mask; ) {
+      const j = 31 - Math.clz32(mask);
+      frequency[j] += weight;
+      runs[j] = j && (prev & (1 << (j - 1))) ? runs[j - 1] + 1 : 1;
+      if (runs[j] > phrase) phrase = runs[j];
+      mask ^= 1 << j;
+    }
+  }
+
+  let strong = 0, covWeight = 0, extra = 0, strongExtra = false;
+  for (let j = 0; j < n; j++) {
+    if (!frequency[j]) continue;
+    covWeight += tokens[j].length;
+    if (j >= PHRASE_WORDS) {
+      extra++;
+      if (tokens[j].length >= 3) strongExtra = true;
+    } else if (tokens[j].length >= 3) strong |= 1 << j;
+  }
+  // The first letter or two of the next word can complete a literal run
+  // without changing the score of the words already typed.
+  const trailing = n > 1 && tokens[n - 1].length < 3 && !(exact & last) ? last : 0;
+  if (have && count(have | trailing) + extra === n) {
+    const credit = Math.min(PHRASE_WORDS, count(plain & ~trailing) + extra);
+    score = Math.max(score, 380 + credit * 12);
+  } else if (field !== 'title' && (strongExtra || (strong & solid))) score = Math.max(score, 360);
+
+  // Most rows fail this cheap count. Only revisit a lyric that could be
+  // missing exactly one word, and leave direct titles and literal runs alone.
+  const corrected = field !== 'title' && score < CORRECTED_TITLE && !phraseMatch
+    && n >= 3 && n <= PHRASE_WORDS && count(exact | (prefix & last)) >= n - 1 ? correctedLine(query, doc) : null;
+  // Two short words alone earn no partial score. An aligned, verified
+  // correction gives them enough context to qualify.
+  if (corrected && !score) score = 360;
+  inTitle &= strong;
+  return {
+    score, snippet: '', titleCoverage: count(inTitle),
+    titleCloseness: count(inTitle & ~titleExact) + count(inTitle & ~titleNear),
+    phrase, phraseMatch, corrected, coverage: count(have) + extra, covWeight, dist: count(have & ~exact) + count(have & ~near),
+    idfWeight: 0, rel, tf, titleStartsWith, titleLen: title.length, title, exact, frequency,
+  };
 }
 
 // Order by primary score, then by relevance sub-signals, then lexicographically by
 // title. Insertion order can no longer decide a winner between two distinct titles.
 function compareRelevance(a: ScoredSong, b: ScoredSong): number {
+  // A remembered line beats incidental title words, even mid-word.
+  if (a.score < TITLE_SHORTCUT && b.score < TITLE_SHORTCUT && a.phraseMatch !== b.phraseMatch) return b.phraseMatch - a.phraseMatch;
+  if (a.score < CORRECTED_TITLE && b.score < CORRECTED_TITLE && !!a.corrected !== !!b.corrected) {
+    return a.corrected ? -1 : 1;
+  }
   if (b.score !== a.score) return b.score - a.score;
   // Partial band only (score 360): the candidates matched DIFFERENT token subsets,
   // and a rare EXACTLY-matched token outranks a common one wherever it matched (W6).
@@ -212,31 +223,61 @@ function compareRelevance(a: ScoredSong, b: ScoredSong): number {
   return a.title < b.title ? -1 : a.title > b.title ? 1 : 0;
 }
 
-export function rankSongs(query: string, songs: Song[], field: SearchField, rel?: Map<string, number>, limit = Infinity): SongSearchResult[] {
-  const q = norm(query);
-  if (!q) return songs.slice(0, limit).map((song) => ({ song, score: 1, snippet: '' }));
-  const qts = q.split(' ');
-  const scored = songs
-    .map((song) => ({ song, s: scoreSignals(q, qts, song, field, rel?.get(song.id) ?? 0, false) }))
-    .filter((r) => r.s.score > 0);
-  // Candidate-set document frequency per token: how many surviving candidates
-  // matched it. Rarity is what separates "asbury" (a couple of songs) from
-  // "worship" (hundreds) when partial matches compete for the band (W6).
-  const df = qts.map((_, j) => scored.reduce((acc, r) => acc + (r.s.bestDist[j] < 99 ? 1 : 0), 0));
-  for (const r of scored) {
-    let w = 0;
-    for (let j = 0; j < qts.length; j++) {
-      // Only an EXACT whole-word match contributes rarity (W6 amendment): a
-      // prefix/fuzzy match of the operator's half-typed last token routinely
-      // matches exactly one arbitrary candidate for a keystroke or two, giving
-      // it a transient df=1 and the max possible idf — vaulting it over the
-      // whole band. df itself still counts all matchers (line above).
-      if (r.s.bestDist[j] === 0) w = Math.max(w, Math.log((scored.length + 1) / (df[j] + 1)));
+export function searchSongs(index: SongIndex, raw: string, field: SearchField, limit = 50, rel?: Map<string, number>): SongSearchResult[] {
+  const { query, rows } = index.query(raw, field);
+  // A nonblank query stripped by normalization must never put an
+  // arbitrary song under Shift+Enter. Only blank fields browse the library.
+  if (query.kind === 'empty') return [];
+  if (query.kind === 'browse') return rows.slice(0, limit).map(({ song }) => ({ song, score: 1, snippet: '' }));
+  const scored: { doc: IndexedSong; s: ScoredInternal }[] = [];
+  const df = query.tokens.map(() => 0);
+  const libraryDf = query.tokens.map(() => 0);
+  let totalLength = 0;
+  for (const doc of rows) {
+    if (query.kind === 'ccli' && doc.song.ccli !== query.q) continue;
+    const s = scoreSignals(query, doc, rel?.get(doc.song.id) ?? 0);
+    totalLength += doc.length;
+    for (let j = 0; j < libraryDf.length; j++) if (s.frequency[j]) libraryDf[j]++;
+    if (s.score <= 0) continue;
+    scored.push({ doc, s });
+    for (let j = 0; j < df.length; j++) if (s.frequency[j]) df[j]++;
+  }
+  // Only exact words earn rarity credit. A guessed ending that happens to
+  // occur once must not pull the top result away in the middle of typing.
+  const idf = df.map((freq) => Math.log((scored.length + 1) / (freq + 1)));
+  // Keep BM25 as a late tie-breaker, with FTS5's length normalization and
+  // saturation. A chorus repeated ten times should not be worth ten choruses.
+  const avgLength = totalLength / rows.length || 1;
+  const weights = libraryDf.map((n) => Math.max(1e-6, Math.log((rows.length - n + 0.5) / (n + 0.5))));
+  for (const { doc, s } of scored) {
+    if (!rel) {
+      const length = doc.length;
+      const k = 1.2 * (0.25 + 0.75 * length / avgLength);
+      for (let j = 0; j < weights.length; j++) {
+        const f = s.frequency[j];
+        s.rel += weights[j] * 2.2 * f / (f + k);
+      }
     }
-    r.s.idfWeight = w;
+    if (s.score !== 360) continue;
+    for (let j = 0; j < Math.min(df.length, PHRASE_WORDS); j++) if (s.exact & (1 << j)) s.idfWeight = Math.max(s.idfWeight, idf[j]);
   }
   return scored
     .sort((a, b) => compareRelevance(a.s, b.s))
     .slice(0, limit)
-    .map(({ song, s }) => ({ song, score: s.score, snippet: field !== 'title' ? bestSnippet(qts, song, docFor(song)) : '' }));
+    .map(({ doc, s }) => ({ song: doc.song, score: s.score, snippet: field === 'title' ? '' : bestSnippet(query, doc, s.corrected) }));
+}
+
+export function rankSongs(query: string, songs: Song[], field: SearchField, rel?: Map<string, number>, limit = Infinity): SongSearchResult[] {
+  const index = new SongIndex();
+  index.reset(songs);
+  return searchSongs(index, query, field, limit, rel);
+}
+
+export function scoreSong(raw: string, song: Song, field: SearchField, rel = 0): ScoredSong {
+  const index = new SongIndex();
+  index.reset([song]);
+  const { rows, query } = index.query(raw, field);
+  const { exact: _exact, frequency: _frequency, ...s } = scoreSignals(query, rows[0], rel);
+  if (s.score && query.q && field !== 'title') s.snippet = bestSnippet(query, rows[0], s.corrected);
+  return s;
 }

@@ -391,7 +391,11 @@ export const TIPS: Tour = {
         'The search reads the lyrics as well as the titles, so a line from the middle of the chorus finds the song. All, Title and Lyric under the field narrow it down.',
         'Not in the library? The add button turns what you typed into the title of a new song.'
       ],
-      keys: [{ keys: ['Enter'], does: 'Cue the top match' }],
+      keys: [
+        { keys: ['↑', '↓'], does: 'Pick a result' },
+        { keys: ['Enter'], does: 'Cue or queue the highlighted song' },
+        { keys: ['Shift', 'Enter'], does: 'Go live with it' }
+      ],
       target: tourTarget('songs-rail'),
       page: 'songs',
       side: 'right'

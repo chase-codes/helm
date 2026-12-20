@@ -109,7 +109,7 @@ export function registerIpc(deps: IpcDeps): void {
     songSources,
     updater,
   } = deps;
-  handleApi<HelmApi['songs']['search']>(CH.songsSearch, (q, field) => repo.search(q, field));
+  handleApi<HelmApi['songs']['search']>(CH.songsSearch, (q, field) => repo.searchForRail(q, field));
   handleApi<HelmApi['songs']['list']>(CH.songsList, () => repo.list());
   handleApi<HelmApi['songs']['get']>(CH.songsGet, (id) => repo.get(id));
   handleApi<HelmApi['songs']['add']>(CH.songsAdd, (input) => repo.add(input));

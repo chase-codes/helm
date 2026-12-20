@@ -30,11 +30,14 @@ const matchCount = (db: Database.Database, table: string, match: string): number
 
 test('rebuilds a pre-norm index on version mismatch: apostrophe words become searchable everywhere', () => {
   const db = seedPreNormDb();
-  expect(createSongsRepo(db).search("i'd", 'all')).toHaveLength(0); // the bug, pre-rebuild
+  expect(matchCount(db, 'song_fts', '"id"*')).toBe(0);
+  // Song search reads the library directly even before the legacy index rebuilds.
+  expect(createSongsRepo(db).search("i'd", 'all')).toHaveLength(1);
 
   ensureFtsNormVersion(db);
 
   expect(createSongsRepo(db).search("i'd", 'all').map((x) => x.song.title)).toContain("I'd Rather Have Jesus");
+  expect(matchCount(db, 'song_fts', '"id"*')).toBe(1);
   expect(matchCount(db, 'paragraph_fts', '"id"*')).toBe(1);
   // Verses need no rebuild: their index is built in memory from the verses table.
   expect(createBiblesRepo(db).search('lords doing', 'kjv').total).toBe(1);
