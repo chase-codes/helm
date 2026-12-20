@@ -16,7 +16,6 @@ import { MessageImport } from './MessageImport'
 import { SongImport } from './SongImport'
 import { useEscapeToClose } from './useEscapeToClose'
 import { DisplaysSettings } from './DisplaysSettings'
-import { FadeSettings } from './FadeSettings'
 import { ShortcutsSettings } from './ShortcutsSettings'
 import { AppearanceSettings } from './AppearanceSettings'
 import { ScreenLookSettings } from './ScreenLookSettings'
@@ -439,12 +438,7 @@ export function SettingsModal({
                 onModeChange={setThemeMode}
               />
             )}
-            {section === 'displays' && (
-              <>
-                <DisplaysSettings />
-                <FadeSettings />
-              </>
-            )}
+            {section === 'displays' && <DisplaysSettings />}
             {section === 'screenLook' && <ScreenLookSettings />}
             {section === 'backups' && <BackupsSettings />}
             {section === 'shortcuts' && (

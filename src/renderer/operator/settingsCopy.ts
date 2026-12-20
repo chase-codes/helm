@@ -17,7 +17,6 @@ export const SETTINGS_HINT = {
     'Installed translations appear in the translation picker on the Sermon page. KJV ships with Helm and can’t be deleted.',
   displays:
     'Each screen has a role (the feed it gets) and a view (how it shows it). Off leaves a screen alone.',
-  fade: 'Changes on the audience screen fade in, and Take down fades to black. The stage screen, Leader view and livestream cut.',
   message:
     'Install the tapes downloads every sermon transcript from Voice of God Recordings (branham.org), about 1,200 tapes.',
   screenLook:
@@ -45,12 +44,6 @@ export const SETTINGS_TIP = {
     leader: 'A clean song view for the pulpit',
     mirror: 'A copy of this operator screen'
   },
-  fade: {
-    0: 'No fade: every change cuts',
-    200: 'A fifth of a second',
-    500: 'Half a second',
-    1000: 'A full second'
-  } as Record<number, string>,
   installTapes:
     'It takes a while. If it stops, Retry picks up where it stopped. Tapes already in the library are skipped.',
   retryTapes: 'Pick up where it stopped. Tapes already in the library are skipped.',

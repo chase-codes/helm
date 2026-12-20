@@ -6,7 +6,7 @@ export interface SettingsHeadProps {
   title: string
   /** One of `SETTINGS_HINT`: two lines at most. */
   hint: string
-  /** The second part of a section (Fade between slides, Song schedule). */
+  /** The second part of a section (such as Song schedule). */
   sub?: boolean
   /** Space under the hint, where what follows brings its own. */
   gap?: CSSProperties['marginBottom']

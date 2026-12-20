@@ -25,7 +25,6 @@ import { backupLive, listBackups, requestRestore, type BackupPaths } from './dbB
 import { approveQuit } from './liveSession';
 import { parseMessageText } from '../shared/message/parseImport';
 import { presentation } from './stateStore';
-import { FADE_SETTING } from '../shared/presentation/fade';
 import { video } from './videoState';
 import {
   displayStatus,
@@ -165,8 +164,6 @@ export function registerIpc(deps: IpcDeps): void {
   );
   onApi<HelmApi['settings']['set']>(CH.settingsSet, (key, value) => {
     settingsRepo.set(key, value);
-    // The one setting the screens themselves read: push it to them as it is saved.
-    if (key === FADE_SETTING) presentation.setFade(value);
   });
   handleApi<HelmApi['screenLook']['get']>(CH.screenLookGet, () => screenLook.get());
   onApi<HelmApi['screenLook']['set']>(CH.screenLookSet, (look) => { screenLook.set(look); });
