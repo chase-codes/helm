@@ -9,6 +9,7 @@ export const MIN_STORY_WEIGHT = 8
 export interface StoryTerm {
   token: string
   weight: number
+  order?: number
 }
 
 interface Hit extends StoryTerm {
@@ -16,8 +17,9 @@ interface Hit extends StoryTerm {
   at: number
 }
 
-interface Passage {
+export interface Passage {
   row: QuoteCandidate
+  evidence: number
   score: number
   anchor: number
   words: string[]
@@ -31,6 +33,7 @@ function passage(row: QuoteCandidate, terms: Map<string, StoryTerm>): Passage | 
     if (term) hits.push({ ...term, at, word: words[at] })
   }
   let best = 0
+  let evidence = 0
   let start = 0
   let end = 0
   const seen = new Map<string, number>()
@@ -46,6 +49,7 @@ function passage(row: QuoteCandidate, terms: Map<string, StoryTerm>): Passage | 
       seen.set(token, weight)
       total += weight - prior
       if (seen.size < 2) continue
+      evidence = Math.max(evidence, total)
       const score = total / (1 + distance / 150)
       if (score > best) {
         best = score
@@ -76,15 +80,44 @@ function passage(row: QuoteCandidate, terms: Map<string, StoryTerm>): Passage | 
       anchor = hit.at
     }
   }
-  return { row, score: best, anchor, words: spellings }
+  return { row, evidence, score: best, anchor, words: spellings }
 }
 
 export function rankStories(
   quotes: QuoteRow[],
   rows: QuoteCandidate[],
-  terms: Map<string, StoryTerm>
+  terms: Map<string, StoryTerm>,
+  context: Passage[] = [],
+  possible = 0
 ): QuoteRow[] {
   const stories = rows.map((row) => passage(row, terms)).filter((x) => x !== null)
+  const base = singleStories(quotes, stories)
+  if (!context.length) return base
+  const strongest = stories.reduce((s, p) => Math.max(s, p.evidence), 0)
+  // A longer passage gets more chances to match by accident. Require
+  // most of the available clue weight and a clear win over even the
+  // *undiscounted* evidence in any one strong paragraph. Promote only
+  // one new row. Other readings can fill empty slots.
+  context.sort((a, b) => b.score - a.score)
+  const high = context[0]
+  const promote =
+    high.score >= 11 && high.evidence >= possible * 0.8 && high.score > strongest * 1.1
+  const options = context
+    .filter((c) => c.score >= high.score * 0.8 && c.score >= strongest * 0.8)
+    .slice(0, QUOTE_ROWS)
+    .map(detail)
+  const ordered = promote ? [options[0], ...base, ...options.slice(1)] : [...base, ...options]
+  return unique(ordered)
+}
+
+const key = (row: QuoteRow): string => row.msgId + ':' + row.ord
+const detail = (x: Passage): QuoteRow => ({
+  ...x.row,
+  matchStart: rawWordStart(x.row.text, x.anchor),
+  matchWords: x.words
+})
+
+function singleStories(quotes: QuoteRow[], stories: Passage[]): QuoteRow[] {
   if (!stories.length) return quotes
   stories.sort(
     (a, b) =>
@@ -92,7 +125,6 @@ export function rankStories(
       (a.row.msgId < b.row.msgId ? -1 : a.row.msgId > b.row.msgId ? 1 : 0) ||
       a.row.ord - b.row.ord
   )
-  const key = (row: QuoteRow): string => row.msgId + ':' + row.ord
   const high = stories[0].score
   // When both readings point to the same story, preserve the ordering
   // based on the operator's wording. Fill spare slots with other readings.
@@ -102,15 +134,14 @@ export function rankStories(
   // Preserve the first three wording hits even if there are dozens of
   // retellings. Where the two rankings agree on the paragraph, use the
   // clue cluster for its preview and cue rather than a weak fuzzy match.
-  const detail = (x: Passage): QuoteRow => ({
-    ...x.row,
-    matchStart: rawWordStart(x.row.text, x.anchor),
-    matchWords: x.words
-  })
   const suggested = matches.slice(0, QUOTE_ROWS).map(detail)
   const ordered = promote
     ? [...suggested.slice(0, 5), ...quotes.slice(0, 3), ...suggested.slice(5), ...quotes.slice(3)]
     : [...quotes.map((q, i) => (i === 0 && current ? detail(current) : q)), ...suggested]
+  return unique(ordered)
+}
+
+function unique(ordered: QuoteRow[]): QuoteRow[] {
   const seen = new Set<string>()
   return ordered
     .filter((row) => {

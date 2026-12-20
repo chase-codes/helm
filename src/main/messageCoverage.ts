@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3';
 import { MIN_STORY_WEIGHT, type StoryTerm } from './messageStory';
+import { contextIds } from './messageContext';
 import { messageRevision } from './messageRevision';
 import { messageDistance } from '../shared/search/messageQuery';
 import { matchTol, stemsPair } from '../shared/search/fuzzy';
@@ -22,6 +23,13 @@ const NEAR_WORDS = 4;
 const VARIANT_CACHE_MAX = 400;
 /** Rows taken on the index's word of it, before their own text narrows them to `limit`. */
 const WIDE = 900;
+
+interface StoryCandidates {
+  terms: Map<string, StoryTerm>;
+  ids: number[];
+  context: number[];
+  possible: number;
+}
 
 export interface CoverageHit { rowid: number; weight: number }
 
@@ -49,7 +57,7 @@ export interface Coverage {
    *  word start is hundreds of index terms and up to half a second a keystroke. */
   openEnded(token: string): boolean;
   corrections(token: string): string[];
-  story(tokens: string[], scan: boolean): { terms: Map<string, StoryTerm>; ids: number[] };
+  story(tokens: string[], scan: boolean): StoryCandidates;
   /** One weight per token for the scorer: about 1 on average, more for a rarer word. */
   weights(tokens: string[]): number[];
   /** Number of paragraphs in the same revision as the word lists. */
@@ -60,6 +68,10 @@ export function createCoverage(db: Database.Database): Coverage {
   // Transfer one JSON array instead of allocating a JS object per row.
   const ids = db.prepare('SELECT json_group_array(rowid) AS rows FROM paragraph_fts WHERE paragraph_fts MATCH ?');
   const allTerms = db.prepare('SELECT term, doc FROM paragraph_vocab');
+  const firstRows = db.prepare(`
+    SELECT json_group_array(p.rowid) AS rows FROM messages m
+    CROSS JOIN paragraphs p WHERE p.message_id=m.id AND p.ord=0
+  `);
   const maxRowid = db.prepare('SELECT max(rowid) AS n FROM paragraphs');
   const total = db.prepare('SELECT count(*) AS n FROM paragraphs');
   const texts = db.prepare('SELECT rowid AS rid, text AS ntext FROM paragraph_fts WHERE rowid IN (SELECT value FROM json_each(?))');
@@ -91,6 +103,8 @@ export function createCoverage(db: Database.Database): Coverage {
   let acc = new Float32Array(0);
   let mark = new Int32Array(0);
   let stamp = 0;
+  let starts: number[] | null = null;
+  let masks = new Uint32Array(0);
 
   // Reuse posting lists as a query grows. Bound both total rows and
   // entries so repeated searches cannot retain an entire second index.
@@ -100,6 +114,7 @@ export function createCoverage(db: Database.Database): Coverage {
     const v = revision.get();
     if (v === seenVersion) return;
     vocab = null;
+    starts = null;
     variantCache.clear();
     listsCache.clear();
     cachedRows = 0;
@@ -311,7 +326,7 @@ export function createCoverage(db: Database.Database): Coverage {
   // A paraphrase can miss the normal coverage floor when several
   // remembered words differ. Combine only the rarer posting lists.
   // Never broaden a story clue to arbitrary edits or an open prefix.
-  const story = (tokens: string[], scan: boolean): { terms: Map<string, StoryTerm>; ids: number[] } => {
+  const story = (tokens: string[], scan: boolean): StoryCandidates => {
     refresh();
     words();
     const terms = new Map<string, StoryTerm>();
@@ -327,29 +342,38 @@ export function createCoverage(db: Database.Database): Coverage {
       for (const word of forms) {
         if (!docs.has(word) || rarity(word) < 2) continue;
         const weight = Math.min(rarity(token), rarity(word)) * (word === token ? 1 : 0.9);
-        if (weight > (terms.get(word)?.weight ?? 0)) terms.set(word, { token, weight });
+        if (weight > (terms.get(word)?.weight ?? 0)) terms.set(word, { token, weight, order: clues.length });
       }
     }
     const strongest = new Map<string, number>();
     for (const { token, weight } of terms.values()) {
       strongest.set(token, Math.max(weight, strongest.get(token) ?? 0));
     }
-    if (strongest.size < 2 || [...strongest.values()].reduce((sum, w) => sum + w, 0) < MIN_STORY_WEIGHT) {
-      return { terms: new Map(), ids: [] };
+    const possible = [...strongest.values()].reduce((sum, w) => sum + w, 0);
+    if (strongest.size < 2 || possible < MIN_STORY_WEIGHT) {
+      return { terms: new Map(), ids: [], context: [], possible };
     }
-    if (scan) return { terms, ids: [] };
+    if (scan) return { terms, ids: [], context: [], possible };
     // The first gate has finished. Reuse its arrays and cached lists.
     // Group forms together and count the best spelling of a term once.
     clearScores();
+    // One bit per distinct clue (at most 30 query tokens). Multiple endings
+    // share a bit. Only revisit rows touched by one of these short lists.
+    if (masks.length !== acc.length) masks = new Uint32Array(acc.length);
+    else masks.fill(0);
+    const touched: number[] = [];
+    const weights: number[] = [];
     let previous = '';
     const ids: number[] = [];
     const ordered = [...terms].sort(([,a], [,b]) => (a.token < b.token ? -1 : a.token > b.token ? 1 : b.weight - a.weight));
     for (const [word, { token, weight }] of ordered) {
-      if (token !== previous) stamp++;
+      if (token !== previous) { stamp++; weights.push(weight); }
       previous = token;
       for (const id of list(ftsTerm(word, false))) {
         if (mark[id] === stamp) continue;
         mark[id] = stamp;
+        if (!masks[id]) touched.push(id);
+        masks[id] |= 1 << (weights.length - 1);
         const before = acc[id];
         acc[id] += weight;
         if (before < MIN_STORY_WEIGHT && acc[id] >= MIN_STORY_WEIGHT) ids.push(id);
@@ -358,7 +382,8 @@ export function createCoverage(db: Database.Database): Coverage {
     ids.sort((a,b) => acc[b] - acc[a] || a - b);
     // Bound the second text fetch. The remaining ties after 40 rows
     // stay in rowid order, as in the initial coverage gate.
-    return { terms, ids: ids.slice(0, 40) };
+    starts ??= JSON.parse((firstRows.get() as { rows: string }).rows) as number[];
+    return { terms, possible, ids: ids.slice(0, 40), context: contextIds(touched, masks, weights, starts) };
   };
 
   return { find, story, weights, corrections, openEnded, count: () => { refresh(); return size.rows; } };
