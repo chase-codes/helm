@@ -166,10 +166,11 @@ spelling small under an ambiguous key (Db over C#).
 
 ## Song search
 
-**All** searches titles, authors, lyrics and exact CCLI numbers. **Title** and **Lyric**
-search one field. A title list with fewer than three songs can show up to three more
-under **ALSO IN LYRICS**. The first result starts highlighted. Up and Down move the
-highlight, Enter cues or queues the song and Shift+Enter takes it live.
+**All** searches titles, authors, lyrics and exact CCLI numbers. Type `CCLI #123456`
+to look up only that identifier. Bare numbers also match titles and lyrics.
+**Title** and **Lyric** search one field. A title list with fewer than three songs
+can show up to three more under **ALSO IN LYRICS**. The first result starts highlighted.
+Up and Down move the highlight, Enter cues or queues the song and Shift+Enter takes it live.
 **More songs match. Another word will narrow it.** appears below nine results when more
 are available.
 

@@ -323,3 +323,45 @@ test('an omitted lyric word keeps the line and preview together, below literal m
   library.add({ title: 'Was Blind Now I See', text: 'Other' });
   expect(library.search(q, 'all')[0].song.title).toBe('Was Blind Now I See');
 });
+
+test('a nonblank query with no searchable words cannot offer a song to take live', async () => {
+  const library = createSongsRepo(openTestDb());
+  const song = library.add({ title: 'Abide With Me', text: 'Evening' });
+  for (const field of ['all', 'title', 'lyric'] as const) {
+    expect((await library.searchForRail('  ', field))[0].song.id).toBe(song.id);
+    for (const q of ['???', '#', '恩典']) expect(await library.searchForRail(q, field)).toEqual([]);
+  }
+});
+
+test('an explicit CCLI lookup ignores numeric titles, lyrics and nearby numbers', async () => {
+  const library = createSongsRepo(openTestDb());
+  const title = library.add({ title: '123456', text: '123457' });
+  const target = library.add({ title: 'Abide With Me', text: 'Evening', ccli: '123456' });
+  for (const q of ['CCLI #123456', 'ccli Song No. 0123456']) {
+    expect((await library.searchForRail(q, 'all')).map(r => r.song.id)).toEqual([target.id]);
+  }
+  for (const q of ['CCLI #123457', 'CCLI #123458', 'CCLI #123456789', 'CCLI #']) {
+    expect(await library.searchForRail(q, 'all'), q).toEqual([]);
+  }
+  expect(library.search('123456', 'all')[0].song.id).toBe(title.id);
+  expect(library.search('123456', 'all').map(r => r.song.id)).toContain(target.id);
+});
+
+test('two exact short words support a real-word typo as the next word is typed', () => {
+  const library = createSongsRepo(openTestDb());
+  library.add({ title: 'Till We Meet Again', text: 'Till we meet again' });
+  const title = library.add({ title: 'Be Still My Soul', text: 'Awake my soul' });
+  const lyric = library.add({ title: 'Anthem', text: 'Be still my soul' });
+  for (const q of ['be till my', 'be till my s', 'be till my so', 'be till my sou']) {
+    expect(library.search(q, 'title')[0]?.song.id, q).toBe(title.id);
+    expect(library.search(q, 'all')[0]?.song.id, q).toBe(title.id);
+    const first = library.search(q, 'lyric')[0];
+    expect(first?.song.id, q).toBe(lyric.id);
+    expect(first.snippet).toBe('Be still my soul');
+  }
+  expect(library.search('be till', 'title')).toEqual([]);
+  const exact = library.add({ title: 'Be Till My', text: 'Be till my soul' });
+  for (const field of ['all', 'title', 'lyric'] as const) {
+    expect(library.search('be till my', field)[0].song.id).toBe(exact.id);
+  }
+});

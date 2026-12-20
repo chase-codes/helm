@@ -279,6 +279,33 @@ describe('song schedule: adding', () => {
     expect(input.value).toBe('dox');
   });
 
+  it.each(['before debounce', 'while lyrics load', 'after lyrics load'])(
+    'Mod+Enter files the same lyric-only Title match %s',
+    async (when) => {
+      const stub = installStub();
+      let finish!: (rows: SongSearchResult[]) => void;
+      const lyrics = new Promise<SongSearchResult[]>((resolve) => { finish = resolve; });
+      const search = vi.fn((_text: string, field: string) => field === 'title' ? Promise.resolve([]) : lyrics);
+      window.helm.songs.search = search;
+      renderMode();
+      await screen.findByText(/No songs in the schedule yet/);
+      fireEvent.click(screen.getByText('Title'));
+      const input = screen.getByPlaceholderText('Search titles…') as HTMLInputElement;
+      fireEvent.change(input, { target: { value: 'assurance' } });
+      if (when !== 'before debounce') await waitFor(() => expect(search).toHaveBeenCalledWith('assurance', 'lyric'));
+      if (when !== 'after lyrics load') fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+      await act(async () => finish([{ song: SONGS[1], score: 400, snippet: 'Blessed assurance' }]));
+      if (when === 'after lyrics load') {
+        await screen.findByText('ALSO IN LYRICS');
+        fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+      }
+      await screen.findByText('Added Blessed Assurance');
+      expect(input.value).toBe('');
+      expect(stub.add).toHaveBeenCalledExactlyOnceWith('s2');
+      expect(search.mock.calls).toEqual([['assurance', 'title'], ['assurance', 'lyric']]);
+    }
+  );
+
   it('Mod+Enter on a song already in the set adds nothing and keeps the words', async () => {
     const stub = installStub(['s3'], NOTHING_LIVE, [{ song: SONGS[2], snippet: '' } as SongSearchResult]);
     renderMode();

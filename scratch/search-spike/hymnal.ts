@@ -48,3 +48,14 @@ export function probes(song: NewSongInput, index: number): Record<string, string
     otherGap: last.filter((_, j) => j !== (index % 2 === 0 ? 1 : 4)).join(' '),
   };
 }
+
+// The first letter may be dropped, leaving a real word such as "till"
+// for "still". Use the longest word in a three-word opening, ties leftmost.
+export function openingWithDeletion(song: NewSongInput): string | undefined {
+  const words = norm(song.title).split(' ').slice(0, 3);
+  if (words.length < 3) return;
+  const i = words.reduce((best, word, j) => word.length > words[best].length ? j : best, 0);
+  if (words[i].length < 4) return;
+  words[i] = words[i].slice(1);
+  return words.join(' ');
+}

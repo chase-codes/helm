@@ -248,6 +248,21 @@ describe('SongSearchRail: live and queued signals (rule 1, decision 7)', () => {
 })
 
 describe('SongSearchRail results', () => {
+  it('keeps the red live ring and adds a distinct keyboard highlight on the live row', () => {
+    const live = { ...rows[0], isLive: true, isActive: true }
+    render(<SongSearchRail {...baseProps} q="grace" locked rows={[live, { ...rows[0], id: 's2', title: 'Grace Alone' }]} />)
+    const input = screen.getByRole('textbox')
+    const first = screen.getByText('Amazing Grace').closest('button')!
+    const selected = first.style.boxShadow
+    fireEvent.keyDown(input, { key: 'ArrowDown' })
+    expect(first.style.boxShadow).toContain(baseProps.theme.live)
+    expect(selected).toContain(first.style.boxShadow)
+    expect(selected).toContain(baseProps.theme.accent)
+    expect(first.style.boxShadow).not.toContain(baseProps.theme.accent)
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    expect(first.style.boxShadow).toBe(selected)
+  })
+
   it('scrolls for the arrows, follows pointer movement only, and resets on a new query', () => {
     const hits = [rows[0], { ...rows[0], id: 's2', title: 'Grace Alone' }]
     const { rerender } = render(<SongSearchRail {...baseProps} q="grac" rows={hits} />)

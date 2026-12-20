@@ -56,6 +56,7 @@ import type { MusicKey } from '../../shared/songs/musicKey';
 export interface SongsModeProps {
   keyHandlerRef: ModeKeyHandlerRef;
   active: boolean;
+  appModalOpen?: boolean;
   /** Bumped by App's song-search hotkey (Mod+L, #52); each bump focuses the search box
    * once. Same App-mediated shape as SermonMode's `lookupNonce`. */
   searchNonce?: number;
@@ -95,6 +96,28 @@ interface SongReply {
   failed?: boolean;
 }
 
+// The results list and a fast Mod+Enter share the same in-flight searches.
+// A new query, field or library revision gets its own pair of promises.
+function songLookup(query: string, field: SearchField, scope: string): {
+  base: Pick<SongReply, 'scope' | 'query'>;
+  results: () => Promise<SongSearchResult[]>;
+  lyrics: () => Promise<SongSearchResult[]>;
+  firstId: () => Promise<string | undefined>;
+} {
+  let primary: Promise<SongSearchResult[]> | undefined;
+  let hints: Promise<SongSearchResult[]> | undefined;
+  const results = (): Promise<SongSearchResult[]> => primary ??= window.helm.songs.search(query, field);
+  const lyrics = (): Promise<SongSearchResult[]> => hints ??= window.helm.songs.search(query, 'lyric');
+  return {
+    base: { scope, query }, results, lyrics,
+    async firstId(): Promise<string | undefined> {
+      const rows = await results();
+      if (rows.length || field !== 'title') return rows[0]?.song.id;
+      return (await lyrics())[0]?.song.id;
+    }
+  };
+}
+
 // Shared by the cue effect, goLive, and jumpSection — all three build the identical
 // lyrics-slide literal for a song section, so a change to the shape only has one place to go.
 function slideFor(song: Song, section: { label: string; lines: string[] }): Slide {
@@ -131,6 +154,7 @@ function toRow(
 export function SongsMode({
   keyHandlerRef,
   active,
+  appModalOpen = false,
   searchNonce = 0,
   libraryRevision = 0,
   scheduleEnabled = false
@@ -225,9 +249,10 @@ export function SongsMode({
   const refreshSearch = (): void => setSearchRevision((n) => n + 1);
   const scope = `${field}:${libraryRevision}:${searchRevision}`;
   const query = q.trim();
+  const lookup = useMemo(() => songLookup(query, field, scope), [query, field, scope]);
   useDebouncedSearch(query || null, scope, (text, stillWanted) => {
-    const base = { scope, query: text };
-    void window.helm.songs.search(text, field).then((results) => {
+    const { base } = lookup;
+    void lookup.results().then((results) => {
       if (!stillWanted()) return;
       // Show titles straight away. Only pay for scoring the lyrics when the
       // title list is short, and never mix in hints from another query.
@@ -238,7 +263,7 @@ export function SongsMode({
         if (!stillWanted()) return;
         setReply((prev) => prev?.scope === scope && prev.query === text ? { ...prev, hints, failed } : prev);
       };
-      void window.helm.songs.search(text, 'lyric').then((hints) => finish(hints), (err: unknown) => {
+      void lookup.lyrics().then((hints) => finish(hints), (err: unknown) => {
         console.error(err);
         finish([], true);
       });
@@ -636,6 +661,7 @@ export function SongsMode({
   };
 
   const [editModalSongId, setEditModalSongId] = useState<string | null>(null);
+  const modalOpen = quickAddOpen || importOpen || editModalSongId !== null || keyPicker !== null || keysOpen;
   const editTarget = editModalSongId ? (library.find((s) => s.id === editModalSongId) ?? null) : null;
 
   const onEditSong = (id: string): void => setEditModalSongId(id);
@@ -837,8 +863,8 @@ export function SongsMode({
           if (added && mountedRef.current) setQ((current) => current === q ? '' : current);
         });
       };
-      if (stale) void window.helm.songs.search(query, field).then((r) => file(r[0]?.song.id), console.error);
-      else file(highlightedId);
+      if (highlightedId) file(highlightedId);
+      else if (stale || shown?.hints === null) void lookup.firstId().then(file, console.error);
     } else if (e.key === 'Enter' && !query && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && !e.repeat) {
       // With a blank box Enter still cues the first song in the library, but
       // never a hidden song while the rail is showing the schedule.
@@ -1070,7 +1096,7 @@ export function SongsMode({
       onGoLive: armed ? commitSwitch : goLive,
       // The key picker and the Song keys window count: Enter must save a key there, never
       // reach Go live.
-      isModalOpen: () => quickAddOpen || importOpen || editModalSongId !== null || keyPicker !== null || keysOpen,
+      isModalOpen: () => modalOpen,
       // Delete / Backspace reaches the schedule only, and only a picked range: a plain
       // click also cues the song, so a bare key after one click deletes nothing. The
       // library never answers the key (rule 4 carve-out).
@@ -1185,6 +1211,7 @@ export function SongsMode({
         setField={setField}
         rows={displayedRows}
         secondaryRows={secondaryRows}
+        blocked={!active || appModalOpen || modalOpen}
         stale={stale}
         resultQuery={shown?.query}
         hasMore={!stale && results.length > displayedRows.length}

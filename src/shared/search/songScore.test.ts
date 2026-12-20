@@ -157,8 +157,10 @@ test('a rare matched word outweighs two matched stopwords (length-weighted cover
   }
 });
 
-test('empty-normalizing query respects the limit parameter', () => {
-  expect(rankSongs('...', LIB, 'all', undefined, 1)).toHaveLength(1);
+test('only a blank query browses the library and respects the limit', () => {
+  expect(rankSongs('  ', LIB, 'all', undefined, 1)).toHaveLength(1);
+  expect(rankSongs('...', LIB, 'all', undefined, 1)).toEqual([]);
+  expect(scoreSong('...', AMAZING, 'all').score).toBe(0);
 });
 
 test('matching more of the query beats a stopword bigram (coverage before phrase)', () => {

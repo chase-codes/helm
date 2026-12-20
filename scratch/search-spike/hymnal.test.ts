@@ -7,7 +7,7 @@ import { expect, test } from 'vitest';
 import { createSongsRepo } from '../../src/main/songsRepo';
 import { openTestDb } from '../../src/main/testDb';
 import { SONG_RESULT_LIMIT } from '../../src/shared/songs/secondaryLyric';
-import { probes, readHymnal } from './hymnal';
+import { openingWithDeletion, probes, readHymnal } from './hymnal';
 
 const path = process.env.HELM_HYMNAL;
 
@@ -58,15 +58,37 @@ test.skipIf(!path)('song rail over the 1870 Christian Hymn Book', async () => {
     if (index >= 0 && index < SONG_RESULT_LIMIT) row.visible++;
     else console.warn('Off first page', kind, q);
   }
-  db.close();
   times.sort((a, b) => a - b);
   console.table(counts);
   console.log('Warm repository latency (ms)', {
     median: times[Math.floor(times.length / 2)], p95: times[Math.floor(times.length * 0.95)],
   });
-  expect(cases.size).toBeGreaterThan(11000);
+  expect(cases.size).toBe(11702);
+  expect(Object.values(counts).reduce((sum, row) => sum + row.first, 0)).toBeGreaterThanOrEqual(11665);
   for (const [kind, row] of Object.entries(counts)) {
     expect(row.first / row.total, kind).toBeGreaterThanOrEqual(kind === 'otherGap' ? 0.98 : 0.99);
     expect(row.visible, kind).toBe(row.total);
   }
+
+  // Keep this additional typo test separate so the existing numbers and
+  // timings remain comparable across runs.
+  const openings = new Map<string, Set<string>>();
+  corpus.forEach((song, i) => {
+    const q = openingWithDeletion(song);
+    if (!q) return;
+    const targets = openings.get(q) ?? new Set<string>();
+    targets.add(ids[i]);
+    openings.set(q, targets);
+  });
+  expect(openings.size).toBe(1093);
+  for (const field of ['title', 'all'] as const) {
+    let first = 0;
+    for (const [q, targets] of openings) {
+      const [hit] = await repo.searchForRail(q, field);
+      if (hit && targets.has(hit.song.id)) first++;
+    }
+    console.log('Dropped first letter', field, { first, total: openings.size });
+    expect(first, field).toBeGreaterThanOrEqual(field === 'title' ? 1069 : 1066);
+  }
+  db.close();
 }, 120000);

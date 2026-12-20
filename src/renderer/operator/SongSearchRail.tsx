@@ -98,6 +98,8 @@ export interface SongSearchRailProps {
   setField: (f: SearchField) => void;
   rows: SongRow[];
   secondaryRows?: SongRow[];
+  /** A dialog or another page owns input. */
+  blocked?: boolean;
   /** Held over from an earlier query while the current one is pending. */
   stale?: boolean;
   /** Keep the excerpts steady until the next results land. */
@@ -299,6 +301,7 @@ export function SongSearchRail({
   setField,
   rows,
   secondaryRows = [],
+  blocked = false,
   stale = false,
   resultQuery = q,
   hasMore,
@@ -377,10 +380,13 @@ export function SongSearchRail({
   });
   // The one list row (listRows.ts), in the Songs colour: two lines in the library and the
   // search results, one dense line on the schedule.
-  const rowStyle = (r: SongRow, selected = false, compact = false): CSSProperties => ({
-    ...listRowStyle(T, T.accent, { live: r.isLive, selected, current: r.isActive, queued: r.isArmed }, { dense: compact }),
-    marginBottom: `${LIST_ROW_GAP}px`
-  });
+  const rowStyle = (r: SongRow, selected = false, compact = false): CSSProperties => {
+    const style = listRowStyle(T, T.accent, { live: r.isLive, selected, current: r.isActive, queued: r.isArmed }, { dense: compact });
+    // The red live ring stays on top. A track-colour bar just inside it
+    // marks the keyboard target without changing the row's footprint.
+    if (selected && r.isLive && !compact) style.boxShadow += `, inset 6px 0 0 ${T.accent}`;
+    return { ...style, marginBottom: `${LIST_ROW_GAP}px` };
+  };
   const tokens = useMemo(() => norm(resultQuery).split(' ').filter(Boolean), [resultQuery]);
   const addChipStyle: CSSProperties = { ...railAddStyle(T.accent), marginTop: '8px' };
   const fillKeysRowStyle: CSSProperties = {
@@ -451,7 +457,7 @@ export function SongSearchRail({
   const highlighted = Math.min(cursor?.i ?? 0, hits.length - 1);
   const highlightedRow = hits[highlighted];
   const onSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
-    if (e.nativeEvent.isComposing) return;
+    if (blocked || e.nativeEvent.isComposing) return;
     if (searching && !(e.metaKey || e.ctrlKey || e.altKey)) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -651,7 +657,7 @@ export function SongSearchRail({
   };
 
   return (
-    <div style={opRailStyle} data-tour="songs-rail">
+    <div style={opRailStyle} inert={blocked} data-tour="songs-rail">
       <div style={{ padding: '13px 13px 9px', flexShrink: 0 }}>
         {hasTabs ? (
           // The two lists of the page, one at a time, so a long set has the rail to itself.

@@ -565,6 +565,47 @@ describe('SongsMode search from the keyboard', () => {
     expect(goLive).not.toHaveBeenCalled();
   });
 
+  it('keeps the rail inert and ignores search shortcuts while Quick Add owns the keyboard', async () => {
+    const { cue, take, search } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
+    search.mockResolvedValue([hit(NEXT_SONG)]);
+    const ref: ModeKeyHandlerRef = { current: null };
+    renderMode(ref);
+    await settleAndClear(cue, 'song:s2:0', expect.anything());
+    const input = screen.getByPlaceholderText(/Title or a lyric line/);
+    fireEvent.change(input, { target: { value: 'bless' } });
+    await waitFor(() => expect(highlighted()?.textContent).toContain('Blessed Assurance'));
+    fireEvent.click(screen.getByText(/Add “bless” as a new song/));
+    expect(ref.current!.isModalOpen()).toBe(true);
+    expect(input.closest('[inert]')).toBeTruthy();
+    // Also guard events already targeted at the input when the dialog opens.
+    fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(cue).not.toHaveBeenCalled();
+    expect(take).not.toHaveBeenCalled();
+    act(() => { ref.current!.onEscape(); });
+    expect(input.closest('[inert]')).toBeNull();
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(take).toHaveBeenCalledWith('song:s3:0', expect.anything());
+  });
+
+  it('blocks an existing highlight when an app dialog opens', async () => {
+    const { search, take } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
+    search.mockResolvedValue([hit(NEXT_SONG)]);
+    const ref: ModeKeyHandlerRef = { current: null };
+    const { rerender } = renderMode(ref);
+    const input = screen.getByPlaceholderText(/Title or a lyric line/);
+    fireEvent.change(input, { target: { value: 'bless' } });
+    await waitFor(() => expect(highlighted()?.textContent).toContain('Blessed Assurance'));
+    rerender(
+      <ThemeCtx.Provider value={themeFor('classic', 'dark')}>
+        <SongsMode keyHandlerRef={ref} active appModalOpen />
+      </ThemeCtx.Provider>
+    );
+    expect(input.closest('[inert]')).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+    expect(take).not.toHaveBeenCalled();
+  });
+
   it('neither a fast Enter nor a double click can act on the last query while a new one is pending', async () => {
     const { cue, take, search } = installHelmStubWith([CHORUS_SONG, NEXT_SONG], NOTHING_LIVE);
     let finish!: (r: SongSearchResult[]) => void;

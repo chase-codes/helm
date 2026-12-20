@@ -88,7 +88,8 @@ function scoreSignals(query: SongQuery, doc: IndexedSong, rel: number): ScoredIn
   const last = n <= PHRASE_WORDS ? 1 << (n - 1) : 0;
   const titleStartsWith = field !== 'lyric' && title.startsWith(q);
   let score = 0;
-  if (!q) score = 1;
+  if (query.kind === 'ccli') score = doc.song.ccli === q ? 1100 : 0;
+  else if (!q) score = query.kind === 'browse' ? 1 : 0;
   else if (field !== 'lyric') {
     // Word starts only: "art" must never promote "Heart". A joined title and
     // initials are shortcuts below direct title hits, never lyric matches.
@@ -108,7 +109,7 @@ function scoreSignals(query: SongQuery, doc: IndexedSong, rel: number): ScoredIn
     if (field === 'all' && doc.song.ccli === q) score = Math.max(score, 1100);
   }
 
-  let have = 0, plain = 0, solid = 0, near = 0, exact = 0, tf = 0;
+  let have = 0, prefix = 0, plain = 0, solid = 0, near = 0, exact = 0, tf = 0;
   let inTitle = 0, titleExact = 0, titleNear = 0;
   let run = 0, phraseMatch = 0, phrase = 0;
   const runs = new Uint8Array(Math.min(n, PHRASE_WORDS));
@@ -123,6 +124,7 @@ function scoreSignals(query: SongQuery, doc: IndexedSong, rel: number): ScoredIn
       continue;
     }
     have |= m.mask;
+    prefix |= m.prefix;
     plain |= m.plain;
     solid |= m.solid;
     near |= m.near;
@@ -172,7 +174,10 @@ function scoreSignals(query: SongQuery, doc: IndexedSong, rel: number): ScoredIn
   // Most rows fail this cheap count. Only revisit a lyric that could be
   // missing exactly one word, and leave direct titles and literal runs alone.
   const corrected = field !== 'title' && score < CORRECTED_TITLE && !phraseMatch
-    && n >= 3 && n <= PHRASE_WORDS && count(exact) >= n - 1 ? correctedLine(query, doc) : null;
+    && n >= 3 && n <= PHRASE_WORDS && count(exact | (prefix & last)) >= n - 1 ? correctedLine(query, doc) : null;
+  // Two short words alone earn no partial score. An aligned, verified
+  // correction gives them enough context to qualify.
+  if (corrected && !score) score = 360;
   inTitle &= strong;
   return {
     score, snippet: '', titleCoverage: count(inTitle),
@@ -220,12 +225,16 @@ function compareRelevance(a: ScoredSong, b: ScoredSong): number {
 
 export function searchSongs(index: SongIndex, raw: string, field: SearchField, limit = 50, rel?: Map<string, number>): SongSearchResult[] {
   const { query, rows } = index.query(raw, field);
-  if (!query.q) return rows.slice(0, limit).map(({ song }) => ({ song, score: 1, snippet: '' }));
+  // A nonblank query stripped by normalization must never put an
+  // arbitrary song under Shift+Enter. Only blank fields browse the library.
+  if (query.kind === 'empty') return [];
+  if (query.kind === 'browse') return rows.slice(0, limit).map(({ song }) => ({ song, score: 1, snippet: '' }));
   const scored: { doc: IndexedSong; s: ScoredInternal }[] = [];
   const df = query.tokens.map(() => 0);
   const libraryDf = query.tokens.map(() => 0);
   let totalLength = 0;
   for (const doc of rows) {
+    if (query.kind === 'ccli' && doc.song.ccli !== query.q) continue;
     const s = scoreSignals(query, doc, rel?.get(doc.song.id) ?? 0);
     totalLength += doc.length;
     for (let j = 0; j < libraryDf.length; j++) if (s.frequency[j]) libraryDf[j]++;

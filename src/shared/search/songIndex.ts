@@ -47,16 +47,23 @@ function swapped(t: string, w: string): boolean {
 export function closeTitle(tokens: string[], title: string[]): boolean {
   if (tokens.length < 2) return false;
   for (let start = 0; start <= title.length - tokens.length; start++) {
-    let miss = -1, anchor = false;
+    let miss = -1, anchor = false, exact = 0;
     for (let j = 0; j < tokens.length; j++) {
       const t = tokens[j], w = title[start + j];
       if (w === t || (j === tokens.length - 1 && w.startsWith(t))) {
+        if (w === t) exact++;
         if (t.length >= 3) anchor = true;
       } else if (miss === -1) miss = j;
       else { miss = -1; break; }
     }
-    if (miss === -1 || !anchor) continue;
+    if (miss === -1) continue;
     const t = tokens[miss], w = title[start + miss];
+    // With only short words, require two complete matches and one real
+    // spelling slip. "be till my" can find "be still my", "be till" cannot.
+    if (!anchor) {
+      if (exact >= 2 && t.length >= 3 && w.length >= 3 && (swapped(t, w) || levWithin(t, w, 1) === 1)) return true;
+      continue;
+    }
     if (miss === tokens.length - 1 && t.length < 3) continue;
     if (swapped(t, w) || matchDist(t, w) <= matchTol(t.length)) return true;
   }
@@ -78,6 +85,7 @@ export interface WordMatch {
 
 export interface SongQuery {
   q: string;
+  kind: 'browse' | 'empty' | 'ccli' | 'text';
   tokens: string[];
   field: SearchField;
   matches: WordMatch[];
@@ -106,7 +114,10 @@ export function correctedLine(query: SongQuery, doc: IndexedSong): LyricSpan | n
     if (t.length < 3 || w.length < 3) continue;
     let j = miss + 1;
     while (j < n && vocabulary[words[i + j]] === tokens[j]) j++;
-    if (j === n && (swapped(t, w) || levWithin(t, w, 1) === 1)) return { start: i, end: i + n };
+    // While finishing the next word, keep the two exact words that
+    // supported the correction before the operator typed that prefix.
+    const partial = n >= 4 && j === n - 1 && vocabulary[words[i + j]].startsWith(tokens[j]);
+    if ((j === n || partial) && (swapped(t, w) || levWithin(t, w, 1) === 1)) return { start: i, end: i + n };
   }
   return null;
 }
@@ -222,9 +233,12 @@ export class SongIndex {
 
   query(raw: string, field: SearchField): { rows: IndexedSong[]; query: SongQuery } {
     this.prepare();
-    const number = field === 'all' && /^\s*ccli\b/i.test(raw) ? normalizeCcli(raw) : '';
-    const q = number || norm(raw);
-    const tokens = q ? q.split(' ') : [];
+    // An explicitly labelled identifier must never expand to nearby
+    // numbers or numeric titles. Bare numbers still use ordinary search.
+    const labelled = field === 'all' && /^\s*ccli\b.*[#\d]/i.test(raw);
+    const q = labelled ? normalizeCcli(raw) : norm(raw);
+    const kind = q ? (labelled ? 'ccli' : 'text') : (raw.trim() ? 'empty' : 'browse');
+    const tokens = kind === 'text' ? q.split(' ') : [];
     const matches: WordMatch[] = new Array(this.scope.length);
     tokens.forEach((t, j) => {
       const bit = 1 << j;
@@ -242,6 +256,6 @@ export class SongIndex {
         if (!m.stemOnly) w.plain |= bit;
       }
     });
-    return { rows: this.rows, query: { q, tokens, field, matches, vocabulary: this.vocabulary } };
+    return { rows: this.rows, query: { q, kind, tokens, field, matches, vocabulary: this.vocabulary } };
   }
 }

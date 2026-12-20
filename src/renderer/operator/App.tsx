@@ -164,12 +164,13 @@ function App(): JSX.Element {
     }
   }, []);
 
+  const appModalOpen = settingsOpen || feedbackOpen || tour.open;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void =>
       dispatchModeKey(e, {
         // A walkthrough holds the keyboard the way a dialog does; its own keys stop in
         // TourOverlay before they get here.
-        settingsOpen: settingsOpen || feedbackOpen || tour.open,
+        settingsOpen: appModalOpen,
         closeSettings: () => { setSettingsOpen(false); setFeedbackOpen(false); },
         handler: keyHandlerRef.current,
         scope: mode === 'songs' ? 'songs' : mode === 'sermon' ? 'scripture' : null,
@@ -178,7 +179,7 @@ function App(): JSX.Element {
       });
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [settingsOpen, feedbackOpen, tour.open, mode, hotkeyOverrides, onAppAction]);
+  }, [appModalOpen, mode, hotkeyOverrides, onAppAction]);
 
   // Release DOM focus from mouse-clicked buttons so the last-clicked control doesn't keep
   // a lingering :focus-visible ring once keyboard navigation begins (BUG-001). See
@@ -230,7 +231,14 @@ function App(): JSX.Element {
           </div>
           <div style={{ display: mode === 'songs' ? 'contents' : 'none' }}>
             <ModeErrorBoundary label="Songs">
-              <SongsMode keyHandlerRef={keyHandlerRef} active={mode === 'songs'} searchNonce={searchNonce} libraryRevision={songsRevision} scheduleEnabled={songSchedule} />
+              <SongsMode
+                keyHandlerRef={keyHandlerRef}
+                active={mode === 'songs'}
+                appModalOpen={appModalOpen}
+                searchNonce={searchNonce}
+                libraryRevision={songsRevision}
+                scheduleEnabled={songSchedule}
+              />
             </ModeErrorBoundary>
           </div>
           <div style={{ display: mode === 'sermon' ? 'contents' : 'none' }}>
