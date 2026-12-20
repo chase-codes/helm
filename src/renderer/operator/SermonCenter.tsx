@@ -1,6 +1,6 @@
 import { RADIUS, TYPE } from './scale';
 import { useEffect, useRef, type CSSProperties, type JSX, type KeyboardEvent } from 'react';
-import { highlightTokens } from '../../shared/search/highlight';
+import { messageHighlights } from './messageHit';
 import type { Theme } from '../../shared/theme';
 import type { OutputMode, Slide } from '../../shared/types';
 import { SlideHero, SlideThumb } from './SlideHero';
@@ -81,6 +81,8 @@ export interface SermonCenterProps {
    * is scrolled into view when a new quote arrives, so a hit deep in a long paragraph is
    * not five screens down and unmarked. */
   quoteHitTokens?: string[];
+  /** Matched sentence in the explicitly cued result. Typing never moves it. */
+  quoteHitSentence?: number;
   /** Click a sentence (Shift-click extends from the last plain click). */
   onPickSentence?: (index: number, shift: boolean) => void;
   /** Double-click a sentence: take just that sentence live. */
@@ -130,6 +132,7 @@ export function SermonCenter({
   quoteScreenStarts,
   quotePending,
   quoteHitTokens,
+  quoteHitSentence,
   onPickSentence,
   onTakeSentence,
   onWholeParagraph,
@@ -226,7 +229,7 @@ export function SermonCenter({
   };
   // The sentence the Tab key lands on (one tab stop for the whole picker): the start of
   // the marked or cued part, else the first sentence.
-  const tabStop = quotePending && quotePending !== 'whole' ? quotePending.from : (quotePart?.from ?? 0);
+  const tabStop = quotePending && quotePending !== 'whole' ? quotePending.from : (quoteHitSentence ?? quotePart?.from ?? 0);
   // The picker from the keyboard: Left/Right walk the sentences, Space is a click and
   // Shift+Space a Shift-click. Enter is left to the page, where it is Go live.
   const onSentenceKey = (e: KeyboardEvent<HTMLElement>, i: number): void => {
@@ -243,27 +246,22 @@ export function SermonCenter({
     }
   };
   const quoteRef = useRef<HTMLDivElement | null>(null);
-  // On arrival at a new quote from a search, bring the first sentence holding a searched
-  // word into view. Keyed on the label alone: typing on must not scroll the hero about.
-  const hitTokensRef = useRef(quoteHitTokens);
-  useEffect(() => {
-    hitTokensRef.current = quoteHitTokens;
-  });
-  // The label changes with the screen too ("· 2 of 3"), so Next keeps the screen it moved to
-  // in view: a searched word inside the cued screen first, else the screen's start.
+  // Keep the chosen match visible even if an earlier sentence repeats one
+  // of the words. Next still reveals the screen it moved to.
   useEffect(() => {
     if (variant !== 'quote') return;
     const root = quoteRef.current;
     const target =
-      (hitTokensRef.current?.length ? root?.querySelector('[data-in-part] [data-hit]') : null) ??
+      (quoteHitSentence !== undefined ? root?.querySelector(`[data-sentence="${quoteHitSentence}"]`) : null) ??
+      root?.querySelector('[data-in-part] [data-hit]') ??
       root?.querySelector('[data-in-part]') ??
-      (hitTokensRef.current?.length ? root?.querySelector('[data-hit]') : null);
+      root?.querySelector('[data-hit]');
     target?.scrollIntoView?.({ block: 'center' });
-  }, [heroLabel, variant]);
+  }, [heroLabel, variant, quoteHitSentence, quoteText]);
   const sentenceBody = (sentence: string): JSX.Element | string =>
     quoteHitTokens?.length ? (
       <>
-        {highlightTokens(sentence, quoteHitTokens, { modern: false, strict: true }).map((seg, k) =>
+        {messageHighlights(sentence, quoteHitTokens).map((seg, k) =>
           seg.hit ? (
             <b key={k} data-hit style={{ fontWeight: 700 }}>
               {seg.text}
@@ -369,7 +367,7 @@ export function SermonCenter({
                         </span>{' '}
                       </span>
                     ))
-                  : quoteText}
+                  : sentenceBody(quoteText ?? '')}
               </div>
             </div>
             </div>

@@ -1,5 +1,8 @@
 import type Database from 'better-sqlite3';
-import { matchDist, matchTol, stemsPair } from '../shared/search/fuzzy';
+import { MIN_STORY_WEIGHT, type StoryTerm } from './messageStory';
+import { messageRevision } from './messageRevision';
+import { messageDistance } from '../shared/search/messageQuery';
+import { matchTol, stemsPair } from '../shared/search/fuzzy';
 import { ftsTerm, phrasePrefixMatch } from './ftsQuery';
 
 /** A word in more than this share of the library's paragraphs says nothing about which one
@@ -45,14 +48,17 @@ export interface Coverage {
    *  unless it is already one of the library's commonest words ("the", "that"), which as a
    *  word start is hundreds of index terms and up to half a second a keystroke. */
   openEnded(token: string): boolean;
+  corrections(token: string): string[];
+  story(tokens: string[], scan: boolean): { terms: Map<string, StoryTerm>; ids: number[] };
   /** One weight per token for the scorer: about 1 on average, more for a rarer word. */
   weights(tokens: string[]): number[];
-  /** The library changed through this connection: read its words again. */
-  reset(): void;
+  /** Number of paragraphs in the same revision as the word lists. */
+  count(): number;
 }
 
 export function createCoverage(db: Database.Database): Coverage {
-  const ids = db.prepare('SELECT rowid AS r FROM paragraph_fts WHERE paragraph_fts MATCH ?');
+  // Transfer one JSON array instead of allocating a JS object per row.
+  const ids = db.prepare('SELECT json_group_array(rowid) AS rows FROM paragraph_fts WHERE paragraph_fts MATCH ?');
   const allTerms = db.prepare('SELECT term, doc FROM paragraph_vocab');
   const maxRowid = db.prepare('SELECT max(rowid) AS n FROM paragraphs');
   const total = db.prepare('SELECT count(*) AS n FROM paragraphs');
@@ -60,16 +66,23 @@ export function createCoverage(db: Database.Database): Coverage {
 
   // The library's words and how many paragraphs hold each, read on the first search (about
   // a fifth of a second for 32,000 words, which is why main warms it up after launch) and
-  // dropped when the library changes: SQLite's data_version moves on any commit, through
-  // this connection or another. Asking fts5vocab per word instead costs 1 to 3 ms for each
-  // common word, on every search.
-  let seenVersion = -1;
+  // dropped only when the paragraph index changes. Older installs start at revision zero.
+  const revision = messageRevision(db, 'paragraphs');
+  let seenVersion: string | null = null;
   let vocab: { term: string; doc: number }[] | null = null;
   let docs = new Map<string, number>();
+  const initials = new Map<string, { term: string; doc: number }[]>();
   const words = (): { term: string; doc: number }[] => {
     if (!vocab) {
       vocab = allTerms.all() as { term: string; doc: number }[];
-      docs = new Map(vocab.map((v) => [v.term, v.doc]));
+      docs = new Map();
+      initials.clear();
+      for (const v of vocab) {
+        docs.set(v.term, v.doc);
+        const group = initials.get(v.term[0]) ?? [];
+        group.push(v);
+        initials.set(v.term[0], group);
+      }
     }
     return vocab;
   };
@@ -79,13 +92,19 @@ export function createCoverage(db: Database.Database): Coverage {
   let mark = new Int32Array(0);
   let stamp = 0;
 
+  // Reuse posting lists as a query grows. Bound both total rows and
+  // entries so repeated searches cannot retain an entire second index.
+  const listsCache = new Map<string, number[]>();
+  let cachedRows = 0;
   const refresh = (): void => {
-    const v = db.pragma('data_version', { simple: true }) as number;
+    const v = revision.get();
     if (v === seenVersion) return;
-    seenVersion = v;
     vocab = null;
     variantCache.clear();
+    listsCache.clear();
+    cachedRows = 0;
     size = { rows: (total.get() as { n: number }).n, hi: (maxRowid.get() as { n: number | null }).n ?? 0 };
+    seenVersion = v;
   };
 
   const variants = (tok: string, df: number): { term: string; doc: number }[] => {
@@ -97,14 +116,18 @@ export function createCoverage(db: Database.Database): Coverage {
     const stems: { term: string; doc: number }[] = [];
     let near: { term: string; doc: number }[] = [];
     let best = tol + 1;
-    for (const v of words()) {
+    // Endings keep their first letter. Include a swapped initial pair for
+    // misspellings, without scanning the vocabulary for each typed word.
+    const groups = [initials.get(tok[0]) ?? []];
+    if (!df && tok[1] !== tok[0]) groups.push(initials.get(tok[1]) ?? []);
+    for (const group of groups) for (const v of group) {
       if (v.term === tok || Math.abs(v.term.length - tok.length) > 3) continue;
       if (stemsPair(tok, v.term)) stems.push(v);
       // A word the library does not hold at all is a likely typo: its nearest words stand
       // in for it. Only the nearest tier, as the verse search does ("wepts" is "wept", not
       // "went"). A word that IS in the library is taken as meant.
-      else if (df === 0 && v.term[0] === tok[0]) {
-        const d = matchDist(tok, v.term);
+      else if (df === 0) {
+        const d = messageDistance(tok, v.term);
         if (d > tol || d > best) continue;
         if (d < best) {
           best = d;
@@ -121,9 +144,16 @@ export function createCoverage(db: Database.Database): Coverage {
 
   const list = (match: string): number[] => {
     try {
-      const rows = ids.all(match) as { r: number }[];
-      const out = new Array<number>(rows.length);
-      for (let i = 0; i < rows.length; i++) out[i] = rows[i].r;
+      const prior = listsCache.get(match);
+      if (prior) return prior;
+      const out = JSON.parse((ids.get(match) as { rows: string }).rows) as number[];
+      if (out.length > 400_000) return out;
+      if (cachedRows + out.length > 400_000 || listsCache.size >= 512) {
+        listsCache.clear();
+        cachedRows = 0;
+      }
+      listsCache.set(match, out);
+      cachedRows += out.length;
       return out;
     } catch {
       return []; // a MATCH string FTS5 rejects is no rows, never a failed search
@@ -133,18 +163,27 @@ export function createCoverage(db: Database.Database): Coverage {
   const openEnded = (token: string): boolean => {
     refresh();
     words();
-    return (docs.get(token) ?? 0) <= size.rows * COMMON_SHARE;
+    return token.length >= 3 && (docs.get(token) ?? 0) <= size.rows * COMMON_SHARE;
+  };
+
+  const corrections = (token: string): string[] => {
+    refresh();
+    words();
+    return docs.has(token) ? [] : variants(token, 0).map(v => v.term);
+  };
+
+  const clearScores = (): void => {
+    if (acc.length <= size.hi) {
+      acc = new Float32Array(size.hi + 1);
+      mark = new Int32Array(size.hi + 1);
+    } else acc.fill(0);
   };
 
   const find = (tokens: string[], limit: number): CoverageHit[] | null => {
     refresh();
     const n = size.rows;
     if (!n || tokens.length < 3) return null;
-    if (acc.length <= size.hi) {
-      acc = new Float32Array(size.hi + 1);
-      mark = new Int32Array(size.hi + 1);
-    } else acc.fill(0);
-
+    clearScores();
     const last = tokens.length - 1;
     const prefixLast = tokens[last].length >= PREFIX_MIN && openEnded(tokens[last]);
     const exact: number[] = tokens.map(() => 0);
@@ -155,7 +194,10 @@ export function createCoverage(db: Database.Database): Coverage {
       const df = docs.get(t) ?? 0;
       exact[i] = df;
       if (df > n * COMMON_SHARE) return [];
-      if (i === last) return [prefixLast ? list(ftsTerm(t, true)) : df ? list(ftsTerm(t, false)) : []];
+      if (i === last) {
+        const lastRows = prefixLast ? list(ftsTerm(t, true)) : df ? list(ftsTerm(t, false)) : [];
+        if (lastRows.length) return [lastRows];
+      }
       return [df ? list(ftsTerm(t, false)) : [], ...variants(t, df).map((v) => list(ftsTerm(v.term, false)))];
     });
     const dfs = lists.map((ls, i) => Math.max(exact[i], ls.reduce((s, l) => s + l.length, 0)));
@@ -171,8 +213,8 @@ export function createCoverage(db: Database.Database): Coverage {
     }
 
     let possible = 0;
-    const add = (rows: number[], w: number): void => {
-      stamp++;
+    const add = (rows: number[], w: number, next = true): void => {
+      if (next) stamp++;
       for (const r of rows) {
         if (mark[r] === stamp) continue;
         mark[r] = stamp;
@@ -182,7 +224,8 @@ export function createCoverage(db: Database.Database): Coverage {
     tokens.forEach((_, i) => {
       if (!rare[i]) return;
       possible += idf[i];
-      add(lists[i].flat(), idf[i]);
+      stamp++;
+      for (const rows of lists[i]) add(rows, idf[i], false);
     });
     // Neighbours side by side, as typed.
     for (let i = 0; i < last; i++) {
@@ -265,5 +308,58 @@ export function createCoverage(db: Database.Database): Coverage {
     return raw.map((x) => Math.min(2.5, Math.max(0.3, x / mean)));
   };
 
-  return { find, weights, openEnded, reset: () => { seenVersion = -1; } };
+  // A paraphrase can miss the normal coverage floor when several
+  // remembered words differ. Combine only the rarer posting lists.
+  // Never broaden a story clue to arbitrary edits or an open prefix.
+  const story = (tokens: string[], scan: boolean): { terms: Map<string, StoryTerm>; ids: number[] } => {
+    refresh();
+    words();
+    const terms = new Map<string, StoryTerm>();
+    const n = size.rows;
+    // A single word cannot reach the passage threshold by itself.
+    // Terms appearing in over ~5% of the collection are too common.
+    const rarity = (word: string): number => Math.min(9, Math.log(1 + n / (docs.get(word) ?? 1))) - 1;
+    const clues: string[] = [];
+    for (const token of new Set(tokens)) {
+      if (token.length < 3 || rarity(token) < 2 || clues.some(t => stemsPair(token, t))) continue;
+      clues.push(token);
+      const forms = [token, ...variants(token, docs.get(token) ?? 0).map(v => v.term).filter(t => stemsPair(token, t))];
+      for (const word of forms) {
+        if (!docs.has(word) || rarity(word) < 2) continue;
+        const weight = Math.min(rarity(token), rarity(word)) * (word === token ? 1 : 0.9);
+        if (weight > (terms.get(word)?.weight ?? 0)) terms.set(word, { token, weight });
+      }
+    }
+    const strongest = new Map<string, number>();
+    for (const { token, weight } of terms.values()) {
+      strongest.set(token, Math.max(weight, strongest.get(token) ?? 0));
+    }
+    if (strongest.size < 2 || [...strongest.values()].reduce((sum, w) => sum + w, 0) < MIN_STORY_WEIGHT) {
+      return { terms: new Map(), ids: [] };
+    }
+    if (scan) return { terms, ids: [] };
+    // The first gate has finished. Reuse its arrays and cached lists.
+    // Group forms together and count the best spelling of a term once.
+    clearScores();
+    let previous = '';
+    const ids: number[] = [];
+    const ordered = [...terms].sort(([,a], [,b]) => (a.token < b.token ? -1 : a.token > b.token ? 1 : b.weight - a.weight));
+    for (const [word, { token, weight }] of ordered) {
+      if (token !== previous) stamp++;
+      previous = token;
+      for (const id of list(ftsTerm(word, false))) {
+        if (mark[id] === stamp) continue;
+        mark[id] = stamp;
+        const before = acc[id];
+        acc[id] += weight;
+        if (before < MIN_STORY_WEIGHT && acc[id] >= MIN_STORY_WEIGHT) ids.push(id);
+      }
+    }
+    ids.sort((a,b) => acc[b] - acc[a] || a - b);
+    // Bound the second text fetch. The remaining ties after 40 rows
+    // stay in rowid order, as in the initial coverage gate.
+    return { terms, ids: ids.slice(0, 40) };
+  };
+
+  return { find, story, weights, corrections, openEnded, count: () => { refresh(); return size.rows; } };
 }

@@ -17,13 +17,26 @@ export type SearchJobResult =
   | { id: number; ok: true; result: { tapes: TapeRow[]; quotes: QuoteRow[] } }
   | { id: number; ok: false; error: string }
 
-const db = new Database((workerData as { dbPath: string }).dbPath, { readonly: true, fileMustExist: true })
-const repo = createMessagesRepo(db)
+const db = new Database((workerData as { dbPath: string }).dbPath, {
+  readonly: true,
+  fileMustExist: true
+})
+// The gate reads rowids, then the scorer fetches the paragraphs. Keep both on one
+// snapshot: an install can replace a tape (and reuse its rowids) between statements.
+const search = db.transaction(createMessagesRepo(db).search)
 
 parentPort?.on('message', (job: SearchJob) => {
   try {
-    parentPort?.postMessage({ id: job.id, ok: true, result: repo.search(job.q, job.scope) } satisfies SearchJobResult)
+    parentPort?.postMessage({
+      id: job.id,
+      ok: true,
+      result: search(job.q, job.scope)
+    } satisfies SearchJobResult)
   } catch (err) {
-    parentPort?.postMessage({ id: job.id, ok: false, error: err instanceof Error ? err.message : String(err) } satisfies SearchJobResult)
+    parentPort?.postMessage({
+      id: job.id,
+      ok: false,
+      error: err instanceof Error ? err.message : String(err)
+    } satisfies SearchJobResult)
   }
 })

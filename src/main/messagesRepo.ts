@@ -1,12 +1,15 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'crypto';
+import { alternateWording, paragraphLabel, tapeLookup } from '../shared/search/messageQuery';
 import { norm } from '../shared/search/fuzzy';
-import { QUOTE_ROWS, rankQuotes, rankQuotesLoose, rankTapes, type QuoteRow, type TapeRow } from '../shared/search/messageScore';
+import { QUOTE_ROWS, rankQuotes, rankQuotePassages, rankQuotesLoose, rankTapes, type QuoteCandidate, type QuoteRow, type TapeRow } from '../shared/search/messageScore';
 import { parseTapeNo } from '../shared/message/tapeNo';
 import type { Message, MessageMeta } from '../shared/types';
 import type { MessageImportResult } from '../shared/message/parseImport';
-import { andMatch, anyTwoOfMatch, phrasePrefixMatch, piecesMatch } from './ftsQuery';
+import { ftsTerm, andMatch, anyTwoOfMatch, phrasePrefixMatch, piecesMatch } from './ftsQuery';
+import { rankStories } from './messageStory';
 import { createCoverage } from './messageCoverage';
+import { messageRevision } from './messageRevision';
 
 /** Largest library an unscoped search will scan paragraph by paragraph for typo rescue. */
 export const UNSCOPED_SCAN_MAX = 5000;
@@ -69,6 +72,8 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     DELETE FROM paragraph_fts WHERE rowid IN (SELECT rowid FROM paragraphs WHERE message_id = ?)
   `);
   const deleteParagraphs = db.prepare('DELETE FROM paragraphs WHERE message_id = ?');
+  const paragraphsRevision = messageRevision(db, 'paragraphs');
+  const tapesRevision = messageRevision(db, 'tapes');
   const insertParagraph = db.prepare('INSERT INTO paragraphs (message_id, ord, label, text) VALUES (?,?,?,?)');
   const insertFts = db.prepare(`
     INSERT INTO paragraph_fts (rowid, text)
@@ -82,30 +87,12 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     WHERE source = 'vgr' AND EXISTS (SELECT 1 FROM paragraphs p WHERE p.message_id = m.id)
   `);
   const countMessages = db.prepare('SELECT COUNT(*) AS n FROM messages');
-  const countParagraphs = db.prepare('SELECT COUNT(*) AS n FROM paragraphs');
-  // Cached because search asks on every keystroke; every write below clears it, and so does
-  // a write through ANOTHER connection (the search worker reads through its own), which
-  // SQLite reports as a change of data_version.
-  let paragraphTotal: number | null = null;
-  // data_version does not move for this connection's OWN writes, so they set this.
-  let tapeRowsDirty = false;
-  let seenDataVersion = -1;
-  const paragraphCount = (): number => {
-    const v = db.pragma('data_version', { simple: true }) as number;
-    if (v !== seenDataVersion) {
-      seenDataVersion = v;
-      paragraphTotal = null;
-    }
-    return (paragraphTotal ??= (countParagraphs.get() as { n: number }).n);
-  };
-
   // The tape rows the search ranks, kept between keystrokes (the scorer remembers each
   // row's normalised title by object) until the library changes.
-  let tapeRowCache: { v: number; rows: TapeRow[] } | null = null;
+  let tapeRowCache: { v: string; rows: TapeRow[] } | null = null;
   const tapeRows = (): TapeRow[] => {
-    const v = db.pragma('data_version', { simple: true }) as number;
-    if (tapeRowCache?.v !== v || tapeRowsDirty) {
-      tapeRowsDirty = false;
+    const v = tapesRevision.get();
+    if (tapeRowCache?.v !== v) {
       tapeRowCache = {
         v,
         rows: (selectAllMessages.all() as MessageRow[]).map((r) => ({ id: r.id, tapeNo: r.tape_no, title: r.title, date: r.date })),
@@ -116,14 +103,18 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
 
   // Search statements are prepared once here, not per keystroke (P8, as songsRepo
   // does): better-sqlite3 does not cache prepared statements, and search re-runs
-  // on every keystroke. Only the IN(...) candidate fetch, whose placeholder count
-  // varies, is prepared per call.
+  // on every keystroke.
   const allParagraphsSql = (scoped: boolean): string => `
     SELECT p.message_id AS msgId, p.ord AS ord, p.label AS label, p.text AS text,
            m.tape_no AS tapeNo, m.title AS title, f.text AS ntext
     FROM paragraphs p JOIN messages m ON m.id = p.message_id LEFT JOIN paragraph_fts f ON f.rowid = p.rowid
     ${scoped ? 'WHERE p.message_id = ?' : ''}
   `;
+  const byLabel = db.prepare(`
+    SELECT p.message_id AS msgId, p.ord, p.label, p.text, m.tape_no AS tapeNo, m.title
+    FROM paragraphs p JOIN messages m ON m.id = p.message_id
+    WHERE p.message_id = ? AND p.label = ? COLLATE NOCASE ORDER BY p.ord LIMIT ${QUOTE_ROWS}
+  `);
   const allParagraphsScoped = db.prepare(allParagraphsSql(true));
   const allParagraphsUnscoped = db.prepare(allParagraphsSql(false));
   // The unscoped candidate gates, narrowest first (see `search`). `ranked` orders by bm25,
@@ -165,14 +156,6 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     ORDER BY paragraph_fts.rowid LIMIT ?
   `);
 
-  // Every write through this connection ends here. (data_version, which the caches above
-  // watch, only moves for ANOTHER connection's commits.)
-  const libraryChanged = (): void => {
-    paragraphTotal = null;
-    tapeRowsDirty = true;
-    coverage.reset();
-  };
-
   const listMeta = (): MessageMeta[] => (selectAllMessages.all() as MessageRow[]).map(toMeta);
 
   const installIndex = (entries: SermonIndexEntry[]): void => {
@@ -180,9 +163,9 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
       for (const e of rows) {
         upsertMessage.run(e.id, e.tapeNo, e.title, e.date, e.durationS, 'vgr', Date.now());
       }
+      tapesRevision.bump();
     });
     txn(entries);
-    tapeRowsDirty = true;
   };
 
   const writeSermon = (id: string, paragraphs: { label: string; text: string }[]): void => {
@@ -192,19 +175,19 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
       insertParagraph.run(id, ord, p.label, p.text);
       insertFts.run(id, ord, norm(p.text));
     });
+    paragraphsRevision.bump();
   };
 
   const installSermon = (id: string, paragraphs: { label: string; text: string }[]): void => {
     db.transaction(() => writeSermon(id, paragraphs))();
-    libraryChanged();
   };
 
   const installTape = (entry: SermonIndexEntry, paragraphs: { label: string; text: string }[]): void => {
     db.transaction(() => {
       upsertMessage.run(entry.id, entry.tapeNo, entry.title, entry.date, entry.durationS, 'vgr', Date.now());
+      tapesRevision.bump();
       writeSermon(entry.id, paragraphs);
     })();
-    libraryChanged();
   };
 
   const get = (id: string): Message | null => {
@@ -218,36 +201,80 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
   };
 
   // What crosses to the renderer: the row without the scorer's working columns.
-  const plain = (r: QuoteRow): QuoteRow => ({ msgId: r.msgId, tapeNo: r.tapeNo, title: r.title, ord: r.ord, label: r.label, text: r.text });
+  const plain = (r: QuoteRow): QuoteRow => ({ msgId: r.msgId, tapeNo: r.tapeNo, title: r.title, ord: r.ord, label: r.label, text: r.text, matchStart: r.matchStart, matchWords: r.matchWords });
 
   const allParagraphCandidates = (scope: string | null): QuoteRow[] =>
     (scope ? allParagraphsScoped.all(scope) : allParagraphsUnscoped.all()) as QuoteRow[];
 
   const search = (q: string, scope: string | null): { tapes: TapeRow[]; quotes: QuoteRow[] } => {
-    const tapes = rankTapes(q, tapeRows());
+    const rows = tapeRows();
+    const lookup = tapeLookup(q);
+    const tapes = rankTapes(q, rows);
+    let scopes = scope === null ? null : [scope];
+    if (lookup) {
+      if (!lookup.rest) return { tapes, quotes: [] };
+      // A date without a session can identify several tapes. Search all of
+      // those (including duplicate imports), never outside an active chip.
+      scopes = rows.filter(t => (!scope || t.id === scope) && norm(t.tapeNo).replaceAll(' ', '').startsWith(lookup.number)).map(t => t.id);
+      if (!scopes.length) return { tapes, quotes: [] };
+      q = lookup.rest;
+    }
+    const label = paragraphLabel(q);
+    if (label && scopes) {
+      const quotes = scopes.flatMap(id => byLabel.all(id, label) as QuoteRow[])
+        .slice(0, QUOTE_ROWS).map(p => plain({ ...p, matchStart: 0, matchWords: [] }));
+      return { tapes: !lookup && /^\d+$/.test(q) ? tapes : [], quotes };
+    }
 
-    const typed = norm(q).split(' ').filter(Boolean);
+    const typed = norm(q).split(' ', 30).filter(Boolean);
     // One or two letters after a space is a word just begun ("seven t"): it says nothing
     // yet, and as a word start it matches thousands of index terms, which cost up to half
     // a second per keystroke on the full library. The quote search waits for its third
     // letter; a short word the operator has finished (a space after it) counts as typed.
     const pending = typed.length > 1 && typed[typed.length - 1].length < QUOTE_MIN_TOKEN && !/\s$/.test(q);
     const tokens = pending ? typed.slice(0, -1) : typed;
-    if (pending) q = tokens.join(' ');
+    q = tokens.join(' ');
     if (!tokens.length) return { tapes, quotes: [] };
 
-    if (!tokens.some((t) => t.length >= QUOTE_MIN_TOKEN)) return { tapes, quotes: [] };
+    const shortOnly = !tokens.some(t => t.length >= QUOTE_MIN_TOKEN);
+    if (shortOnly && typed.length < 3) return { tapes, quotes: [] };
+
+    // A short final word can be complete ("I am that I am"). Use its
+    // literal spelling within the candidates, never as an FTS prefix.
+    const preferComplete = (candidates: QuoteCandidate[], ranked: QuoteRow[]): QuoteRow[] => {
+      if ((!pending && !shortOnly) || typed.length < 3) return ranked.map(plain);
+      const full = typed.join(' ');
+      const exact = candidates.filter(r => (' ' + (r.ntext ?? norm(r.text)) + ' ').includes(' ' + full + ' '));
+      if (!exact.length) return ranked.map(plain);
+      const first = rankQuotesLoose(full, exact);
+      const seen = new Set(first.map(r => `${r.msgId}:${r.ord}`));
+      return first.concat(ranked.filter(r => !seen.has(`${r.msgId}:${r.ord}`))).slice(0, QUOTE_ROWS).map(plain);
+    };
+
+    // Below 4.5 points per token the phrase itself is weak evidence.
+    // Never displace a title-only lookup. An unrelated title outside a
+    // selected tape must not suppress story matches inside that tape.
+    const withStories = (quotes: QuoteRow[], strength: number, all?: QuoteCandidate[]): QuoteRow[] => {
+      if (strength >= 4.5 || tokens.length < 3 || (!scopes && !quotes.length && tapes.length)) return quotes;
+      const { terms, ids } = coverage.story(tokens, !!all);
+      if (terms.size < 2 || (!all && !ids.length)) return quotes;
+      const candidates = all ?? byRowids.all(JSON.stringify(ids)) as QuoteCandidate[];
+      return rankStories(quotes, candidates, terms);
+    };
 
     // Inside a tape, or in a library small enough, score every paragraph in reach: a tape
     // is a few hundred paragraphs, the scan beats any index query, and the scorer's typo
     // tolerance comes with it. The close-match tier fills in when nothing matches outright.
-    if (scope !== null || paragraphCount() <= UNSCOPED_SCAN_MAX) {
-      const all = allParagraphCandidates(scope);
+    if (scopes || coverage.count() <= UNSCOPED_SCAN_MAX) {
+      const all = scopes ? scopes.flatMap(id => allParagraphCandidates(id)) : allParagraphCandidates(null);
+      if (shortOnly) return { tapes, quotes: preferComplete(all, []) };
       // Three or more words: the forgiving ranking, which puts the word-perfect phrase first
       // and still finds the quote with a word or two off (see scoreQuoteLoose).
-      if (tokens.length >= 3) return { tapes, quotes: rankQuotesLoose(q, all, undefined, QUOTE_ROWS, coverage.weights(tokens)).map(plain) };
-      const exact = rankQuotes(q, all);
-      return { tapes, quotes: (exact.length ? exact : rankQuotes(q, all, undefined, { allowMiss: 1 })).map(plain) };
+      if (tokens.length >= 3) {
+        const { quotes, strength } = rankQuotePassages(q, all, undefined, QUOTE_ROWS, coverage.weights(tokens));
+        return { tapes, quotes: preferComplete(all, withStories(quotes, strength, all)) };
+      }
+      return { tapes, quotes: preferComplete(all, rankQuotes(q, all)) };
     }
 
     // The whole library: scoring it per keystroke would stall the search, so the index
@@ -263,7 +290,7 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     //   in.
     // There is deliberately no any-word (OR) gate: bm25 over "the OR lord OR ..." walks
     // most of the library, which measured at over a second a keystroke on a full corpus.
-    type Hit = QuoteRow & { rel: number };
+    type Hit = QuoteCandidate & { rel: number };
     const seen = new Map<string, Hit>();
     const take = (rows: Hit[]): void => {
       for (const r of rows) if (!seen.has(`${r.msgId}:${r.ord}`)) seen.set(`${r.msgId}:${r.ord}`, r);
@@ -275,6 +302,11 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
         return []; // a MATCH string FTS5 rejects is no hits, never a failed search
       }
     };
+    // Probe complete short words literally. A longer phrase can be
+    // unique even when its shorter stem occurs thousands of times.
+    const completed = typed.length >= 3 && (pending || shortOnly) ? run(ftsFirst, phrasePrefixMatch(typed, false)) : [];
+    if (shortOnly || completed.length >= QUOTE_ROWS) return { tapes, quotes: preferComplete(completed, []) };
+
     // Ranked when the gate is narrow enough to rank in a keystroke, else spread across the
     // library, so a common word or phrase never means "the earliest tapes only".
     // The last word is a word start ("manif") unless it is already a very common whole word.
@@ -282,10 +314,10 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     // slice of a spread slow: those keep the first hits.
     const open = coverage.openEnded(tokens[tokens.length - 1]);
     const spreadable = !open || tokens[tokens.length - 1].length >= SPREAD_MIN_TOKEN;
-    const gate = (match: string): Hit[] => {
+    const gate = (match: string, spread = spreadable): Hit[] => {
       try {
         if ((ftsCappedCount.get(match) as { n: number }).n < RANK_MAX_HITS) return ftsRanked.all(match) as Hit[];
-        if (!spreadable) return ftsFirst.all(match) as Hit[];
+        if (!spread) return ftsFirst.all(match) as Hit[];
         const { lo, hi } = rowidRange.get() as { lo: number; hi: number };
         const per = SPREAD_PER_BUCKET;
         const out: Hit[] = [];
@@ -295,37 +327,64 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
         return []; // a MATCH string FTS5 rejects is no hits, never a failed search
       }
     };
+    // Search both spellings of contractions as phrases only. Adding every
+    // expanded stopword to the broad gate would walk most of the library.
+    const alternate = alternateWording(tokens);
+    if (alternate) take(run(ftsFirst, phrasePrefixMatch(alternate, false)));
     const cover = tokens.length >= 3 ? coverage.find(tokens, COVER_CANDIDATES) : null;
     if (cover) {
       const weight = new Map(cover.map((c) => [c.rowid, c.weight]));
       take((byRowids.all(JSON.stringify(cover.map((c) => c.rowid))) as (Hit & { rid: number })[]).map(({ rid, ...r }) => ({ ...r, rel: weight.get(rid) ?? 0 })));
     }
     const coverCut = !!cover && cover.length === COVER_CANDIDATES && cover[cover.length - 1].weight >= cover[0].weight - 1e-3;
+    // Three letters need not be a full word. Coverage deliberately
+    // avoids scanning all postings of a three-letter prefix, so probe
+    // just the phrase when that prefix is missing from the candidate set.
+    if (cover && !coverCut && open && tokens[tokens.length - 1].length === 3 &&
+        ![...seen.values()].some(r => (' ' + (r.ntext ?? norm(r.text))).includes(' ' + q))) {
+      take(run(ftsFirst, phrasePrefixMatch(tokens)));
+    }
     if (!cover || coverCut) {
       const phraseHits = tokens.length > 1 ? gate(phrasePrefixMatch(tokens, open)) : [];
       take(phraseHits);
-      if (seen.size < QUOTE_ROWS && tokens.length < 3) take(tokens.length > 1 ? run(ftsRanked, andMatch(tokens, open)) : gate(andMatch(tokens, open)));
+      if (phraseHits.length < QUOTE_ROWS && tokens.length < 3) {
+        take(gate(andMatch(tokens, open)));
+        // A missing term gets no FTS candidates, irrespective of how well
+        // the scorer handles typos. Require *all* corrected terms together.
+        if (!seen.size) {
+          const groups = tokens.map(t => coverage.corrections(t));
+          if (groups.some(g => g.length)) {
+            const terms = groups.map((g, i) => g.length ? g : [tokens[i]]);
+            const corrected = terms.map(g => '(' + g.map(t => ftsTerm(t, false)).join(' OR ') + ')').join(' AND ');
+            take(gate(corrected));
+          }
+        }
+      }
       if (tokens.length >= 3 && !phraseHits.length && !cover) {
         const pieces = piecesMatch(tokens);
         if (pieces) take(run(ftsPieces, pieces));
       }
     }
-    const rank = (opts?: { allowMiss: number }): QuoteRow[] => {
-      const rows = [...seen.values()];
+    const rank = (rows: Hit[]): { quotes: QuoteRow[]; strength: number } => {
       const rel = new Map(rows.map((h) => [`${h.msgId}:${h.ord}`, h.rel]));
-      return tokens.length >= 3 ? rankQuotesLoose(q, rows, rel, QUOTE_ROWS, coverage.weights(tokens)) : rankQuotes(q, rows, rel, opts);
+      return tokens.length >= 3 ? rankQuotePassages(q, rows, rel, QUOTE_ROWS, coverage.weights(tokens)) : { quotes: rankQuotes(q, rows, rel), strength: 0 };
     };
-    let quotes = rank();
-    if (!quotes.length && tokens.length >= 3) {
+    let ranked = rank([...seen.values()]);
+    if (!ranked.quotes.length && tokens.length >= 3) {
       // Only words of 4+ letters gate it, and at least two of them: a pair like
       // "the AND her" matches most of the library.
       const longest = tokens.filter((t) => t.length >= 4).sort((a, b) => b.length - a.length).slice(0, 3);
       if (longest.length >= 2) {
-        take(run(ftsRanked, anyTwoOfMatch(longest.map((t) => [t]))));
-        quotes = rank({ allowMiss: 1 });
+        // A multi-prefix OR materializes its expansions on every seek.
+        // Never repeat that work for each slice of a broad result set.
+        // Already-scored rows had no match, and scoring a row does
+        // not depend on the other candidates in the batch.
+        const extra = gate(anyTwoOfMatch(longest.map((t) => [t])), false)
+          .filter(r => !seen.has(`${r.msgId}:${r.ord}`));
+        if (extra.length) ranked = rank(extra);
       }
     }
-    return { tapes, quotes: quotes.map(plain) };
+    return { tapes, quotes: preferComplete(completed, withStories(ranked.quotes, ranked.strength)) };
   };
 
   const addImported = (r: MessageImportResult): MessageMeta[] => {
@@ -333,15 +392,10 @@ export function createMessagesRepo(db: Database.Database): MessagesRepo {
     const tapeNo = parseTapeNo(r.tapeNo) ?? r.tapeNo;
     const txn = db.transaction(() => {
       upsertMessage.run(id, tapeNo, r.title, r.date, 0, 'local', Date.now());
-      deleteOldFts.run(id);
-      deleteParagraphs.run(id);
-      r.paragraphs.forEach((p, ord) => {
-        insertParagraph.run(id, ord, p.label, p.text);
-        insertFts.run(id, ord, norm(p.text));
-      });
+      tapesRevision.bump();
+      writeSermon(id, r.paragraphs);
     });
     txn();
-    libraryChanged();
     return listMeta();
   };
 

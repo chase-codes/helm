@@ -334,11 +334,13 @@ app.whenReady().then(() => {
   const installer = createBibleInstaller(biblesRepo, broadcastAll(CH.biblesProgress))
 
   const messagesRepo = createMessagesRepo(db)
-  const searchMessages = createSearchRunner(() => spawnSearchWorker({ workerData: { dbPath: backupPaths.dbPath } }), messagesRepo.search)
+  const messageSearch = createSearchRunner(() =>
+    spawnSearchWorker({ workerData: { dbPath: backupPaths.dbPath } })
+  )
   // The first quote search starts the worker and reads the library's word list (about a
   // third of a second on the full tape library). Do that shortly after launch, in the
   // background, so the operator's first search mid-service is as quick as the rest.
-  setTimeout(() => void searchMessages('warm up the words', null).catch(() => {}), 4000)
+  setTimeout(messageSearch.warmUp, 4000)
   // The same for verse search: its word list is built from the translation on first use
   // (about a third of a second for a whole Bible), so build it for the translation the
   // operator reads from before they type a word.
@@ -423,12 +425,12 @@ app.whenReady().then(() => {
     screenLook,
     installer,
     messagesRepo,
-    searchMessages,
+    searchMessages: messageSearch.search,
     messagesScheduleRepo,
     notesImport: createNotesImport({
       bibles: biblesRepo,
       messages: messagesRepo,
-      searchMessages,
+      searchMessages: messageSearch.background,
       schedule: scheduleRepo,
       quoteSchedule: messagesScheduleRepo
     }),

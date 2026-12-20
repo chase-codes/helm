@@ -297,6 +297,66 @@ describe('MessageSearchRail — results from the keyboard', () => {
     expect(r.quoteRows[0].onDoubleClick).not.toHaveBeenCalled()
   })
 
+  it.each([{ stale: true }, { blocked: true }])('blocks both pointer and keyboard gestures while %o', (guard) => {
+    const r = rows()
+    render(<MessageSearchRail {...baseProps} q="faith" {...r} {...guard} />)
+    for (const button of document.querySelectorAll('[data-msg-result]')) {
+      fireEvent.click(button)
+      fireEvent.doubleClick(button)
+    }
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })
+    for (const row of [...r.tapeRows, ...r.quoteRows]) {
+      expect(row.onClick).not.toHaveBeenCalled()
+      expect(row.onDoubleClick).not.toHaveBeenCalled()
+    }
+  })
+
+  it('does not take on a held Enter or one composing a word', () => {
+    const r = rows()
+    render(<MessageSearchRail {...baseProps} q="faith" {...r} />)
+    fireEvent.keyDown(box(), { key: 'Enter', repeat: true, shiftKey: true })
+    fireEvent.keyDown(box(), { key: 'Enter', isComposing: true, shiftKey: true })
+    expect(r.quoteRows[0].onDoubleClick).not.toHaveBeenCalled()
+  })
+
+  it('keeps keys on a focused result local, even when another row has the highlight', () => {
+    const r = rows()
+    const page = vi.fn()
+    render(<div onKeyDown={page}><MessageSearchRail {...baseProps} q="faith" {...r} /></div>)
+    const tape = screen.getByText('Faith').closest('button')!
+    fireEvent.keyDown(tape, { key: 'Enter' })
+    expect(r.tapeRows[0].onClick).toHaveBeenCalledTimes(1)
+    expect(r.quoteRows[0].onClick).not.toHaveBeenCalled()
+    fireEvent.keyDown(tape, { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(screen.getByText('¶2').closest('button'))
+    expect(page).not.toHaveBeenCalled()
+  })
+
+  it('keeps the first quote in reach for common words and makes more tapes accessible', () => {
+    const r = rows()
+    const tapeRows = Array.from({ length: 400 }, (_, i) => ({ ...r.tapeRows[0], id: String(i), title: `Tape ${i}` }))
+    render(<MessageSearchRail {...baseProps} q="faith" {...r} tapeRows={tapeRows} />)
+    expect(highlighted()).toBe('3')
+    expect(document.querySelectorAll('[data-msg-result]')).toHaveLength(5)
+    fireEvent.click(screen.getByRole('button', { name: 'Show more tapes (397)' }))
+    expect(document.activeElement).toBe(screen.getByText('Tape 3').closest('button'))
+    expect(document.querySelectorAll('[data-msg-result]')).toHaveLength(17)
+  })
+
+  it('keeps late tape rows mounted through a scope change for the second click', () => {
+    const r = rows()
+    const tapeRows = Array.from({ length: 10 }, (_, i) => ({ ...r.tapeRows[0], id: String(i), title: `Tape ${i}` }))
+    const view = render(<MessageSearchRail {...baseProps} q="faith" tapeRows={tapeRows} />)
+    const row = screen.getByText('Tape 8').closest('button')!
+    fireEvent.click(row)
+    view.rerender(<MessageSearchRail {...baseProps} q="faith" tapeRows={tapeRows} scopePending />)
+    fireEvent.doubleClick(row)
+    expect(r.tapeRows[0].onDoubleClick).toHaveBeenCalledOnce()
+    view.rerender(<MessageSearchRail {...baseProps} q="faith" {...r} tapeRows={tapeRows} scopeLabel="Tape 8" />)
+    expect(row.isConnected).toBe(true)
+  })
+
   it('a resting pointer does not take the highlight, a moving one does', () => {
     render(<MessageSearchRail {...baseProps} q="faith" {...rows()} />)
     const third = document.querySelector('[data-msg-result="2"]') as HTMLElement
@@ -360,4 +420,17 @@ describe('MessageSearchRail — results from the keyboard', () => {
     const hits = document.querySelectorAll('[data-hit]')
     expect(Array.from(hits).map((el) => el.textContent)).toEqual(['Rapture'])
   })
+})
+
+it('keeps Enter and arrows on search controls away from page transport, even while pending', () => {
+  const page = vi.fn()
+  render(<div onKeyDown={page}>
+    <MessageSearchRail {...baseProps} q="faith" stale scopeLabel="Faith" add={{label:'+ Add ¶1',planned:false,onAdd:vi.fn()}} />
+  </div>)
+  for (const button of screen.getAllByRole('button')) {
+    expect(fireEvent.keyDown(button, {key:'Enter'})).toBe(true)
+    expect(fireEvent.keyDown(button, {key:'Enter',repeat:true})).toBe(false)
+    fireEvent.keyDown(button, {key:'ArrowDown'})
+  }
+  expect(page).not.toHaveBeenCalled()
 })

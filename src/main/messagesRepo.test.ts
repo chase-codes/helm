@@ -260,7 +260,7 @@ describe('messagesRepo', () => {
 
     it('hands the renderer plain rows, without the scorer\'s working columns', () => {
       big({ 77: 'as the eagle stirreth her nest and fluttereth over her young' });
-      expect(Object.keys(r.search('the eagle stirreth her nest', null).quotes[0]).sort()).toEqual(['label', 'msgId', 'ord', 'tapeNo', 'text', 'title']);
+      expect(Object.keys(r.search('the eagle stirreth her nest', null).quotes[0]).sort()).toEqual(['label', 'matchStart', 'matchWords', 'msgId', 'ord', 'tapeNo', 'text', 'title']);
     });
 
     it('ranks the exact word above longer words that start with it', () => {
@@ -289,4 +289,62 @@ it('indexes paragraphs norm()-tokenized so apostrophe words hit the FTS gate', (
   r.installSermon('m1', [{ label: '1', text: "I'd rather have Jesus in my heart" }]);
   const n = (db.prepare(`SELECT count(*) AS n FROM paragraph_fts WHERE paragraph_fts MATCH '"id"*'`).get() as { n: number }).n;
   expect(n).toBe(1);
+});
+
+describe('Message operator lookups', () => {
+  function setup(large = false): MessagesRepo {
+    const r = repo();
+    for (const suffix of ['M', 'E']) {
+      r.installTape({ id: suffix, tapeNo: '63-0324' + suffix, title: 'Heavenly Restoration', date: 'March 24, 1963', durationS: 1 }, [
+        { label: 'E-1', text: 'He is risen. I am that I am.' },
+        { label: '76', text: 'The congregation assembled. I don’t believe that story.' },
+        { label: '77', text: 'Heavenly restoration. I do not believe otherwise.' },
+      ]);
+    }
+    if (large) r.installTape({ id: 'old', tapeNo: '50-0311', title: 'Other', date: '', durationS: 1 },
+      Array.from({length: UNSCOPED_SCAN_MAX + 1}, (_, i) => ({ label: String(i), text: 'A different voice.' })));
+    return r;
+  }
+
+  it('looks up printed labels, including imports and non-ordinal numbers, without escaping a chip', () => {
+    const r = setup();
+    for (const q of ['76', '#76', '¶76', 'paragraph 76', '63-0324M:76']) {
+      expect(r.search(q, 'M')).toMatchObject({ quotes: [expect.objectContaining({msgId: 'M', ord: 1, matchWords: []})] });
+    }
+    expect(r.search('63', 'M').tapes).toHaveLength(2);
+    expect(r.search('63-0324 E-1', null).quotes).toHaveLength(2);
+    expect(r.search('e-1', 'E').quotes[0].ord).toBe(0);
+    expect(r.search('63-0324E ¶76', 'M').quotes).toEqual([]);
+    expect(r.search('63-0324 #76', null).quotes.map(p => p.msgId).sort()).toEqual(['E', 'M']);
+    expect(r.search('63-0324E congregation', null).quotes.map(p => p.msgId)).toEqual(['E']);
+    expect(r.search('63-0324E', null).quotes).toEqual([]);
+    expect(r.search('heavenly restoration', 'M').quotes.map(p => p.label)).toEqual(['77']);
+  });
+
+  it('finds short quotes and contractions in either direction on both candidate paths', () => {
+    const r = setup(true);
+    r.installTape({ id: 'short', tapeNo: '65-1112', title: 'Also', date: '', durationS: 1 }, [{ label:'2',text:'I am that I do.' }]);
+    for (const scope of [null, 'E']) {
+      for (const q of ['he is risen', 'i am that i am', 'he is ris']) expect(r.search(q, scope).quotes[0].label).toBe('E-1');
+      const expanded = r.search('i do not believe that story', scope).quotes[0];
+      expect(expanded.label).toBe('76');
+      expect(expanded.matchWords).toContain('dont');
+      expect(expanded.matchStart).toBe(expanded.text.indexOf('I don'));
+      expect(r.search("I don't believe otherwise", scope).quotes[0].label).toBe('77');
+    }
+  });
+
+  it('rescues a missing term even for a short global search, without allowing other words to disappear', () => {
+    const r = setup(true);
+    for (const q of ['congregtion', 'congregation assembeld', 'ocngregation assembled', 'the congregation assembeld']) {
+      expect(r.search(q, null).quotes[0].label).toBe('76');
+    }
+    r.installTape({ id: 'short', tapeNo: '50-0312', title: 'Short', date: '', durationS: 1 }, [
+      ...Array.from({length: 400}, (_, i) => ({ label: String(i), text: 'God bless her.' })),
+      { label: 'later', text: 'God bless us. I am he.' }
+    ]);
+    expect(r.search('god bless us', null).quotes[0].label).toBe('later');
+    expect(r.search('i am he', null).quotes[0].label).toBe('later');
+    expect(r.search('congregtion xyzzy', null).quotes).toEqual([]);
+  });
 });

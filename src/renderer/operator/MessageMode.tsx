@@ -2,6 +2,7 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -17,9 +18,9 @@ import { useDebouncedSearch } from './useDebouncedSearch';
 import { buildQuoteSlide, keyForMessageQuote } from '../../shared/message/slides';
 import { isQueuedBehind, sameFlow } from '../../shared/presentation/core';
 import { norm } from '../../shared/search/fuzzy';
-import { highlightTokens, snippetAround } from '../../shared/search/highlight';
+import { messageHit, type QuoteTarget } from './messageHit';
 import { clampPart, partBetween, samePart, splitSentences, type QuotePart } from '../../shared/message/sentences';
-import { paragraphScreens, quoteScreens, screenHolding, screenIndexOf } from '../../shared/message/screens';
+import { paragraphScreens, quoteScreens, screenIndexOf } from '../../shared/message/screens';
 import type { Message, MessageMeta, QuoteRow, QuoteScheduleItem, Slide, TapeRow } from '../../shared/types';
 import { MessageSearchRail, type MsgQuoteRow, type MsgScheduleRow, type MsgTapeRow } from './MessageSearchRail';
 import { ParagraphRail } from './ParagraphRail';
@@ -75,6 +76,7 @@ export type MessageKeyRef = MutableRefObject<MessageKeyHandler | null>;
 export interface MessageModeProps {
   themeMode: ThemeMode;
   messageKeyRef: MessageKeyRef;
+  modalOpen?: boolean;
   active: boolean;
   track: SermonTrack;
   setTrack: (t: SermonTrack) => void;
@@ -90,37 +92,56 @@ export interface MessageModeProps {
   scheduleRevision?: number;
 }
 
-/** Shorter than the other search boxes' wait: a quote search runs on its own worker thread
- * and answers in about 40 ms on the full tape library, so the results can keep up with the
- * typing instead of trailing it. */
-export const MESSAGE_SEARCH_DEBOUNCE_MS = 70;
+// Leave room for the worker reply and render before the next keystroke.
+// In the 90 ms/key typing trial, 70 ms often left an obsolete reply.
+export const MESSAGE_SEARCH_DEBOUNCE_MS = 45;
 
 /** Message track: a single left rail (track tabs + search/scope the tape corpus, owned
  * here rather than split across SchedulePanel and a sibling MessageSearchRail column —
  * see TrackTabs/MessageSearchRail doc comments), the cued quote as the center hero, and
  * the current tape's paragraphs (planned quotes highlighted) on the right. Ported
  * character-exact from Lectern.pretty.html's `trackIsMessage` branch. */
-export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack, leftPanel, rightPanel, onOpenSettings, scheduleRevision = 0 }: MessageModeProps): JSX.Element {
+export function MessageMode({ themeMode, messageKeyRef, modalOpen = false, active, track, setTrack, leftPanel, rightPanel, onOpenSettings, scheduleRevision = 0 }: MessageModeProps): JSX.Element {
   const T = useContext(ThemeCtx);
   const dark = themeMode === 'dark';
   const { output, liveKey, liveSnap } = usePresentationState();
   // Staleness guard for the double-click take that resolves a tape first (#58).
-  const beginTake = useTakeGuard(output);
+  const claimTake = useTakeGuard(output);
+  const [loadingQuote, setLoadingQuote] = useState<Promise<Message | null> | null>(null);
+  const beginTake = (): (() => boolean) => {
+    setLoadingQuote(null);
+    return claimTake();
+  };
 
   const [list, setList] = useState<MessageMeta[]>([]);
   const [msgId, setMsgId] = useState('');
   const [msg, setMsg] = useState<Message | null>(null);
   const [msgIdx, setMsgIdx] = useState(0);
-  const [q, setQ] = useState('');
+  // Identity, not string equality: editing A → B → A must still wait for the
+  // new reply, even when B never made it through the debounce.
+  const [request, setRequest] = useState<{ q: string; scope: string | null }>({ q: '', scope: null });
+  const { q, scope } = request;
+  const blocked = !active || track !== 'message' || modalOpen;
+  useLayoutEffect(() => {
+    if (blocked) claimTake();
+  }, [blocked, claimTake]);
+  const setQ = (value: string): void => {
+    beginTake();
+    setRequest({ q: value, scope });
+  };
+  const [scopeRow, setScopeRow] = useState<TapeRow | null>(null);
+  const setScope = (id: string | null): void => {
+    beginTake();
+    if (id !== scope) setRequest({ q, scope: id });
+  };
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const [scope, setScope] = useState<string | null>(null);
   const [schedule, setSchedule] = useState<QuoteScheduleItem[]>([]);
   // A quote picked from the tape that is on screen (2026-10-12 default for the question the
   // signals plan left open). Main's `applyCue` follows a same-flow cue onto the screen, so
   // moving the cursor there would jump the projector, the jump decision 3 removed from
   // Scripture. It is lined up instead; Go live, Enter or a double click takes it.
   const [queuedQuote, setQueuedQuote] = useState<{
-    msgId: string; ord: number; title: string; part: QuotePart | null; text: string | undefined; screen?: number;
+    msgId: string; ord: number; title: string; part: QuotePart | null; text: string | undefined; target?: QuoteTarget;
   } | null>(null);
   // "Show only this part": the sentences of the cued paragraph the operator picked in the
   // hero. Stored with the paragraph it belongs to, so a stale part can never apply to
@@ -136,14 +157,13 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   // do. `screenAt` is which screen the cursor is on (absent = the first); `wholeAt` is the
   // operator's "Whole paragraph", which shows it all at once. Both name their paragraph, as
   // `partPick` does, so neither can leak into another one.
-  const [screenAt, setScreenAt] = useState<{ msgId: string; ord: number; idx: number } | null>(null);
+  const [screenAt, setScreenAt] = useState<{ msgId: string; ord: number; idx: number; sentence?: number } | null>(null);
   const [wholeAt, setWholeAt] = useState<{ msgId: string; ord: number } | null>(null);
   // Carries the `scope` the results were FETCHED for, not just the rows: the quote rows are
   // titled and headed differently depending on the scope, so rendering one round trip's
   // quotes under another round trip's scope mislabels them (see quoteRows below).
-  const [searchRes, setSearchRes] = useState<{ q: string; scope: string | null; tapes: TapeRow[]; quotes: QuoteRow[] }>({
-    q: '',
-    scope: null,
+  const [searchRes, setSearchRes] = useState<{ request: typeof request; tapes: TapeRow[]; quotes: QuoteRow[]; failed?: boolean }>({
+    request,
     tapes: [],
     quotes: []
   });
@@ -237,7 +257,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   // state) while msgId is still empty pre-load — `liveMsg` below already reads as null
   // in that case since no fetched `msg.id` will ever equal ''.
   useEffect(() => {
-    if (!msgId) return;
+    if (!msgId || msg?.id === msgId) return;
     let live = true;
     void window.helm.message
       .get(msgId)
@@ -248,7 +268,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
     return () => {
       live = false;
     };
-  }, [msgId]);
+  }, [msgId, msg?.id]);
 
   // Tape/quote search, scoped to `scope` when set. Skips the fetch (without touching
   // state) while `q` is empty — consumers below gate all three row lists on `hasSearch`
@@ -259,9 +279,13 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
     void window.helm.message
       .search(query, scope)
       .then((r) => {
-        if (stillWanted()) setSearchRes({ q: query, scope, ...r });
+        if (stillWanted()) setSearchRes({ request, ...r });
       })
-      .catch(console.error);
+      .catch((err: unknown) => {
+        if (!stillWanted()) return;
+        console.error(err);
+        setSearchRes({ request, tapes: [], quotes: [], failed: true });
+      });
   }, MESSAGE_SEARCH_DEBOUNCE_MS);
 
   // `msg` is fetched async and keyed by `msgId`; right after switching tapes there's a
@@ -352,6 +376,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   // first screen's Previous is the previous paragraph's LAST screen. From a hand-picked
   // part, Next goes to the first screen after it. Whole paragraph steps by paragraph.
   const stepPara = (dir: 1 | -1): void => {
+    beginTake();
     if (!liveMsg) return;
     setPendingPick(null);
     if (!wholeChosen && curScreens.length > 1) {
@@ -401,48 +426,50 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   // Nothing else here is deferred or timed.
   // `part` travels with the quote: a schedule row filed as an excerpt cues as that excerpt,
   // and anything else (a search hit, a tape) lands on the whole paragraph.
-  // A whole-paragraph row for the paragraph already cued leaves its screen alone: picking
-  // the quote on screen 2 must not send it back to screen 1.
-  // `screen` lands a long paragraph on that screen (a search hit's) instead of its first.
-  const selectQuote = (id: string, ord: number, part: QuotePart | null = null, screen = 0): void => {
+  // A schedule row for the current paragraph keeps its screen. A search result
+  // explicitly names the screen to cue, even within the very same paragraph.
+  const selectQuote = (id: string, ord: number, part: QuotePart | null = null, target?: QuoteTarget): void => {
     const same = id === msgId && ord === msgIdx;
     setMsgId(id);
     setMsgIdx(ord);
     setPendingPick(null);
     setPartPick(part ? { msgId: id, ord, part, anchor: part.from } : null);
-    if (!same || part) {
-      setScreenAt(screen && !part ? { msgId: id, ord, idx: screen } : null);
+    if (!same || part || target) {
+      setScreenAt(target ? { msgId: id, ord, idx: target.screen, sentence: target.sentence } : null);
       setWholeAt(null);
     }
   };
 
-  // Double-click a search/schedule row (#58). The row may name a tape other than the one
-  // loaded in `liveMsg`, and paragraphs only arrive with the message — so resolve it
-  // first, then take. Reuses the already-loaded message when the ids match to spare the
-  // round trip. `takeParagraphLive` builds the key and slide from the RESOLVED message
-  // argument, not from component state, so a late fetch can only ever take ITS OWN tape's
-  // slide — but taking it at all can still be wrong, because `take` starts projecting and
-  // never stops: the operator may have taken the screen down, or double-clicked something
-  // else, while this was in flight. `beginTake` is the guard for that.
-  const activateQuote = (id: string, ord: number, part: QuotePart | null = null, screen = 0): void => {
-    setQueuedQuote(null);
-    const same = !part && id === msgId && ord === msgIdx;
-    selectQuote(id, ord, part, screen);
-    // Claim the take BEFORE branching, cached path included: that is what cancels an
-    // earlier double-click still waiting on its own fetch (see useTakeGuard).
-    const wanted = beginTake();
-    if (liveMsg && liveMsg.id === id) {
-      // The paragraph already cued goes up as it is cued (its screen, or whole).
-      if (same) takeParagraphLive(liveMsg, ord, shownPart, wholeChosen);
-      else takeParagraphLive(liveMsg, ord, part, false, screen);
+  // Keep the previous cue visible but disarm Go live until the chosen
+  // paragraph arrives. An older reply must never rearm a newer request.
+  const resolveQuote = (id: string, commit: (m: Message | null) => void): void => {
+    if (liveMsg?.id === id) {
+      commit(liveMsg);
       return;
     }
-    void window.helm.message
-      .get(id)
-      .then((m) => {
-        if (m && wanted()) takeParagraphLive(m, ord, part, false, screen);
-      })
-      .catch(console.error);
+    const load = window.helm.message.get(id);
+    setLoadingQuote(load);
+    void load.then(commit).catch(console.error).finally(() => {
+      setLoadingQuote(current => current === load ? null : current);
+    });
+  };
+
+  const activateQuote = (id: string, ord: number, part: QuotePart | null = null, target?: QuoteTarget): void => {
+    if (blocked) return;
+    // A cue in the live tape can itself change the output. Wait for the
+    // same guarded fetch before moving either the cursor or the screen.
+    const wanted = beginTake();
+    const commit = (m: Message | null): void => {
+      if (!wanted() || m?.id !== id || !m.paragraphs[ord]) return;
+      const same = !target && !part && id === msgId && ord === msgIdx;
+      const slide = same ? quoteSlideFor(m, ord, shownPart, wholeChosen) : quoteSlideFor(m, ord, part, false, target?.screen);
+      if (target && slide.text !== target.text) return;
+      setQueuedQuote(null);
+      setMsg(m);
+      selectQuote(id, ord, part, target);
+      window.helm.presentation.take(keyForMessageQuote(id, ord), slide);
+    };
+    resolveQuote(id, commit);
   };
 
   // The small slide under the picker (rule 10): what Go live would put up. A pick marked
@@ -454,13 +481,15 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
       : buildQuoteSlide(liveMsg, msgIdx, shownPart, screenOf);
 
   const goLive = (): void => {
+    if (blocked || loadingQuote) return;
+    beginTake();
     if (pending) {
       // The cue effect hot-updates the screen with the committed part.
       commitPending();
       return;
     }
     if (inTapeQueued) {
-      activateQuote(inTapeQueued.msgId, inTapeQueued.ord, inTapeQueued.part, inTapeQueued.screen);
+      activateQuote(inTapeQueued.msgId, inTapeQueued.ord, inTapeQueued.part, inTapeQueued.target);
       return;
     }
     // Same stop SermonMode/SongsMode make (#85): when the cued quote is already on screen
@@ -472,6 +501,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   };
 
   const activateParagraph = (ord: number): void => {
+    beginTake();
     if (!liveMsg) return;
     if (ord === msgIdx) {
       takeParagraphLive(liveMsg, ord, shownPart, wholeChosen);
@@ -490,6 +520,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   // while this quote is live the screen follows the pick (the hint under the quote says so).
   // Picking every sentence is the whole paragraph again, so `clampPart` hands back null.
   const pickSentence = (i: number, shift: boolean): void => {
+    beginTake();
     const base =
       pending ??
       (curPart && partPick ? { part: curPart, anchor: partPick.anchor } : shownPart ? { part: shownPart, anchor: shownPart.from } : null);
@@ -505,6 +536,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   // Double-click: inside the marked or cued range it takes that range, anywhere else just
   // the sentence clicked.
   const takeSentence = (i: number): void => {
+    beginTake();
     if (!liveMsg) return;
     const shown = pending ? pending.part : shownPart;
     const part = shown && i >= shown.from && i <= shown.to ? shown : clampPart({ from: i, to: i }, curSentences.length);
@@ -512,39 +544,62 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
     takeParagraphLive(liveMsg, msgIdx, part, part === null);
   };
   const wholeParagraph = (): void => {
+    beginTake();
     if (cuedIsLive && liveKey === curKey) setPendingPick(shownPart ? { msgId, ord: msgIdx, part: null, anchor: 0 } : null);
     else applyPick(null, 0);
   };
 
   const takeDown = (): void => {
+    beginTake();
     window.helm.presentation.setOutput('black');
   };
 
   const scopeToTape = (id: string): void => {
+    setScopeRow(searchRes.tapes.find(t => t.id === id) ?? null);
     setScope(id);
-    // Re-scoping to the tape already loaded leaves the cursor, and so its part, alone.
-    if (id !== msgId) setPartPick(null);
+    // Scoping back to the tape on screen while another tape is cued must
+    // never hot-update its live excerpt to the first screen of that paragraph.
+    if (output === 'live' && sameFlow(liveKey, keyForMessageQuote(id, 0))) return;
+    setQueuedQuote(null);
+    setPendingPick(null);
+    if (id !== msgId || msgIdx !== 0) {
+      setPartPick(null);
+      setScreenAt(null);
+      setWholeAt(null);
+    }
     setMsgId(id);
-    // Scoping to the tape on screen must not jump it back to its first paragraph: the
-    // cursor lands on the paragraph already showing instead.
-    const liveOrd = output === 'live' && liveKey && sameFlow(liveKey, keyForMessageQuote(id, 0))
-      ? Number(liveKey.slice(liveKey.lastIndexOf(':') + 1))
-      : 0;
-    setMsgIdx(liveOrd);
+    setMsgIdx(0);
   };
   // A single click on a quote row (search result or quote schedule). Queues instead of
   // moving the cursor when the quote is in the tape on screen; clicking the quote already
   // there, or the queued one again, clears the queue.
-  const pickQuote = (id: string, ord: number, title: string, part: QuotePart | null, text: string | undefined, screen = 0): void => {
+  const pickQuote = (id: string, ord: number, title: string, part: QuotePart | null, text: string | undefined, target?: QuoteTarget): void => {
+    if (blocked) return;
+    const wanted = beginTake();
+    setPendingPick(null);
     const key = keyForMessageQuote(id, ord);
-    if (output === 'live' && sameFlow(liveKey, key) && !onScreen(key, text)) {
+    if (output === 'live' && sameFlow(liveKey, key)) {
+      // Even two screens of the same paragraph have the same key. Compare
+      // their words before allowing a click to alter the live cursor.
       setQueuedQuote((cur) =>
-        cur && cur.msgId === id && cur.ord === ord && samePart(cur.part, part) ? null : { msgId: id, ord, title, part, text, screen }
+        onScreen(key, text) || (cur && cur.msgId === id && cur.ord === ord && samePart(cur.part, part) && cur.text === text)
+          ? null
+          : { msgId: id, ord, title, part, text, target }
       );
       return;
     }
     setQueuedQuote(null);
-    selectQuote(id, ord, part, screen);
+    if (!target) {
+      selectQuote(id, ord, part);
+      return;
+    }
+    const cue = (m: Message | null): void => {
+      if (!wanted() || m?.id !== id || !m.paragraphs[ord]) return;
+      if (quoteSlideFor(m, ord, part, false, target.screen).text !== target.text) return;
+      setMsg(m);
+      selectQuote(id, ord, part, target);
+    };
+    resolveQuote(id, cue);
   };
 
   // Take-down turns the queued quote into the cursor, so the hero (and the leader, via the
@@ -555,12 +610,16 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
     setPrevOutput(output);
     if (prevOutput === 'live' && output !== 'live' && queuedQuote) {
       setQueuedQuote(null);
-      selectQuote(queuedQuote.msgId, queuedQuote.ord, queuedQuote.part, queuedQuote.screen);
+      selectQuote(queuedQuote.msgId, queuedQuote.ord, queuedQuote.part, queuedQuote.target);
     }
   }
   if (output === 'live' && queuedQuote && !inTapeQueued) setQueuedQuote(null);
-  const clearScope = (): void => setScope(null);
+  const clearScope = (): void => {
+    setScope(null);
+    searchInputRef.current?.focus();
+  };
   const showPara = (ord: number): void => {
+    beginTake();
     if (ord !== msgIdx) {
       setPartPick(null);
       setPendingPick(null);
@@ -575,11 +634,18 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   // closures, mirroring SermonMode's own keyHandlerRef-registration effect. LAYOUT effect
   // for the same reason that one is: an imperative handle must not lag its commit.
   useLayoutEffect(() => {
-    if (!active) return;
+    if (blocked) return;
     messageKeyRef.current = {
       onArrow: stepPara,
-      onGoLive: goLive,
+      onGoLive: () => {
+        if (norm(q) && (searchRes.request !== request || searchRes.failed)) return;
+        goLive();
+      },
       onEscape: () => {
+        if (loadingQuote) {
+          beginTake();
+          return true;
+        }
         if (pending) {
           setPendingPick(null);
           return true;
@@ -668,7 +734,9 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   const cueTitle = liveMsg && heroLabel ? `Tape ${liveMsg.tapeNo} — ${heroLabel}` : '';
   const quoteText = curPara?.text ?? '';
 
-  const scopeTitle = scope ? (list.find((m) => m.id === scope)?.title ?? null) : null;
+  // A tape installed after mount can appear in search before list() refreshes.
+  const scopedTape = scope ? (list.find(m => m.id === scope) ?? scopeRow) : null;
+  const scopeTitle = scopedTape ? `${scopedTape.tapeNo} · ${scopedTape.title}` : null;
 
   // Gated on `hasSearch` (rather than relying on `searchRes` being reset) so a stale
   // result from a just-cleared query never renders — see the search effect's comment.
@@ -705,27 +773,33 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   // which states that quotes from other tapes belong to this one. Better to show no quotes
   // for one round trip. The tape rows deliberately stay ungated: they are the same rows
   // either way, and unmounting them mid-gesture is what killed the double-click.
-  // Message quotes are scored on the words as written, so the bold marks skip the KJV
-  // wording fold the Scripture results use.
-  const queryTokens = norm(q).split(' ').filter(Boolean);
-  const quoteRows: MsgQuoteRow[] = hasSearch && searchRes.scope === scope
-    ? searchRes.quotes.map((r) => ({
-        id: `${r.msgId}:${r.ord}`,
-        title: scope ? `¶${r.label}` : `${r.title} — ¶${r.label}`,
-        tapeNo: scope ? undefined : r.tapeNo,
-        preview: r.text,
-        // A paragraph can run to hundreds of words and the row shows two lines: start the
-        // preview just before the first matched word, so the row shows WHY it matched.
-        previewSegs: highlightTokens(snippetAround(r.text, queryTokens, 36, { modern: false }), queryTokens, { modern: false, strict: true }),
-        isQueued: inTapeQueued?.msgId === r.msgId && inTapeQueued.ord === r.ord && inTapeQueued.part === null,
-        // Already what Go live would put up: Enter on it again takes it.
-        isCued: r.msgId === msgId && r.ord === msgIdx && curPart === null && !inTapeQueued,
-        // No words to compare: a whole paragraph is on screen whichever of its screens is up.
-        // A long paragraph lands on the screen holding the words that matched.
-        onClick: () => pickQuote(r.msgId, r.ord, `Tape ${r.tapeNo} · ¶${r.label}`, null, undefined, screenHolding(r.text, queryTokens)),
-        onDoubleClick: () => activateQuote(r.msgId, r.ord, null, screenHolding(r.text, queryTokens))
-      }))
+  const stale = hasSearch && searchRes.request !== request;
+  const scopePending = stale && searchRes.request.q === q && searchRes.request.scope !== scope;
+  // Preview work is per reply, never per keystroke, hover or presentation broadcast.
+  const prepared = useMemo(() => {
+    const tokens = norm(searchRes.request.q).split(' ').filter(Boolean);
+    return searchRes.quotes.map((r) => ({ r, ...messageHit(r, tokens) }));
+  }, [searchRes]);
+  const quoteRows: MsgQuoteRow[] = hasSearch && searchRes.request.scope === scope
+    ? prepared.map(({ r, target, preview }) => {
+        const current = r.msgId === msgId && r.ord === msgIdx && curPart === null &&
+          target.screen === screenIdx && heroSlide?.text === target.text && !inTapeQueued && !pending;
+        return {
+          id: `${r.msgId}:${r.ord}`,
+          title: scope ? `¶${r.label}` : `${r.title} — ¶${r.label}`,
+          tapeNo: scope ? undefined : r.tapeNo,
+          preview: r.text,
+          previewSegs: preview,
+          isLive: onScreen(keyForMessageQuote(r.msgId, r.ord), target.text),
+          isQueued: (current && queued) || (inTapeQueued?.msgId === r.msgId && inTapeQueued.ord === r.ord &&
+            inTapeQueued.part === null && (inTapeQueued.target?.screen ?? 0) === target.screen),
+          isCued: current,
+          onClick: () => pickQuote(r.msgId, r.ord, `Tape ${r.tapeNo} · ¶${r.label}`, null, target.text, target),
+          onDoubleClick: () => activateQuote(r.msgId, r.ord, null, target)
+        };
+      })
     : [];
+  const currentHit = !stale && hasSearch ? searchRes.quotes.find((r) => r.msgId === msgId && r.ord === msgIdx) : undefined;
   const scheduleRows: MsgScheduleRow[] = schedule.map((it) => {
     const itPart = it.part ?? null;
     const isCurrent = it.msgId === msgId && it.ord === msgIdx && samePart(itPart, curPart);
@@ -763,7 +837,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
   const rootStyle: CSSProperties = { flex: 1, minWidth: 0, minHeight: 0, display: 'flex', gap: '1px', background: T.hairline };
   const railStyle: CSSProperties = { width: `${leftPanel.width}px`, flexShrink: 0, background: T.panel, display: 'flex', flexDirection: 'column', minHeight: 0 };
   return (
-    <div style={rootStyle}>
+    <div style={rootStyle} inert={blocked}>
       <div style={railStyle} data-tour="message-rail">
         <div style={{ padding: '12px 12px 10px', flexShrink: 0 }}>
           <TrackTabs theme={T} track={track} setTrack={setTrack} />
@@ -773,8 +847,11 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
           inputRef={searchInputRef}
           q={q}
           onQChange={setQ}
-          stale={hasSearch && (searchRes.q !== q || searchRes.scope !== scope)}
-          resultsFor={`${searchRes.scope ?? ''}\n${searchRes.q}`}
+          blocked={blocked}
+          stale={stale && !scopePending}
+          scopePending={scopePending}
+          failed={searchRes.failed}
+          resultsFor={`${searchRes.request.scope ?? ''}\n${searchRes.request.q}`}
           scopeLabel={scopeTitle}
           onClearScope={clearScope}
           tapeRows={tapeRows}
@@ -814,7 +891,8 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
         quotePart={shownPart}
         quoteScreenStarts={!wholeChosen && curScreens.length > 1 ? curScreens.slice(1).map((sc) => sc.from) : undefined}
         quotePending={pending ? (pending.part ?? 'whole') : undefined}
-        quoteHitTokens={hasSearch ? queryTokens : undefined}
+        quoteHitTokens={currentHit?.matchWords ?? (currentHit ? norm(q).split(' ') : undefined)}
+        quoteHitSentence={screenAt?.msgId === msgId && screenAt.ord === msgIdx ? screenAt.sentence : undefined}
         onPickSentence={pickSentence}
         onTakeSentence={takeSentence}
         onWholeParagraph={wholeParagraph}
@@ -828,7 +906,7 @@ export function MessageMode({ themeMode, messageKeyRef, active, track, setTrack,
         onGoLive={goLive}
         // No tape loaded means an empty hero; a green, armed-looking Go live over it is a
         // lie a brand-new operator has no way to read (#88).
-        canGoLive={liveMsg !== null}
+        canGoLive={liveMsg !== null && !loadingQuote}
         queuedTitle={pending ? cueTitle : inTapeQueued ? inTapeQueued.title : queued && cueTitle ? cueTitle : undefined}
         onTakeDown={takeDown}
       />
