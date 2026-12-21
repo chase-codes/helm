@@ -128,22 +128,10 @@ export function SermonMode({
   // Last cursor key the show effect handled — the "was this a move?" baseline (#188).
   const lastShownCursor = useRef<string | null>(null);
 
-  // One-shot scroll commands for ChapterRail — see its scrollRequest prop doc. `railScroll`
-  // itself is never cleared after use (nonces only ever go up, so re-passing the same
-  // object is harmless while ChapterRail stays mounted — its own effect no-ops on an
-  // unchanged nonce/verseCount pair). The problem is remounting: switching the Sermon
-  // track away and back unmounts/remounts ChapterRail, and a mount effect always runs
-  // once regardless of whether its deps "changed" from some previous instance — so
-  // without `consumedNonce`, the last already-applied request would fire again on every
-  // remount. `consumedNonce` tracks the highest nonce ChapterRail has confirmed (via
-  // `onScrollConsumed`, below) actually landed a scroll; `scrollRequest` is withheld once
-  // its nonce is no longer greater than that. State rather than a ref deliberately — a
-  // ref can't be read while computing the JSX prop below (that's a render-phase ref read,
-  // which this repo's lint config rejects), and the setState below lives in a plain
-  // callback invoked by the child, not inside one of this component's own effects, so it
-  // doesn't run into the set-state-in-effect rule either. A genuinely fresh nonce (e.g.
-  // goLiveFromBuilder switching track and requesting a scroll in the same commit) always
-  // clears the `>` check and fires on the fresh mount as it should.
+  // A queued reading can become the cue or a chapter can finish loading while
+  // Scripture is hidden. Wait for its rail to be visible before sending the jump:
+  // scrollIntoView on a hidden row does nothing. Once it lands, don't replay it
+  // on each return to the track and undo a manual scroll.
   const [railScroll, setRailScroll] = useState<{ v: number; align: 'start' | 'nearest'; nonce: number } | null>(
     null
   );
@@ -684,6 +672,9 @@ export function SermonMode({
       return;
     }
     sel.select(r.id);
+    // The visible chapter can scroll to a queued reading without moving the
+    // live cursor. A different chapter waits for the actual jump.
+    if (railIsCued && r.book === scrBook && r.ch === scrCh) requestRailScroll(r.from, 'start');
     if (readingHolds(r, scrBook, scrCh, scrV)) {
       setQueuedReadingId(null);
       return;
@@ -1335,7 +1326,11 @@ export function SermonMode({
             selectedRange={selectedRange}
             onSelectVerse={onRailSelectVerse}
             onActivate={activateVerse}
-            scrollRequest={railScroll && railScroll.nonce > consumedNonce ? railScroll : null}
+            scrollRequest={
+              active && track === 'scripture' && railIsCued && railScroll && railScroll.nonce > consumedNonce
+                ? railScroll
+                : null
+            }
             onScrollConsumed={setConsumedNonce}
           />
       </div>

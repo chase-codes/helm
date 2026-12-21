@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildQuoteSlide, keyForMessageQuote } from './slides';
+import { buildQuoteSlide, keyForMessageQuote, parseMessageQuoteKey } from './slides';
 
 const MSG = {
   id: 'rapture', tapeNo: '65-1204', title: 'The Rapture', date: 'December 4, 1965',
@@ -29,6 +29,11 @@ describe('message slides', () => {
     expect(buildQuoteSlide(MSG, 1, null, { n: 2, of: 3 }).source).toBe('The Rapture · Tape 65-1204 · ¶76 · 2 of 3');
     expect(buildQuoteSlide(MSG, 1, null, { n: 1, of: 1 }).source).toBe('The Rapture · Tape 65-1204 · ¶76');
     expect(buildQuoteSlide(MSG, 1, null, null).source).toBe('The Rapture · Tape 65-1204 · ¶76');
+  });
+  it('reads the live paragraph even for a tape id containing a colon', () => {
+    expect(parseMessageQuoteKey(keyForMessageQuote('local:faith', 0))).toEqual({ msgId: 'local:faith', ord: 0 });
+    expect(parseMessageQuoteKey('song:faith:1')).toBeNull();
+    expect(parseMessageQuoteKey(null)).toBeNull();
   });
   it('keys: same tape = same flow key prefix', () => {
     expect(keyForMessageQuote('rapture', 1)).toBe('msg:rapture:1');

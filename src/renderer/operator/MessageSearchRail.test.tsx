@@ -344,17 +344,32 @@ describe('MessageSearchRail — results from the keyboard', () => {
     expect(document.querySelectorAll('[data-msg-result]')).toHaveLength(17)
   })
 
-  it('keeps late tape rows mounted through a scope change for the second click', () => {
+  it('does not hold the results open for a non-pointer tape activation', () => {
     const r = rows()
-    const tapeRows = Array.from({ length: 10 }, (_, i) => ({ ...r.tapeRows[0], id: String(i), title: `Tape ${i}` }))
-    const view = render(<MessageSearchRail {...baseProps} q="faith" tapeRows={tapeRows} />)
-    const row = screen.getByText('Tape 8').closest('button')!
-    fireEvent.click(row)
-    view.rerender(<MessageSearchRail {...baseProps} q="faith" tapeRows={tapeRows} scopePending />)
+    render(<MessageSearchRail {...baseProps} q="faith" {...r} />)
+    fireEvent.click(screen.getByText('Faith'), { detail: 0 })
+    expect(r.tapeRows[0].onClick).toHaveBeenCalledWith(false)
+  })
+
+  it('keeps a paged, scrolled tape under the pointer while the box clears', () => {
+    const r = rows()
+    const tapeRows = Array.from({ length: 20 }, (_, i) => ({ ...r.tapeRows[0], id: String(i), title: `Tape ${i}` }))
+    const view = render(<MessageSearchRail {...baseProps} q="faith" {...r} tapeRows={tapeRows} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Show more tapes (17)' }))
+    const row = screen.getByText('Tape 14').closest('button')!
+    const list = row.parentElement!
+    list.scrollTop = 340
+    fireEvent.click(row, { detail: 1 })
+    expect(r.tapeRows[0].onClick).toHaveBeenCalledWith(true)
+    const release = vi.fn()
+    view.rerender(<MessageSearchRail {...baseProps} tapeRows={tapeRows} heldTape={{ id: '14', release }} scopeLabel="Tape 14" />)
+    expect(row.isConnected).toBe(true)
+    expect(highlighted()).toBe('14')
+    expect(list.scrollTop).toBe(340)
     fireEvent.doubleClick(row)
     expect(r.tapeRows[0].onDoubleClick).toHaveBeenCalledOnce()
-    view.rerender(<MessageSearchRail {...baseProps} q="faith" {...r} tapeRows={tapeRows} scopeLabel="Tape 8" />)
-    expect(row.isConnected).toBe(true)
+    fireEvent.mouseLeave(row)
+    expect(release).toHaveBeenCalledOnce()
   })
 
   it('a resting pointer does not take the highlight, a moving one does', () => {

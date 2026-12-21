@@ -3,6 +3,7 @@ import { useRef, type JSX } from 'react'
 import { render, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SermonMode } from './SermonMode'
+import { dispatchModeKey } from './keyDispatch'
 import type { ModeKeyHandlerRef } from './App'
 import { ThemeCtx } from './ThemeCtx'
 import { INSTALL_HINT } from '../../shared/scripture/labels'
@@ -135,13 +136,14 @@ function installHelmStub(
   const quoteDb: QuoteScheduleItem[] = [...(opts.quoteSchedule ?? [])]
   const quoteScheduleList = vi.fn(() => Promise.resolve([...quoteDb]))
   const partKey = (part?: { from: number; to: number } | null): string => (part ? `${part.from}-${part.to}` : '')
-  const quoteAdd = vi.fn((msgId: string, ord: number, part?: { from: number; to: number } | null) => {
-    if (!quoteDb.some((q) => q.msgId === msgId && q.ord === ord && partKey(q.part) === partKey(part))) {
+  const quoteAdd = vi.fn((msgId: string, ord: number, part?: { from: number; to: number } | null, endOrd?: number) => {
+    if (!quoteDb.some((q) => q.msgId === msgId && q.ord === ord && q.endOrd === endOrd && partKey(q.part) === partKey(part))) {
       quoteDb.push({
-        id: `qa-${ord}${part ? `-${partKey(part)}` : ''}`,
+        id: `qa-${ord}${endOrd === undefined ? '' : `-${endOrd}`}${part ? `-${partKey(part)}` : ''}`,
         msgId,
         ord,
-        label: String(ord + 1),
+        endOrd,
+        label: endOrd === undefined ? String(ord + 1) : `${ord + 1}–${endOrd + 1}`,
         tapeNo: '47-0412',
         title: 'Faith Is The Substance',
         ...(part ? { part, text: 'It is the evidence.' } : {})
@@ -1782,9 +1784,10 @@ describe('SermonMode — double-clicking a message search row (#58)', () => {
     await waitFor(() => expect(take).toHaveBeenCalledWith('msg:m1:2', expect.anything()))
   })
 
-  it('takes a tape result\'s first quote live, with the row still mounted for the second click', async () => {
-    const { resolveChapter, take } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE, search: SEARCH_HITS })
-    render(<Harness />)
+  it.each(['double-click', 'Shift+Enter'])('%s on a tape takes its first quote and returns arrows to the presentation', async (gesture) => {
+    const { resolveChapter, take, cue } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE, search: SEARCH_HITS })
+    const keyHandlerRef: ModeKeyHandlerRef = { current: null }
+    render(<Harness keyHandlerRef={keyHandlerRef} />)
     resolveChapter()
     await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
     clickTab('Message')
@@ -1796,15 +1799,31 @@ describe('SermonMode — double-clicking a message search row (#58)', () => {
       return btn as HTMLButtonElement
     })
 
-    // A tape row click also SCOPES the search, which empties `tapeRows` on its own — so this
-    // row has two independent ways to vanish out from under the second click.
-    fireEvent.click(row)
-    await act(async () => {})
-    expect(row.isConnected).toBe(true)
-
-    fireEvent.click(row)
-    fireEvent.doubleClick(row)
+    const input = searchBox()
+    input.focus()
+    if (gesture === 'double-click') {
+      fireEvent.click(row, { detail: 1 })
+      await act(async () => {})
+      expect(row.isConnected).toBe(true)
+      expect(take).not.toHaveBeenCalled()
+      expect(screen.getByPlaceholderText('Search within this tape…')).toBe(document.activeElement)
+      fireEvent.click(row, { detail: 2 })
+      fireEvent.doubleClick(row)
+    } else {
+      fireEvent.keyDown(input, { key: 'ArrowUp' })
+      fireEvent.keyDown(input, { key: 'Enter', shiftKey: true })
+    }
     await waitFor(() => expect(take).toHaveBeenCalledWith('msg:m1:0', expect.anything()))
+    expect(screen.getByText('QUOTE SCHEDULE')).toBeTruthy()
+    expect(input.value).toBe('')
+    expect(input.placeholder).toBe('Search within this tape…')
+    // Route the next key from the actual focus owner through App's typing guard.
+    document.addEventListener('keydown', (event) => dispatchModeKey(event, {
+      settingsOpen: false, closeSettings: vi.fn(), handler: keyHandlerRef.current,
+      scope: 'scripture', overrides: {}, onAppAction: vi.fn()
+    }), { once: true })
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' })
+    await waitFor(() => expect(cue).toHaveBeenCalledWith('msg:m1:1', expect.anything()))
   })
 
   // The other half of the contract: keeping the row alive must not cost the single click its
@@ -1850,10 +1869,6 @@ describe('SermonMode — double-clicking a message search row (#58)', () => {
     expect(searchBox().value).toBe('substance')
   })
 
-  // The rail's only route back to the idle view is the search box itself — emptying it flips
-  // `hasSearch` and the QUOTE SCHEDULE rows return. MessageSearchRail has no Esc handler and
-  // no clear-the-query affordance of its own (its ✕ chip clears the tape SCOPE, not the
-  // query), so this is the gesture, and it is unchanged by any of the above.
   it('rapid keystrokes coalesce into a single message search for the final query (#15)', async () => {
     const search = vi.fn(() => SEARCH_HITS)
     const { resolveChapter } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE, search })
@@ -1885,11 +1900,29 @@ describe('SermonMode — double-clicking a message search row (#58)', () => {
     expect(screen.queryByText('Faith Is The Substance — ¶3')).toBeNull()
   })
 
-  // Clicking a tape row sets `scope` on that commit, but the re-scoped search is a round trip
-  // away and nothing clears `q` any more (#58) — so for one round trip the PREVIOUS unscoped
-  // quotes are still in hand. Rendering them drops their tape title and the section retitles
-  // itself "QUOTES IN THIS TAPE", which says quotes from other tapes belong to this one.
-  it('never shows another tape\'s quotes under the newly scoped tape', async () => {
+  it('Enter on a tape clears and focuses the field, leaving the schedule available', async () => {
+    const search = vi.fn(() => SEARCH_HITS)
+    const { resolveChapter, take } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE, search })
+    render(<Harness />)
+    resolveChapter()
+    await screen.findByText('Verse 1')
+    clickTab('Message')
+    await runSearch()
+    await screen.findByText('Faith Is The Substance — ¶3')
+    const input = searchBox()
+    fireEvent.keyDown(input, { key: 'ArrowUp' })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(input.value).toBe('')
+    expect(input.placeholder).toBe('Search within this tape…')
+    expect(document.activeElement).toBe(input)
+    expect(screen.getByText('QUOTE SCHEDULE')).toBeTruthy()
+    expect(take).not.toHaveBeenCalled()
+    expect(search.mock.calls).toEqual([['faith', null]])
+    fireEvent.keyDown(input, { key: 'Backspace' })
+    expect(searchBox()).toBe(input)
+  })
+
+  it('clicking a tape clears its title, focuses the field and searches only the new phrase within it', async () => {
     const TAPES: TapeRow[] = [
       { id: 'm1', tapeNo: '47-0412', title: 'Faith Is The Substance', date: '47-0412' },
       { id: 'm2', tapeNo: '65-1128', title: 'God Is Identified', date: '65-1128' }
@@ -1898,10 +1931,10 @@ describe('SermonMode — double-clicking a message search row (#58)', () => {
       { msgId: 'm1', tapeNo: '47-0412', title: 'Faith Is The Substance', ord: 2, label: '3', text: 'Third paragraph' },
       { msgId: 'm2', tapeNo: '65-1128', title: 'God Is Identified', ord: 4, label: '5', text: 'A different tape entirely' }
     ]
-    const { resolveChapter } = installHelmStub(NOTHING_LIVE, [], {
-      tape: TAPE,
-      search: (_q, scope) => ({ tapes: TAPES, quotes: scope ? QUOTES.filter((x) => x.msgId === scope) : QUOTES })
-    })
+    const search = vi.fn((_q: string, scope: string | null) => ({
+      tapes: TAPES, quotes: scope ? QUOTES.filter((x) => x.msgId === scope) : QUOTES
+    }))
+    const { resolveChapter } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE, search })
     render(<Harness />)
     resolveChapter()
     await waitFor(() => expect(screen.getByText('Verse 1')).toBeTruthy())
@@ -1912,13 +1945,19 @@ describe('SermonMode — double-clicking a message search row (#58)', () => {
     // Scope to tape m1 — m2's quote must not survive into the scoped view, not even for the
     // one commit before the re-scoped results land.
     fireEvent.click(
-      screen.getAllByText('Tape 47-0412 · 47-0412').map((el) => el.closest('button')).find(Boolean) as HTMLButtonElement
+      screen.getAllByText('Tape 47-0412 · 47-0412').map((el) => el.closest('button')).find(Boolean) as HTMLButtonElement,
+      { detail: 1 }
     )
     expect(screen.queryByText('A different tape entirely')).toBeNull()
     expect(screen.queryByText('¶5')).toBeNull()
 
-    // Once the scoped pass lands, this tape's own quote is listed under the scoped header.
+    const input = screen.getByPlaceholderText('Search within this tape…') as HTMLInputElement
+    expect(input.value).toBe('')
+    expect(document.activeElement).toBe(input)
+    fireEvent.change(input, { target: { value: 'third' } })
     await waitFor(() => expect(screen.getByText('¶3')).toBeTruthy())
+    expect(search.mock.calls).toEqual([['faith', null], ['third', 'm1']])
+    expect(input.value).toBe('third')
     expect(screen.getByText('QUOTES IN THIS TAPE')).toBeTruthy()
     expect(screen.queryByText('A different tape entirely')).toBeNull()
   })
@@ -2719,8 +2758,18 @@ describe('SermonMode — quote schedule list kit (#90/#8)', () => {
     act(() => keyHandlerRef.current?.onAction?.({ id: 'item.jump', digit: 9 }))
     fireEvent.change(searchBox(), { target: { value: 'faith' } })
     act(() => keyHandlerRef.current?.onAction?.({ id: 'item.jump', digit: 3 }))
+    // The box clears immediately on click. The pointer still covers the tape button,
+    // so schedule shortcuts remain unavailable until the list returns.
+    await screen.findByText('Faith Is The Substance — ¶3')
+    const tape = document.querySelector('[data-msg-result="0"]') as HTMLButtonElement
+    fireEvent.click(tape, { detail: 1 })
+    expect(quoteRowIds()).toEqual([])
+    act(() => keyHandlerRef.current?.onAction?.({ id: 'item.jump', digit: 3 }))
     await act(async () => {})
     expect(cue).not.toHaveBeenCalled()
+    fireEvent.mouseLeave(tape)
+    expect(quoteRowIds()).toEqual(['q1', 'q2', 'q3'])
+    expect(document.activeElement).toBe(screen.getByPlaceholderText('Search within this tape…'))
   })
   it('numbers the quote schedule rows', async () => {
     const { resolveChapter } = installHelmStub(NOTHING_LIVE, [], { tape: TAPE_M, quoteSchedule: QS })
@@ -3276,6 +3325,27 @@ describe('SermonMode: a schedule click while scripture is live queues it (decisi
     expect(screen.queryByText('QUEUED')).toBeNull()
   })
 
+  it('waits to pin a newly cued reading until the Scripture rail is visible again', async () => {
+    const { resolveChapter, pushState } = installHelmStub(GEN_1_1_LIVE, TWO)
+    render(<Harness />)
+    resolveChapter()
+    await awaitCuedLive('scripture')
+    const verse = screen.getByText('Verse 3').closest('button')!
+    const scroll = vi.fn()
+    verse.scrollIntoView = scroll
+
+    fireEvent.click(rowButton('Genesis 1:3'))
+    // While live the rail can already show the queued verse in this chapter.
+    expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: 'start' })
+    clickTab('Message')
+    pushState(NOTHING_LIVE)
+    await act(async () => {})
+    expect(scroll).toHaveBeenCalledTimes(1)
+    clickTab('Scripture')
+    expect(scroll).toHaveBeenCalledTimes(2)
+    expect(scroll).toHaveBeenLastCalledWith({ block: 'start' })
+  })
+
   it('another page taking the screen drops the queue without moving the cursor', async () => {
     const { resolveChapter, pushState } = installHelmStub(GEN_1_1_LIVE, TWO)
     render(<Harness />)
@@ -3385,6 +3455,280 @@ describe('SermonMode: a quote row in the tape on screen only queues (2026-10-12 
 
     await waitFor(() => expect(cue).toHaveBeenCalledWith('msg:m1:1', expect.anything()))
     expect(screen.queryByText('QUEUED')).toBeNull()
+  })
+})
+
+describe('SermonMode: Message paragraph ranges', () => {
+  const tape: Message = {
+    ...TAPE,
+    paragraphs: Array.from({ length: 31 }, (_, ord) => ({
+      ord, label: String(ord + 1), text: `Paragraph ${ord + 1}.`
+    }))
+  }
+  const range: QuoteScheduleItem = {
+    id: 'range', msgId: tape.id, tapeNo: tape.tapeNo, title: tape.title, ord: 19, endOrd: 29, label: '20–30'
+  }
+  const single = { ...range, id: 'single', endOrd: undefined, label: '20' }
+  const adjacent = { ...single, id: 'adjacent', ord: 30, label: '31' }
+  const firstLive: PresentationState = {
+    ...NOTHING_LIVE, output: 'live', liveKey: 'msg:m1:0', liveSnap: { kind: 'quote', text: 'Paragraph 1.' }
+  }
+  const para = (n: number): HTMLButtonElement => document.querySelector(`[data-ord="${n - 1}"]`)!
+  const row = (): HTMLButtonElement => screen.getByText('¶20–30 · Tape 47-0412').closest('button')!
+  const selected = (): number[] =>
+    Array.from(document.querySelectorAll<HTMLElement>('[data-ord][data-selected="true"]'), el => Number(el.dataset.ord) + 1)
+  const setup = async (
+    quoteSchedule: QuoteScheduleItem[] = [],
+    pres = NOTHING_LIVE
+  ): Promise<ReturnType<typeof installHelmStub> & { keys: ModeKeyHandlerRef }> => {
+    const hit = { msgId: tape.id, tapeNo: tape.tapeNo, title: tape.title, ...tape.paragraphs[29] }
+    const stub = installHelmStub(pres, [], { tape, quoteSchedule, search: { tapes: [], quotes: [hit] } })
+    const keys: ModeKeyHandlerRef = { current: null }
+    render(<Harness keyHandlerRef={keys} />)
+    stub.resolveChapter()
+    await screen.findByText('Verse 1')
+    clickTab('Message')
+    await settleAndClear(stub.cue, 'msg:m1:0', expect.anything())
+    return { ...stub, keys }
+  }
+
+  it('pivots around the first click, files one row, and keeps the entire range planned after clearing the selection', async () => {
+    const { quoteAdd, keys } = await setup()
+    fireEvent.click(para(20))
+    fireEvent.click(para(17), { shiftKey: true })
+    expect(selected()).toEqual([17, 18, 19, 20])
+    fireEvent.click(para(30), { shiftKey: true })
+    expect(selected()).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
+    const add = screen.getByRole('button', { name: '+ Add ¶20–30' }) as HTMLButtonElement
+    fireEvent.click(add)
+    expect(quoteAdd).toHaveBeenCalledExactlyOnceWith('m1', 19, null, 29)
+    await waitFor(() => expect(add.disabled).toBe(true))
+    expect(document.querySelectorAll('[data-quote-row]')).toHaveLength(1)
+    expect(row()).toBeTruthy()
+    act(() => keys.current?.onEscape())
+    expect(selected()).toEqual([])
+    expect(document.querySelectorAll('[data-ord][data-planned="true"]')).toHaveLength(11)
+    expect(para(19).dataset.planned).toBe('false')
+    expect(para(25).dataset.planned).toBe('true')
+    expect(para(31).dataset.planned).toBe('false')
+    expect((screen.getByRole('button', { name: '+ Add ¶20' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('pins jumps including repeat clicks, then follows steps through the range without restarting it', async () => {
+    const { cue, keys, pushState } = await setup([range])
+    const start = vi.fn()
+    const next = vi.fn()
+    para(20).scrollIntoView = start
+    para(21).scrollIntoView = next
+    fireEvent.click(row())
+    expect(start).toHaveBeenCalledWith({ block: 'start' })
+    act(() => keys.current?.onAction?.({ id: 'item.jump', digit: 1 }))
+    expect(start).toHaveBeenCalledTimes(2)
+    act(() => keys.current?.onArrow(1))
+    expect(next).toHaveBeenCalledExactlyOnceWith({ block: 'nearest' })
+    expect(cue).toHaveBeenLastCalledWith('msg:m1:20', expect.objectContaining({ text: 'Paragraph 21.' }))
+    expect(within(row()).getByText('CUED')).toBeTruthy()
+    expect(selected()).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
+    pushState({ ...NOTHING_LIVE, output: 'live', liveKey: 'msg:m1:20' })
+    expect(within(row()).getByText('LIVE')).toBeTruthy()
+    fireEvent.click(row())
+    expect(within(row()).queryByText('QUEUED')).toBeNull()
+    expect(start).toHaveBeenCalledTimes(3)
+    pushState({ ...NOTHING_LIVE, output: 'live', liveKey: 'msg:m1:30' })
+    expect(within(row()).queryByText('LIVE')).toBeNull()
+  })
+
+  it('Shift-click leaves live output alone and Shift-double-click takes the start, even backwards', async () => {
+    const { cue, take } = await setup([], { ...NOTHING_LIVE, output: 'live', liveKey: 'msg:m1:29' })
+    fireEvent.click(para(30))
+    await settleAndClear(cue, 'msg:m1:29', expect.anything())
+    fireEvent.click(para(20), { shiftKey: true })
+    fireEvent.click(para(20), { shiftKey: true })
+    expect(cue).not.toHaveBeenCalled()
+    expect(take).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: '+ Add ¶20–30' })).toBeTruthy()
+    fireEvent.doubleClick(para(20), { shiftKey: true })
+    expect(take).toHaveBeenCalledExactlyOnceWith('msg:m1:19', expect.objectContaining({ text: 'Paragraph 20.' }))
+    expect(cue).toHaveBeenLastCalledWith('msg:m1:19', expect.anything())
+  })
+
+  it('Go live starts at the earlier endpoint and a plain click cancels the pending range', async () => {
+    const { take } = await setup()
+    fireEvent.click(para(30))
+    fireEvent.click(para(20), { shiftKey: true })
+    fireEvent.click(para(29))
+    expect(selected()).toEqual([])
+    fireEvent.click(para(20), { shiftKey: true })
+    fireEvent.click(screen.getByTitle('Go live with Tape 47-0412 · ¶20–29'))
+    expect(take).toHaveBeenCalledExactlyOnceWith('msg:m1:19', expect.objectContaining({ text: 'Paragraph 20.' }))
+    expect(selected()).toEqual([])
+  })
+
+  it('queues a range independently of a single paragraph with the same start and takes it from Enter', async () => {
+    const { keys, cue, take } = await setup([single, range], firstLive)
+    fireEvent.click(screen.getByText('¶20 · Tape 47-0412'))
+    fireEvent.click(row())
+    expect(within(row()).getByText('QUEUED')).toBeTruthy()
+    expect(screen.getAllByText('QUEUED')).toHaveLength(1)
+    expect(cue).not.toHaveBeenCalled()
+    act(() => keys.current?.onGoLive())
+    expect(take).toHaveBeenCalledExactlyOnceWith('msg:m1:19', expect.objectContaining({ text: 'Paragraph 20.' }))
+  })
+
+  it.each(['Delete', 'Clear all'])('%s disarms a queued range immediately and Undo does not rearm it', async (action) => {
+    const { keys, take, goLive, cue } = await setup([single, range], firstLive)
+    fireEvent.click(row())
+    expect(within(row()).getByText('QUEUED')).toBeTruthy()
+    if (action === 'Delete') act(() => keys.current?.onDelete?.())
+    else fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+    expect(screen.queryByText('¶20–30 · Tape 47-0412')).toBeNull()
+    expect(document.querySelectorAll('[data-quote-row]')).toHaveLength(action === 'Delete' ? 1 : 0)
+    act(() => keys.current?.onGoLive())
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await screen.findByText('¶20–30 · Tape 47-0412')
+    expect(screen.queryByText('QUEUED')).toBeNull()
+    act(() => keys.current?.onGoLive())
+    expect(take).not.toHaveBeenCalled()
+    expect(goLive).not.toHaveBeenCalled()
+    expect(cue).not.toHaveBeenCalled()
+  })
+
+  const queueSearchHit = async (): Promise<void> => {
+    fireEvent.change(searchBox(), { target: { value: 'paragraph 30' } })
+    fireEvent.click(await screen.findByText('Faith Is The Substance — ¶30'))
+    expect(screen.getByText('QUEUED')).toBeTruthy()
+  }
+
+  it('clearing the schedule preserves a queue made from a search result', async () => {
+    const { keys, take } = await setup([range], firstLive)
+    await queueSearchHit()
+    fireEvent.change(searchBox(), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+    act(() => keys.current?.onGoLive())
+    expect(take).toHaveBeenCalledExactlyOnceWith('msg:m1:29', expect.objectContaining({ text: 'Paragraph 30.' }))
+  })
+
+  it('Undo never revives a pending double-click on a deleted range from another tape', async () => {
+    const other = { ...range, msgId: 'm2', tapeNo: '65-1204' }
+    const { take, keys } = await setup([other], firstLive)
+    let resolve!: (message: Message) => void
+    const load = new Promise<Message>((done) => { resolve = done })
+    const get = vi.spyOn(window.helm.message, 'get').mockReturnValue(load)
+    try {
+      const target = screen.getByText('¶20–30 · Tape 65-1204').closest('button')!
+      fireEvent.click(target)
+      fireEvent.click(target)
+      fireEvent.doubleClick(target)
+      expect(get).toHaveBeenCalledWith('m2')
+      act(() => keys.current?.onDelete?.())
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+      await screen.findByText('¶20–30 · Tape 65-1204')
+      await act(async () => resolve({ ...tape, id: 'm2', tapeNo: '65-1204' }))
+      act(() => keys.current?.onGoLive())
+      expect(take).not.toHaveBeenCalled()
+      expect(screen.queryByText('QUEUED')).toBeNull()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it.each([false, true])('deleting a replacement queue never revives the prior tape (take pending: %s)', async (pending) => {
+    const other = { ...range, id: 'other', msgId: 'm2', tapeNo: '65-1204' }
+    const { keys, take, goLive } = await setup([range, other], { ...firstLive, liveKey: 'msg:m2:0' })
+    fireEvent.click(row())
+    expect(within(row()).getByText('QUEUED')).toBeTruthy()
+    const replacement = screen.getByText('¶20–30 · Tape 65-1204').closest('button')!
+    fireEvent.click(replacement)
+    expect(within(replacement).getByText('QUEUED')).toBeTruthy()
+    expect(screen.getAllByText('QUEUED')).toHaveLength(1)
+
+    let resolve!: (message: Message) => void
+    const load = new Promise<Message>((done) => { resolve = done })
+    const get = vi.spyOn(window.helm.message, 'get').mockReturnValue(load)
+    try {
+      if (pending) {
+        act(() => keys.current?.onGoLive())
+        expect(get).toHaveBeenCalledWith('m2')
+      }
+      act(() => keys.current?.onDelete?.())
+      expect(screen.queryByText('QUEUED')).toBeNull()
+      act(() => keys.current?.onGoLive())
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+      await screen.findByText('¶20–30 · Tape 65-1204')
+      await act(async () => resolve({ ...tape, id: 'm2', tapeNo: '65-1204' }))
+      expect(screen.queryByText('QUEUED')).toBeNull()
+      act(() => keys.current?.onGoLive())
+      expect(take).not.toHaveBeenCalled()
+      expect(goLive).not.toHaveBeenCalled()
+    } finally {
+      get.mockRestore()
+    }
+  })
+
+  it('disarms a deleted range with another tape live and accepts the next scheduled cue', async () => {
+    const { keys, take, goLive } = await setup([range, adjacent], { ...firstLive, liveKey: 'msg:m2:0' })
+    fireEvent.click(row())
+    expect(within(row()).getByText('QUEUED')).toBeTruthy()
+    act(() => keys.current?.onDelete?.())
+    expect(screen.queryByText('¶20–30 · Tape 47-0412')).toBeNull()
+    act(() => keys.current?.onGoLive())
+    expect(take).not.toHaveBeenCalled()
+    expect(goLive).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText('¶31 · Tape 47-0412'))
+    act(() => keys.current?.onGoLive())
+    expect([...take.mock.calls, ...goLive.mock.calls]).toEqual([
+      ['msg:m1:30', expect.objectContaining({ text: 'Paragraph 31.' })]
+    ])
+  })
+
+  it('highlights only the queued range among adjacent planned paragraphs while the live cursor stays put', async () => {
+    const { cue, take } = await setup([range, adjacent], firstLive)
+    fireEvent.click(row())
+    expect(para(31).dataset.planned).toBe('true')
+    expect(selected()).toEqual([20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
+    expect(within(para(1)).getByText('LIVE')).toBeTruthy()
+    expect(cue).not.toHaveBeenCalled()
+    expect(take).not.toHaveBeenCalled()
+    fireEvent.click(row())
+    expect(selected()).toEqual([])
+  })
+
+  it('Shift-click pivots around a queued search hit and Shift-double-click takes the earlier endpoint', async () => {
+    const { cue, take } = await setup([], firstLive)
+    await queueSearchHit()
+    fireEvent.click(para(20), { shiftKey: true })
+    expect(screen.getByRole('button', { name: '+ Add ¶20–30' })).toBeTruthy()
+    fireEvent.click(para(27), { shiftKey: true })
+    fireEvent.click(para(27), { shiftKey: true })
+    expect(selected()).toEqual([27, 28, 29, 30])
+    expect(cue).not.toHaveBeenCalled()
+    expect(take).not.toHaveBeenCalled()
+    fireEvent.doubleClick(para(27), { shiftKey: true })
+    expect(take).toHaveBeenCalledExactlyOnceWith('msg:m1:26', expect.objectContaining({ text: 'Paragraph 27.' }))
+  })
+
+  it('Shift-click extends a queued schedule paragraph and Enter takes the range from its start', async () => {
+    const { keys, cue, take } = await setup([single], firstLive)
+    fireEvent.click(screen.getByText('¶20 · Tape 47-0412'))
+    fireEvent.click(para(17), { shiftKey: true })
+    expect(selected()).toEqual([17, 18, 19, 20])
+    fireEvent.click(para(30), { shiftKey: true })
+    expect(screen.getByRole('button', { name: '+ Add ¶20–30' })).toBeTruthy()
+    expect(cue).not.toHaveBeenCalled()
+    expect(take).not.toHaveBeenCalled()
+    act(() => keys.current?.onGoLive())
+    expect(take).toHaveBeenCalledExactlyOnceWith('msg:m1:19', expect.objectContaining({ text: 'Paragraph 20.' }))
+  })
+
+  it('shows one QUEUED badge across overlapping rows when another tape is live', async () => {
+    const overlap = { ...range, id: 'overlap', ord: 24, endOrd: 30, label: '25–31' }
+    await setup([single, range, overlap], { ...firstLive, liveKey: 'msg:m2:0' })
+    for (const label of ['20–30', '20', '25–31']) {
+      const button = screen.getByText(`¶${label} · Tape 47-0412`).closest('button')!
+      fireEvent.click(button)
+      expect(within(button).getByText('QUEUED')).toBeTruthy()
+      expect(screen.getAllByText('QUEUED')).toHaveLength(1)
+    }
   })
 })
 

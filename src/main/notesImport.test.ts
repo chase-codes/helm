@@ -346,6 +346,13 @@ describe('filing', () => {
     expect(got.map((r) => r.checked)).toEqual([true, true])
   })
 
+  test('a single quote in the notes is distinct from a scheduled range starting there', async () => {
+    quoteSchedule.add('rapture', 1, null, { endOrd: 2 })
+    expect((await rows('65-1204 ¶76'))[0].checked).toBe(true)
+    quoteSchedule.add('rapture', 1)
+    expect((await rows('65-1204 ¶76'))[0].checked).toBe(false)
+  })
+
   test('a quote he comes back to later is filed again', async () => {
     const got = await rows(`65-1204 ¶76\n\nRomans 8:28\n\n65-1204 ¶76`)
     expect(got.map((r) => [r.kind, r.checked])).toEqual([
