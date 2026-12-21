@@ -68,6 +68,17 @@ describe('FeedbackModal', () => {
     expect(link.getAttribute('target')).toBe('_blank')
   })
 
+  it('explains public visibility before sending a problem report and locks its type in flight', async () => {
+    const { getByText, getByRole, findByText } = mount()
+    getByText(/public on GitHub.*Leave out names/)
+    fireEvent.click(getByText("Something's wrong"))
+    fireEvent.change(getByRole('textbox'), { target: { value: 'Output froze' } })
+    fireEvent.click(getByText('Send'))
+    expect((getByText("Something I'd like") as HTMLButtonElement).disabled).toBe(true)
+    await findByText('Sent — thank you.')
+    expect(send).toHaveBeenCalledWith({ type: 'bug', text: 'Output froze', context: ctx })
+  })
+
   it('on failure keeps the text and offers the GitHub fallback', async () => {
     stub({ ok: false, reason: 'offline' })
     const { getByText, getByRole, findByText } = mount()
@@ -86,6 +97,7 @@ describe('FeedbackModal', () => {
     fireEvent.change(getByRole('textbox'), { target: { value: 'Countdown timer' } })
     fireEvent.click(getByText('Send'))
     const btn = await findByText('Continue on GitHub')
+    getByText(/submit the form there/)
     expect(btn.closest('a')?.getAttribute('href')).toContain('feature_request.yml')
   })
 
