@@ -66,8 +66,8 @@ const clip = (s: string, n = PREVIEW_CHARS): string => {
   return t.length > n ? `${t.slice(0, n - 1).trimEnd()}…` : t
 }
 const readingKey = (r: NotesReading): string => `${r.book}|${r.ch}|${r.from}|${r.to}`
-const quoteKey = (q: { msgId: string; ord: number; part?: QuotePart | null }): string =>
-  `${q.msgId}|${q.ord}|${q.part ? `${q.part.from}-${q.part.to}` : ''}`
+const quoteKey = (q: { msgId: string; ord: number; endOrd?: number; part?: QuotePart | null }): string =>
+  `${q.msgId}|${q.ord}|${q.endOrd ?? ''}|${q.part ? `${q.part.from}-${q.part.to}` : ''}`
 const sameReadings = (a: NotesReading[], b: NotesReading[]): boolean =>
   a.length === b.length && a.every((r, i) => readingKey(r) === readingKey(b[i]))
 const bareLabel = (label: string): string => label.replace(/^E-/i, '').trim()

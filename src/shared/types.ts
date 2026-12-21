@@ -479,9 +479,11 @@ export interface MessageInstallProgress {
 export interface SongScheduleItem { id: string; songId: string }
 export interface QuoteScheduleItem {
   id: string; msgId: string; ord: number; label: string; tapeNo: string; title: string;
-  /** Only some of the paragraph's sentences are filed; absent means the whole paragraph. */
+  /** Inclusive last ordinal for a range of whole paragraphs. Its label spans both ends. */
+  endOrd?: number;
+  /** Only some of a single paragraph's sentences are filed. */
   part?: QuotePart;
-  /** The words this row puts on screen: the part's sentences, or the whole paragraph. */
+  /** The part's sentences, or the first paragraph in full. */
   text?: string;
 }
 
@@ -603,7 +605,7 @@ export interface HelmApi {
   };
   quoteSchedule: {
     list(): Promise<QuoteScheduleItem[]>;
-    add(msgId: string, ord: number, part?: QuotePart | null): Promise<QuoteScheduleItem[]>;
+    add(msgId: string, ord: number, part?: QuotePart | null, endOrd?: number): Promise<QuoteScheduleItem[]>;
     remove(id: string): Promise<QuoteScheduleItem[]>;
     removeMany(ids: string[]): Promise<QuoteScheduleItem[]>;
   };

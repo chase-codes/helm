@@ -35,7 +35,7 @@ export interface MsgTapeRow {
   id: string;
   title: string;
   meta: string;
-  onClick: () => void;
+  onClick: (pointer?: boolean) => void;
   /** Double-click: take this row's quote live (#58). */
   onDoubleClick: () => void;
 }
@@ -90,8 +90,8 @@ export interface MessageSearchRailProps {
   /** The rows on screen answer an earlier query (the new one is still on its way): Enter
    * and the arrows wait, so a fast Enter can never act on the last query's top row. */
   stale?: boolean;
-  /** A scope change only affects quotes. Keep the tape button under a double click. */
-  scopePending?: boolean;
+  /** The input is clear. Keep the clicked tape in place until the pointer leaves it. */
+  heldTape?: { id: string; release: () => void };
   blocked?: boolean;
   failed?: boolean;
   /** Identifies the query the rows were fetched for; the highlight resets when it changes. */
@@ -126,7 +126,7 @@ export function MessageSearchRail({
   onClearAll,
   inputRef,
   stale = false,
-  scopePending = false,
+  heldTape,
   blocked = false,
   failed = false,
   resultsFor
@@ -180,13 +180,14 @@ export function MessageSearchRail({
   const emptyStyle: CSSProperties = { padding: '12px 8px', color: T.faint, fontSize: TYPE.small, lineHeight: 1.5 };
 
   const hasSearch = !!norm(q);
+  const showingResults = hasSearch || !!heldTape;
   // Common words can match hundreds of tapes. Leave the first quote within
   // reach and grow the tape list in pages only when asked.
-  const [page, setPage] = useState<{ query: string; count: number } | null>(null);
-  if (page && page.query !== q) setPage(null);
+  const [page, setPage] = useState<{ query: string; count: number; hadAdd?: boolean } | null>(null);
+  if (page && !heldTape && page.query !== q) setPage(null);
   const tapeRows = allTapes.slice(0, page?.count ?? (quoteRows.length ? 3 : 12));
   const remaining = allTapes.length - tapeRows.length;
-  const hasTapeMatches = hasSearch && tapeRows.length > 0;
+  const hasTapeMatches = showingResults && tapeRows.length > 0;
   const hasQuoteMatches = hasSearch && quoteRows.length > 0;
   const searchEmpty = hasSearch && !hasTapeMatches && !hasQuoteMatches;
   const quotesHeader = scopeLabel ? 'QUOTES IN THIS TAPE' : 'QUOTES';
@@ -204,9 +205,11 @@ export function MessageSearchRail({
     setHiSeenFor(hiFor);
     setHiRaw(null);
   }
-  const resultCount = hasSearch ? tapeRows.length + quoteRows.length : 0;
+  const resultCount = showingResults ? tapeRows.length + quoteRows.length : 0;
   const hiDefault = quoteRows.length ? tapeRows.length : 0;
-  const hi = resultCount ? Math.max(0, Math.min(resultCount - 1, hiRaw ?? hiDefault)) : -1;
+  const hi = heldTape
+    ? tapeRows.findIndex((t) => t.id === heldTape.id)
+    : resultCount ? Math.max(0, Math.min(resultCount - 1, hiRaw ?? hiDefault)) : -1;
   const rowAt = (i: number): MsgTapeRow | MsgQuoteRow | undefined =>
     i < tapeRows.length ? tapeRows[i] : quoteRows[i - tapeRows.length];
 
@@ -225,9 +228,9 @@ export function MessageSearchRail({
   // Reset a scrolled list for the next query. A scope click must never move a tape
   // button between the two clicks of a double click.
   useLayoutEffect(() => {
-    if (listRef.current) listRef.current.scrollTop = 0;
-  }, [q]);
-  const resultBlocked = blocked || stale || scopePending;
+    if (!heldTape && listRef.current) listRef.current.scrollTop = 0;
+  }, [q, heldTape]);
+  const resultBlocked = blocked || stale;
   // A result button can also have focus after a click or Tab. Don't let Enter on
   // that button bubble up to the page's Go live handler for a different cue.
   const onResultKey = (e: KeyboardEvent, index: number): void => {
@@ -260,6 +263,7 @@ export function MessageSearchRail({
     }
   };
   const onQKeyDown = (e: KeyboardEvent<HTMLInputElement>): void => {
+    heldTape?.release();
     // Mod and Alt chords belong to the browser and the hotkey registry.
     if (blocked || e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey) return;
     // While results are up, the arrows move the HIGHLIGHT and Enter acts on it, exactly as
@@ -297,7 +301,9 @@ export function MessageSearchRail({
             placeholder={placeholder}
           />
         </div>
-        {add && (
+        {/* Loading a new tape can briefly remove Add. Hold its footprint too (#58). */}
+        {heldTape && page?.hadAdd && !add && <div style={{ ...addChipStyle(true), visibility: 'hidden' }} />}
+        {add && (!heldTape || page?.hadAdd) && (
           <button
             onKeyDown={onControlKey}
             style={addChipStyle(add.planned)}
@@ -313,11 +319,11 @@ export function MessageSearchRail({
         </button>
       </div>
 
-      {hasSearch ? (
-        <div ref={listRef} style={listScrollStyle()} aria-busy={stale || scopePending}>
+      {showingResults ? (
+        <div ref={listRef} style={{ ...listScrollStyle(), scrollbarGutter: 'stable' }} aria-busy={stale}>
           {resultCount > 0 && (
             <div style={{ fontSize: TYPE.meta, color: T.faint, padding: '0 4px 2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', flexShrink: 0 }}>
-              {stale || scopePending ? 'Searching…' : RESULT_KEYS_HINT}
+              {heldTape ? placeholder : stale ? 'Searching…' : RESULT_KEYS_HINT}
             </div>
           )}
           {hasTapeMatches && (
@@ -331,16 +337,17 @@ export function MessageSearchRail({
                   data-highlighted={hi === i || undefined}
                   // Move, not enter: results that render or scroll under a resting pointer
                   // must not take the highlight away from the keyboard.
-                  disabled={blocked || stale}
+                  disabled={resultBlocked}
                   onMouseMove={() => !resultBlocked && hi !== i && setHiRaw(i)}
                   onKeyDown={(e) => onResultKey(e, i)}
-                  onClick={blocked || stale ? undefined : () => {
-                    // A scoped answer can change whether there are any quotes.
-                    // Preserve this row through the second click, even on page one.
-                    setPage({ query: q, count: tapeRows.length });
-                    t.onClick();
+                  onMouseLeave={heldTape?.id === t.id ? heldTape.release : undefined}
+                  onClick={resultBlocked ? undefined : (e) => {
+                    // Non-pointer activations have no mouseleave to release a held row.
+                    const pointer = e.detail > 0;
+                    if (pointer && !heldTape) setPage({ query: q, count: tapeRows.length, hadAdd: !!add });
+                    t.onClick(pointer);
                   }}
-                  onDoubleClick={blocked || stale ? undefined : t.onDoubleClick}
+                  onDoubleClick={resultBlocked ? undefined : t.onDoubleClick}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={listTitleStyle(T)}>{t.title}</div>
@@ -348,7 +355,9 @@ export function MessageSearchRail({
                   </div>
                 </button>
               ))}
-              {remaining > 0 && (
+              {/* Dropping the old quotes must not clamp scrollTop under a late tape. */}
+              {heldTape && <div aria-hidden style={{ flex: '0 0 100%' }} />}
+              {!heldTape && remaining > 0 && (
                 <button
                   style={railSecondaryStyle(T)}
                   disabled={resultBlocked}
@@ -397,7 +406,7 @@ export function MessageSearchRail({
             </>
           )}
           {searchEmpty && <div style={emptyStyle} role="status">
-            {stale || scopePending ? 'Searching…' : failed ? 'Search unavailable. Edit the search to try again.' : 'No matches — try fewer words, or clear the tape scope.'}
+            {stale ? 'Searching…' : failed ? 'Search unavailable. Edit the search to try again.' : 'No matches — try fewer words, or clear the tape scope.'}
           </div>}
         </div>
       ) : (

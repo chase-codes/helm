@@ -4,9 +4,13 @@ See the [cross-paragraph investigation](message-context-search.md) for the follo
 
 ## Using the rail
 
-Search a title or type a number such as `63-0324E`, `630324e`, or `March 24, 1963 evening`. A date without a session can match multiple tapes. Append a quote or a printed label such as `63-0324E ¶76`. Within a tape, `76`, `#76`, or an imported label like `E-1` looks up the label directly. Clear the tape chip to search outside that tape.
+Search a title or type a number such as `63-0324E`, `630324e`, or `March 24, 1963 evening`. A date without a session can match multiple tapes. Append a quote or a printed label such as `63-0324E ¶76`. Select a tape title to clear the field and start typing a new search within that tape. Within a tape, `76`, `#76`, or an imported label like `E-1` looks up the label directly. Clear the tape chip to search outside that tape.
 
-The initial list has up to three tapes alongside quotes, or twelve tapes without quotes. **Show more tapes** reveals twelve more at a time. The first quote starts highlighted. Use ↑/↓ to move, Enter to cue or queue, and Enter again to take the cued or queued result. Shift+Enter and double-click take directly. Selecting a long quote goes to the screen with the match, leaving the paragraph and its sentence picker intact. **+ Add** still files the paragraph unless a part was explicitly chosen.
+The initial list has up to three tapes alongside quotes, or twelve tapes without quotes. **Show more tapes** reveals twelve more at a time. The first quote starts highlighted. Use ↑/↓ to move, Enter to cue or queue, and Enter again to take the cued or queued result. Shift+Enter and double-click take directly. After taking a tape, use the arrow keys to move through its paragraphs. Selecting a long quote goes to the screen with the match, leaving the paragraph and its sentence picker intact. **+ Add** saves the whole paragraph by default. Pick sentences in the center to save an excerpt.
+
+To schedule paragraphs 20 through 30 together, click ¶20 in the right sidebar, Shift-click ¶30, then click **+ Add ¶20–30**. Shift-click again to change the endpoint, or press Escape to cancel the selection. Selecting the saved row highlights the full range and brings ¶20 to the top of the sidebar. **Next** and **Previous** step through each screen of a long paragraph before moving on. You can keep reading beyond either end of the range.
+
+When ¶1 is live, selecting a search hit for ¶30 on the same tape queues it and leaves ¶1 on screen. Shift-click ¶20 to select ¶20–30, then press Enter to start at ¶20. If you delete a queued schedule row, Undo restores the row. Select it again to queue it.
 
 ## Corpus and method
 

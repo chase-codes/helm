@@ -1,11 +1,12 @@
 import { TYPE } from './scale';
-import { useEffect, useRef, type CSSProperties, type JSX } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type JSX } from 'react'
 import type { Theme } from '../../shared/theme'
 import { railFont, railLabelStyle, railRowStyle, railTextStyle } from './railTint'
 import { CuedBadge, LiveBadge } from './StateBadge'
 import { MONO } from '../shared/fonts'
 import { railHint } from './railHints'
 import { RailHint } from './RailHint'
+import { scrollRailRow } from './scrollRailRow'
 
 export interface ChapterRailProps {
   theme: Theme
@@ -75,29 +76,26 @@ export function ChapterRail({
   }
   const plannedLabel = plannedSet.size ? `${plannedSet.size} planned` : 'none planned'
 
-  // Auto-scroll the selection's start row into view. A `useEffect` (rather than an inline
-  // callback ref) so it only runs when the selected verse actually changes, not on every
-  // re-render — a callback ref gets a fresh closure identity each render and React would
-  // re-invoke it every time, fighting a user who's manually scrolled the rail away from the
-  // selection.
+  // A typed reference can name its verse before the chapter loads. Retry when
+  // those rows arrive, without disrupting manual scrolling on unrelated renders.
   const selectedFromRef = useRef<HTMLButtonElement | null>(null)
-  useEffect(() => {
-    selectedFromRef.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [selectedRange?.from])
+  useLayoutEffect(() => {
+    if (selectedFromRef.current) scrollRailRow(selectedFromRef.current, 'nearest')
+  }, [selectedRange?.from, book, ch, verseCount])
 
   // SermonMode's one-shot scroll requests: schedule-row clicks, the reading hotkey, and
   // goLiveFromBuilder all want the target verse pinned to the TOP of the rail ('start');
   // arrow verse-steps just want it kept in view ('nearest'). Looked up by data-verse
   // rather than threaded through a ref map, since the row list is built fresh each render.
   const listRef = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!scrollRequest) return
-    const row = listRef.current?.querySelector(`[data-verse="${scrollRequest.v}"]`)
+    const row = listRef.current?.querySelector<HTMLElement>(`[data-verse="${scrollRequest.v}"]`)
     // Row not there yet (cross-chapter jump, rows haven't landed) — leave the request
     // un-consumed so the verseCount dep below re-runs this same nonce once they do,
     // rather than reporting done on a scroll that never happened.
     if (!row) return
-    row.scrollIntoView?.({ block: scrollRequest.align })
+    scrollRailRow(row, scrollRequest.align)
     onScrollConsumed?.(scrollRequest.nonce)
     // scrollRequest is consumed by identity of its nonce (one shot per request);
     // verseCount re-applies it when a cross-chapter jump's rows land a tick later.

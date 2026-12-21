@@ -7,6 +7,12 @@ export { MESSAGE_ACCENT };
 export function keyForMessageQuote(msgId: string, ord: number): string {
   return `msg:${msgId}:${ord}`;
 }
+/** Split at the last colon because a tape id may contain colons. */
+export function parseMessageQuoteKey(key: string | null): { msgId: string; ord: number } | null {
+  const match = key?.match(/^msg:(.+):([0-9]+)$/);
+  return match ? { msgId: match[1], ord: Number(match[2]) } : null;
+}
+
 /** `part` narrows the slide to some of the paragraph's sentences. The KEY stays the
  * paragraph's (`keyForMessageQuote`): a part is the same quote shown shorter, so the LIVE
  * and QUEUED signals, the schedule and `sameFlow` all keep reading it as that paragraph,

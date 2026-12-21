@@ -93,6 +93,41 @@ const rail = (overrides: Partial<ChapterRailProps> = {}): JSX.Element => (
 )
 
 describe('ChapterRail scrollRequest', () => {
+  it('makes room to pin a late verse and preserves the position while stepping', () => {
+    const { rerender } = render(rail({ selectedRange: null }))
+    const penultimate = screen.getByText('Verse 4').closest('button')!
+    const last = screen.getByText('Verse 5').closest('button')!
+    const list = last.parentElement!
+    Object.defineProperty(list, 'clientHeight', { value: 400 })
+    vi.spyOn(penultimate, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 360, 300, 80))
+    vi.spyOn(last, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 448, 300, 80))
+    const scroll = vi.fn()
+    penultimate.scrollIntoView = scroll
+    const jump = (v: number, align: 'start' | 'nearest', nonce: number): void =>
+      rerender(rail({ selectedRange: null, scrollRequest: { v, align, nonce } }))
+
+    jump(4, 'start', 1)
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' })
+    // 400px viewport less the two rows, their gap and the existing bottom padding.
+    expect(last.style.getPropertyValue('--rail-tail')).toBe('218px')
+    jump(5, 'nearest', 2)
+    expect(last.style.getPropertyValue('--rail-tail')).toBe('218px')
+    jump(5, 'start', 3)
+    expect(last.style.getPropertyValue('--rail-tail')).toBe('306px')
+    jump(2, 'start', 4)
+    expect(last.style.getPropertyValue('--rail-tail')).toBe('')
+  })
+
+  it('reveals a typed verse that was selected before the rows arrived', () => {
+    const spy = vi.fn()
+    Element.prototype.scrollIntoView = spy
+    const { rerender } = render(rail({ verseCount: 1 }))
+    expect(spy).not.toHaveBeenCalled()
+    rerender(rail({ verseCount: 5 }))
+    expect(spy).toHaveBeenCalledWith({ block: 'nearest' })
+    expect(spy.mock.contexts[0]).toBe(screen.getByText('Verse 2').closest('button'))
+  })
+
   it('scrolls the requested verse with the requested alignment', () => {
     const spy = vi.fn()
     Element.prototype.scrollIntoView = spy

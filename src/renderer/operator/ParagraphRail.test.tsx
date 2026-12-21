@@ -24,7 +24,7 @@ describe('ParagraphRail', () => {
         onActivate={vi.fn()}
       />
     )
-    expect(screen.getByText(railHint('paragraph'))).toBeTruthy()
+    expect(screen.getByText(railHint('paragraph', { range: 'select a range' }))).toBeTruthy()
     expect(screen.queryByText(/[Tt]ap /)).toBeNull()
   })
 
@@ -45,6 +45,6 @@ describe('ParagraphRail', () => {
       />
     )
     expect(document.querySelector('[data-rail-hint]')).toBeNull()
-    expect(screen.getByText('TAPE 65-1204').getAttribute('title')).toBe(railHint('paragraph'))
+    expect(screen.getByText('TAPE 65-1204').getAttribute('title')).toBe(railHint('paragraph', { range: 'select a range' }))
   })
 })

@@ -33,6 +33,41 @@ test('exact-duplicate add is a no-op', () => {
   expect(list).toHaveLength(1);
 });
 
+test('a paragraph range survives reopening as one removable row with the tape’s actual labels', () => {
+  const [saved] = repo.add('rapture', 0, null, { endOrd: 2 });
+  const reopened = createMessagesScheduleRepo(db);
+  expect(reopened.list()).toEqual([{
+    id: saved.id, msgId: 'rapture', ord: 0, endOrd: 2, label: 'E-1–77',
+    tapeNo: '65-1204', title: 'The Rapture', text: 'Let us pray.'
+  }]);
+  expect(reopened.removeMany([saved.id])).toEqual([]);
+});
+
+test('ranges dedupe by both endpoints and can share a start with a single paragraph', () => {
+  repo.add('rapture', 0, null, { endOrd: 1 });
+  repo.add('rapture', 0);
+  repo.add('rapture', 0, null, { endOrd: 0 });
+  repo.add('rapture', 0, null, { endOrd: 2 });
+  repo.add('rapture', 0, null, { endOrd: 2 });
+  const list = repo.add('rapture', 1, null, { endOrd: 2 });
+  expect(list.map((q) => q.label)).toEqual(['E-1–76', 'E-1', 'E-1–77', '76–77']);
+});
+
+test('a malformed range never adds a stray single paragraph', () => {
+  repo.add('rapture', 1, null, { endOrd: 0 });
+  repo.add('rapture', 1, null, { endOrd: 1.5 });
+  repo.add('rapture', 1, null, { endOrd: 3 });
+  repo.add('rapture', 1, { from: 0, to: 0 }, { endOrd: 2 });
+  expect(repo.list()).toEqual([]);
+});
+
+test('a range disappears if a re-import removes its end, without hiding the starting paragraph', () => {
+  repo.add('rapture', 0, null, { endOrd: 2 });
+  createMessagesRepo(db).installSermon('rapture', [{ label: 'E-1', text: 'Let us pray.' }]);
+  expect(repo.list()).toEqual([]);
+  expect(repo.add('rapture', 0).map((q) => q.label)).toEqual(['E-1']);
+});
+
 test('a repeat that is meant is added a second time, with its own id', () => {
   repo.add('rapture', 0);
   const list = repo.add('rapture', 0, null, { repeat: true });

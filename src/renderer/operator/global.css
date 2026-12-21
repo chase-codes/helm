@@ -96,6 +96,13 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
+/* scrollRailRow can add room after the last card. Once more rows load, a
+   former last card must never leave a blank gap in the middle of the list. */
+[data-verse]:last-child,
+[data-ord]:last-child {
+  margin-bottom: var(--rail-tail, 0px);
+}
+
 /* A text field that draws its own frame. */
 input:not([type]):focus-visible,
 textarea:focus-visible {
