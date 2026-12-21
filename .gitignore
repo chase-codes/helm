@@ -16,3 +16,5 @@ resources/libreoffice/
 
 feedback-worker/node_modules
 feedback-worker/.wrangler
+feedback-worker/.dev.vars*
+feedback-worker/.env*

@@ -36,7 +36,7 @@ export interface SendOpts {
 
 /** Main does the network call so the renderer never learns the endpoint. Never throws. */
 export async function sendFeedback(p: FeedbackPayload, opts: SendOpts): Promise<FeedbackSendResult> {
-  if (!opts.endpoint) return { ok: false, reason: 'unconfigured' }
+  if (!opts.endpoint || !opts.client) return { ok: false, reason: 'unconfigured' }
   const fetchFn = opts.fetchFn ?? fetch
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 15_000)
@@ -45,10 +45,14 @@ export async function sendFeedback(p: FeedbackPayload, opts: SendOpts): Promise<
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Helm-Client': opts.client },
       body: JSON.stringify(p),
+      redirect: 'error',
       signal: ctl.signal,
     })
     if (!res.ok) return { ok: false, reason: 'rejected' }
-    const j = (await res.json()) as { number: number; url: string }
+    const j = (await res.json()) as { number: number; url: string } | null
+    if (!j || !Number.isSafeInteger(j.number) || j.number < 1 || j.url !== `https://github.com/chase-codes/helm/issues/${j.number}`) {
+      return { ok: false, reason: 'rejected' }
+    }
     return { ok: true, number: j.number, url: j.url }
   } catch {
     return { ok: false, reason: 'offline' }

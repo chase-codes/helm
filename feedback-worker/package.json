@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "setup": "bash setup.sh",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "test": "vitest run",

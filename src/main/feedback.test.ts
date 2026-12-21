@@ -71,10 +71,15 @@ describe('feedbackUrl', () => {
 describe('sendFeedback', () => {
   const payload = { type: 'bug' as const, text: 'Slides went black', context: ctx }
 
-  it('returns unconfigured without fetching when endpoint is empty', async () => {
+  it.each([['', 'c'], ['https://fb.example/v1/feedback', '']])('skips the network when either setting is missing (%s, %s)', async (endpoint, client) => {
     const fetchFn = vi.fn()
-    expect(await sendFeedback(payload, { endpoint: '', client: 'c', fetchFn })).toEqual({ ok: false, reason: 'unconfigured' })
+    expect(await sendFeedback(payload, { endpoint, client, fetchFn })).toEqual({ ok: false, reason: 'unconfigured' })
     expect(fetchFn).not.toHaveBeenCalled()
+  })
+
+  it.each([{}, { number: 12, url: 'https://example.com' }, { number: 12, url: 'https://github.com/chase-codes/helm/issues/13' }])('rejects an invalid receipt %o', async (receipt) => {
+    const fetchFn = vi.fn(async () => Response.json(receipt))
+    expect(await sendFeedback(payload, { endpoint: 'https://fb.example/v1/feedback', client: 'c', fetchFn })).toEqual({ ok: false, reason: 'rejected' })
   })
 
   it('posts the payload with the client header and returns the issue', async () => {
@@ -84,6 +89,7 @@ describe('sendFeedback', () => {
     const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('https://fb.example/v1/feedback')
     expect(init.method).toBe('POST')
+    expect(init.redirect).toBe('error')
     expect((init.headers as Record<string, string>)['X-Helm-Client']).toBe('secret')
     expect(JSON.parse(init.body as string)).toEqual(payload)
   })

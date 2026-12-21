@@ -121,17 +121,17 @@ export function FeedbackModal({ onClose }: { onClose: () => void }): JSX.Element
         {phase.k === 'sent' ? (
           <>
             <div style={h1}>Sent — thank you.</div>
-            <div style={sub}>We read every one. If we need more detail we&apos;ll follow up on the issue.</div>
+            <div style={sub}>You can follow the discussion on GitHub.</div>
             <a href={phase.url} target="_blank" rel="noreferrer" style={link}>View on GitHub</a>
             <div style={row}><button style={modalDoneStyle(T)} onClick={onClose}>Done</button></div>
           </>
         ) : (
           <>
             <div style={h1}>What would make Helm better?</div>
-            <div style={sub}>Tell us about a problem or something you&apos;d like. It goes straight to the team.</div>
+            <div style={sub}>Your message and the details listed below will be public on GitHub. Leave out names, email addresses and other private information.</div>
             <div style={pillsWrap}>
-              <button style={pill(type === 'bug')} onClick={() => { setType('bug'); resetIfStale() }}>Something&apos;s wrong</button>
-              <button style={pill(type === 'feature')} onClick={() => { setType('feature'); resetIfStale() }}>Something I&apos;d like</button>
+              <button disabled={phase.k === 'sending'} style={pill(type === 'bug')} onClick={() => { setType('bug'); resetIfStale() }}>Something&apos;s wrong</button>
+              <button disabled={phase.k === 'sending'} style={pill(type === 'feature')} onClick={() => { setType('feature'); resetIfStale() }}>Something I&apos;d like</button>
             </div>
             <textarea
               style={area}
@@ -148,7 +148,7 @@ export function FeedbackModal({ onClose }: { onClose: () => void }): JSX.Element
               </button>
               {showCtx && (
                 <>
-                  <div style={{ ...faint, marginTop: '6px' }}>We attach a few details so we can reproduce what you saw. Nothing you&apos;ve typed into Helm is included.</div>
+                  <div style={{ ...faint, marginTop: '6px' }}>Helm adds these details to help us reproduce the problem. It leaves out your songs, notes and files.</div>
                   {contextList}
                 </>
               )}
@@ -160,6 +160,9 @@ export function FeedbackModal({ onClose }: { onClose: () => void }): JSX.Element
                 {' · '}
                 <button style={{ ...link, background: 'none' }} onClick={() => setPhase({ k: 'edit' })}>Try again</button>
               </div>
+            )}
+            {phase.k === 'unconfigured' && (
+              <div style={sub}>One more step. Sign in to GitHub and submit the form there to finish sending your report.</div>
             )}
             <div style={row}>
               <button style={cancel} onClick={onClose}>Cancel</button>
